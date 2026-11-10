@@ -10,6 +10,7 @@ from no7_api import __version__
 from no7_api.auth import oidc_is_configured
 from no7_api.projects import router as projects_router
 from no7_api.settings import get_settings
+from no7_api.tenants import router as tenants_router
 
 
 @asynccontextmanager
@@ -24,6 +25,7 @@ app = FastAPI(
     lifespan=lifespan,
 )
 app.include_router(projects_router)
+app.include_router(tenants_router)
 
 
 @app.get("/health/live", tags=["health"])

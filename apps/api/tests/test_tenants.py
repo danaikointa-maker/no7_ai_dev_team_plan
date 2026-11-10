@@ -1,0 +1,166 @@
+import asyncio
+from contextlib import asynccontextmanager
+from uuid import UUID
+
+from httpx import ASGITransport, AsyncClient
+from no7_api import main
+from no7_api.auth import get_current_user
+from no7_api.database import get_db_session
+from no7_api.models import AuditLog, Base, ProjectMembership, User
+from sqlalchemy import event, select
+from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
+
+
+@asynccontextmanager
+async def tenant_test_app():
+    engine = create_async_engine("sqlite+aiosqlite:///:memory:")
+
+    @event.listens_for(engine.sync_engine, "connect")
+    def enable_foreign_keys(dbapi_connection, _connection_record):
+        cursor = dbapi_connection.cursor()
+        cursor.execute("PRAGMA foreign_keys=ON")
+        cursor.close()
+
+    async with engine.begin() as connection:
+        await connection.run_sync(Base.metadata.create_all)
+    factory = async_sessionmaker(engine, expire_on_commit=False)
+    user_a = User(oidc_subject="tenant-issuer|a", email="tenant-a@example.test")
+    user_b = User(oidc_subject="tenant-issuer|b", email="tenant-b@example.test")
+    async with factory() as session:
+        session.add_all([user_a, user_b])
+        await session.commit()
+        await session.refresh(user_a)
+        await session.refresh(user_b)
+
+    active_user = {"id": user_a.id}
+
+    async def override_db():
+        async with factory() as session:
+            yield session
+
+    async def override_user():
+        async with factory() as session:
+            return await session.get(User, active_user["id"])
+
+    main.app.dependency_overrides[get_db_session] = override_db
+    main.app.dependency_overrides[get_current_user] = override_user
+    async with AsyncClient(transport=ASGITransport(app=main.app), base_url="http://test") as client:
+        try:
+            yield client, active_user, user_a, user_b, factory
+        finally:
+            main.app.dependency_overrides.clear()
+            await engine.dispose()
+
+
+def test_tenant_membership_roles_and_owner_transfer() -> None:
+    async def scenario():
+        async with tenant_test_app() as (client, active_user, user_a, user_b, _factory):
+            created = await client.post("/api/v1/tenants", json={"name": "  Team One  "})
+            assert created.status_code == 201
+            tenant = created.json()
+            tenant_id = tenant["id"]
+            assert tenant["name"] == "Team One"
+            assert tenant["role"] == "owner"
+
+            active_user["id"] = user_b.id
+            assert (await client.get(f"/api/v1/tenants/{tenant_id}")).status_code == 404
+            assert (await client.get("/api/v1/tenants")).json() == []
+            denied = await client.patch(f"/api/v1/tenants/{tenant_id}", json={"name": "Stolen"})
+            assert denied.status_code == 404
+
+            active_user["id"] = user_a.id
+            added = await client.post(
+                f"/api/v1/tenants/{tenant_id}/members",
+                json={"user_id": str(user_b.id), "role": "admin"},
+            )
+            assert added.status_code == 201
+            assert added.json()["role"] == "admin"
+
+            active_user["id"] = user_b.id
+            member_view = await client.get(f"/api/v1/tenants/{tenant_id}")
+            assert member_view.status_code == 200
+            assert member_view.json()["role"] == "admin"
+            peer_admin = await client.post(
+                f"/api/v1/tenants/{tenant_id}/members",
+                json={"user_id": str(user_a.id), "role": "admin"},
+            )
+            assert peer_admin.status_code == 403
+            update = await client.patch(
+                f"/api/v1/tenants/{tenant_id}", json={"name": "Renamed by admin"}
+            )
+            assert update.status_code == 200
+            assert update.json()["name"] == "Renamed by admin"
+
+            active_user["id"] = user_a.id
+            transfer = await client.post(
+                f"/api/v1/tenants/{tenant_id}/transfer-owner",
+                json={"user_id": str(user_b.id)},
+            )
+            assert transfer.status_code == 200
+            assert transfer.json()["role"] == "owner"
+            owner_removed = await client.delete(f"/api/v1/tenants/{tenant_id}/members/{user_b.id}")
+            assert owner_removed.status_code == 409
+            denied_transfer = await client.post(
+                f"/api/v1/tenants/{tenant_id}/transfer-owner",
+                json={"user_id": str(user_b.id)},
+            )
+            assert denied_transfer.status_code == 403
+
+    asyncio.run(scenario())
+
+
+def test_tenant_removal_revokes_project_access_and_reactivation_is_not_implicit() -> None:
+    async def scenario():
+        async with tenant_test_app() as (client, active_user, user_a, user_b, factory):
+            tenant = (await client.post("/api/v1/tenants", json={"name": "Isolation"})).json()
+            tenant_id = tenant["id"]
+            add_tenant_member = await client.post(
+                f"/api/v1/tenants/{tenant_id}/members",
+                json={"user_id": str(user_b.id), "role": "member"},
+            )
+            assert add_tenant_member.status_code == 201
+
+            project = await client.post(
+                "/api/v1/projects", json={"tenant_id": tenant_id, "name": "Scoped Project"}
+            )
+            assert project.status_code == 201
+            project_id = UUID(project.json()["id"])
+            project_member = await client.post(
+                f"/api/v1/projects/{project_id}/members",
+                json={"user_id": str(user_b.id), "role": "viewer"},
+            )
+            assert project_member.status_code == 201
+
+            active_user["id"] = user_b.id
+            assert (await client.get(f"/api/v1/projects/{project_id}")).status_code == 200
+            active_user["id"] = user_a.id
+            removed = await client.delete(f"/api/v1/tenants/{tenant_id}/members/{user_b.id}")
+            assert removed.status_code == 204
+
+            active_user["id"] = user_b.id
+            assert (await client.get(f"/api/v1/projects/{project_id}")).status_code == 404
+            active_user["id"] = user_a.id
+            reactivated = await client.post(
+                f"/api/v1/tenants/{tenant_id}/members",
+                json={"user_id": str(user_b.id), "role": "member"},
+            )
+            assert reactivated.status_code == 201
+
+            active_user["id"] = user_b.id
+            assert (await client.get(f"/api/v1/projects/{project_id}")).status_code == 404
+            async with factory() as session:
+                project_membership = await session.scalar(
+                    select(ProjectMembership).where(
+                        ProjectMembership.project_id == project_id,
+                        ProjectMembership.user_id == user_b.id,
+                    )
+                )
+                assert project_membership is not None
+                assert project_membership.is_active is False
+                audit = await session.scalar(
+                    select(AuditLog).where(AuditLog.action == "tenant.member_removed")
+                )
+                assert audit is not None
+                assert audit.details["project_memberships_revoked"] == 1
+
+    asyncio.run(scenario())

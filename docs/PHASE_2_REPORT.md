@@ -6,10 +6,12 @@
 
 ## Delivered
 
-- PostgreSQL data model and initial Alembic migration for `users`, `projects`, `project_memberships`, and `audit_logs`, including foreign keys, unique constraints, role/status checks and indexes.
+- PostgreSQL data model and Alembic migrations for `users`, `tenants`, `tenant_memberships`, `projects`, `project_memberships`, and `audit_logs`, including foreign keys, composite tenant/project/user constraints, unique constraints, role/status checks and indexes. The tenant migration backfills each existing project into a separate legacy tenant and carries forward its members.
 - Generic OIDC RS256 bearer-token verification configured by HTTPS issuer, audience and JWKS URL. Tokens require signature, issuer, audience, expiry, issued-at and subject checks; multi-audience `azp` is checked; user is resolved by exact OIDC `sub` and must already be provisioned/active.
 - Project API: create/list/get/update; add/list/remove members; roles owner/developer/reviewer/viewer; only owner/super-admin can change project details or membership; viewers do not get member email lists; inaccessible projects return 404; final active owner cannot be removed.
-- Project mutations write audit rows in the same DB transaction. Mutating member operations lock the project row to serialize owner-count changes.
+- Project and tenant mutations write audit rows in the same DB transaction. Mutating membership operations lock the project or tenant row to serialize owner-count changes/transfers.
+- Tenant API supports create/list/get/update, tenant member management and explicit owner transfer. Tenant roles are owner/admin/member; owners and global super-admins can transfer ownership, tenant admins cannot grant peer admin, and an active owner cannot be removed before transfer.
+- Project membership requires active tenant membership. Removing a tenant member deactivates their active project memberships and audits the number revoked; re-adding them does not restore project access automatically. Tenant/project boundaries are enforced in service queries and composite database foreign keys.
 - Repository URL input accepts HTTPS only and rejects credentials, query and fragment; URL is stored only and is never fetched/cloned.
 - Operator-only provisioning CLI creates regular accounts by default; `--super-admin` is explicit. It requires configured HTTPS OIDC and DB and never accepts or prints bearer tokens.
 - Compose now applies Alembic migration before API startup; optional OIDC settings are environment-only. Dashboard displays whether OIDC verification is configured.
@@ -18,9 +20,9 @@
 
 | Check | Result |
 |---|---|
-| Ruff lint/format | Passed |
-| pytest | Passed: 15 tests, including OIDC signature/issuer/audience, project isolation, RBAC, membership/audit, owner protection and provisioning rules (SQLite async integration DB) |
-| Alembic PostgreSQL offline migration generation | Passed; generated SQL successfully with a disposable test-only environment value |
+| Ruff lint/format | Passed for API, tests, and the new tenant migration |
+| pytest | Passed: 17 tests; SQLite async integration coverage with foreign-key enforcement includes OIDC verification, project/tenant isolation, RBAC, membership/audit, ownership protection, revocation/reactivation and provisioning rules |
+| Alembic PostgreSQL offline migration generation | Passed for both migrations, including tenant backfill and composite constraints; generated SQL with disposable test-only environment values |
 | `npm ci --workspace @no7/dashboard` / `npm audit` | Passed; 0 reported vulnerabilities |
 | Dashboard TypeScript/Vite build | Passed |
 | YAML parse for Compose / CI and JSON Schema parse | Passed |
@@ -34,7 +36,7 @@
 - Auth accepts RS256 only and HTTPS issuer/JWKS endpoints; provider values are configuration, never checked into Git.
 - No password auth, browser login/callback/session, refresh token storage, automatic user registration or service-agent identity exists yet.
 - User provisioning is an out-of-band operator action. Keep database credentials in the Proxmox VM secret store; use `--super-admin` only for a specifically approved operator and record provisioning in the VM/operator audit process.
-- Project membership is the current isolation boundary. A tenant/workspace table and tenant-level policies remain future work; do not describe this as a fully tenant-isolated platform yet.
+- Tenant/workspace is now an implemented API/database boundary, but is not yet validated on PostgreSQL or the target VM. Tenant invitations, external identity groups/SCIM, audit retention, and broader platform-level tenant protections remain future work; do not describe the whole platform as production-ready or fully isolated beyond these API paths.
 - Repository URLs are metadata only; no SSRF-capable fetch, git clone, local path mount or worker bridge is implemented.
 - Compose has no TLS/reverse proxy and only binds app ports to guest loopback. Do not expose it to LAN/WAN before deployment security design.
 
@@ -43,7 +45,7 @@
 1. Select the real OIDC provider and client audience; configure issuer and JWKS URLs in the Linux VM environment.
 2. Run the Compose stack and Alembic migration against PostgreSQL 16 on the dedicated Proxmox VM; verify health, rollback, backup and restore.
 3. Implement the browser OIDC sign-in/callback/session flow only after provider and redirect-origin requirements are approved; keep dashboard API calls same-origin.
-4. Decide tenant/workspace model, membership invitations/provisioning workflow, audit retention, and role lifecycle.
+4. Define tenant invitations/provisioning, audit retention, global-admin procedures, and role lifecycle; review these API boundaries with PostgreSQL Row-Level Security as a possible defense-in-depth layer.
 5. Add PostgreSQL integration and concurrency tests (including simultaneous last-owner removal), auth rate limits and security review before connecting Windows/VS Code.
 6. Add read-only repository inspection and onboarding manifest after the user selects an approved pilot repository/path.
 

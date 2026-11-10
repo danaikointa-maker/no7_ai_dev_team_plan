@@ -10,6 +10,7 @@ from sqlalchemy import (
     CheckConstraint,
     DateTime,
     ForeignKey,
+    ForeignKeyConstraint,
     String,
     Text,
     UniqueConstraint,
@@ -45,12 +46,52 @@ class User(Base):
         DateTime(timezone=True), default=utc_now, server_default=func.now()
     )
 
-    memberships: Mapped[list[ProjectMembership]] = relationship(back_populates="user")
+
+class Tenant(Base):
+    __tablename__ = "tenants"
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    name: Mapped[str] = mapped_column(String(120), index=True)
+    description: Mapped[str] = mapped_column(Text, default="", server_default="")
+    created_by: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"))
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utc_now, server_default=func.now()
+    )
+
+    memberships: Mapped[list[TenantMembership]] = relationship(back_populates="tenant")
+    projects: Mapped[list[Project]] = relationship(back_populates="tenant")
+
+
+class TenantMembership(Base):
+    __tablename__ = "tenant_memberships"
+    __table_args__ = (
+        UniqueConstraint("tenant_id", "user_id", name="uq_tenant_membership"),
+        CheckConstraint(
+            "role IN ('owner', 'admin', 'member')",
+            name="ck_tenant_membership_role",
+        ),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    tenant_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("tenants.id", ondelete="CASCADE"), index=True
+    )
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), index=True
+    )
+    role: Mapped[str] = mapped_column(String(32), default="member", server_default="member")
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True, server_default=func.true())
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utc_now, server_default=func.now()
+    )
+
+    tenant: Mapped[Tenant] = relationship(back_populates="memberships")
 
 
 class Project(Base):
     __tablename__ = "projects"
     __table_args__ = (
+        UniqueConstraint("tenant_id", "id", name="uq_projects_tenant_id_id"),
         CheckConstraint(
             "status IN ('registered', 'active', 'archived')",
             name="ck_projects_status",
@@ -58,6 +99,9 @@ class Project(Base):
     )
 
     id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    tenant_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("tenants.id", ondelete="RESTRICT"), index=True
+    )
     name: Mapped[str] = mapped_column(String(120), index=True)
     description: Mapped[str] = mapped_column(Text, default="", server_default="")
     repository_url: Mapped[str | None] = mapped_column(String(2048), nullable=True)
@@ -75,6 +119,7 @@ class Project(Base):
         server_default=func.now(),
     )
 
+    tenant: Mapped[Tenant] = relationship(back_populates="projects")
     memberships: Mapped[list[ProjectMembership]] = relationship(back_populates="project")
 
 
@@ -82,6 +127,18 @@ class ProjectMembership(Base):
     __tablename__ = "project_memberships"
     __table_args__ = (
         UniqueConstraint("project_id", "user_id", name="uq_project_membership"),
+        ForeignKeyConstraint(
+            ["tenant_id", "project_id"],
+            ["projects.tenant_id", "projects.id"],
+            ondelete="CASCADE",
+            name="fk_project_memberships_tenant_project",
+        ),
+        ForeignKeyConstraint(
+            ["tenant_id", "user_id"],
+            ["tenant_memberships.tenant_id", "tenant_memberships.user_id"],
+            ondelete="CASCADE",
+            name="fk_project_memberships_tenant_user",
+        ),
         CheckConstraint(
             "role IN ('owner', 'developer', 'reviewer', 'viewer')",
             name="ck_project_membership_role",
@@ -89,12 +146,9 @@ class ProjectMembership(Base):
     )
 
     id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid.uuid4)
-    project_id: Mapped[uuid.UUID] = mapped_column(
-        ForeignKey("projects.id", ondelete="CASCADE"), index=True
-    )
-    user_id: Mapped[uuid.UUID] = mapped_column(
-        ForeignKey("users.id", ondelete="CASCADE"), index=True
-    )
+    tenant_id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), index=True)
+    project_id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), index=True)
+    user_id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), index=True)
     role: Mapped[str] = mapped_column(String(32), default="viewer", server_default="viewer")
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, server_default=func.true())
     created_at: Mapped[datetime] = mapped_column(
@@ -102,7 +156,6 @@ class ProjectMembership(Base):
     )
 
     project: Mapped[Project] = relationship(back_populates="memberships")
-    user: Mapped[User] = relationship(back_populates="memberships")
 
 
 class AuditLog(Base):
@@ -110,6 +163,9 @@ class AuditLog(Base):
 
     id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid.uuid4)
     actor_user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"))
+    tenant_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("tenants.id", ondelete="SET NULL"), nullable=True, index=True
+    )
     project_id: Mapped[uuid.UUID | None] = mapped_column(
         ForeignKey("projects.id", ondelete="SET NULL"), nullable=True, index=True
     )
