@@ -1,0 +1,47 @@
+# No7-specific config design: requires implementation, not native VS Code config.
+version: 1
+team:
+  name: No7 AI Dev Team
+  locale: th-TH
+  mode: hybrid
+  max_parallel_workers: 3
+  task_timeout_seconds: 1800
+  max_retry_per_task: 3
+  max_delegation_depth: 2
+execution:
+  isolated_worktree: true
+  shell_default: deny
+  production_deploy: deny
+  approvals_required:
+    - delete_files
+    - database_destructive_migration
+    - access_secrets
+    - external_network_egress
+    - production_deploy
+model_router:
+  local_endpoint_env: NO7_LOCAL_MODEL_ENDPOINT
+  cloud_api_key_env: NO7_CLOUD_API_KEY
+  fallback_enabled: true
+  max_cost_usd_per_task: 2.00 # example policy; adjust before production
+observability:
+  events: true
+  event_retention_days: 30
+  log_redaction: true
+  worker_heartbeat_seconds: 15
+  stale_heartbeat_seconds: 45
+virtual_office:
+  enabled: true
+  renderer: phaser
+  mode: live
+  show_demo_banner: true
+  reduced_motion_support: true
+  fps_cap: 30
+agents:
+  - {id: lead, role: orchestrator, permissions: [plan, delegate, read]}
+  - {id: architect, role: architecture, permissions: [read]}
+  - {id: backend, role: backend-development, permissions: [read, patch]}
+  - {id: frontend, role: frontend-development, permissions: [read, patch]}
+  - {id: database, role: data-engineering, permissions: [read, propose_migration]}
+  - {id: qa, role: testing, permissions: [read, run_tests]}
+  - {id: security, role: security-review, permissions: [read]}
+  - {id: devops, role: deployment, permissions: [read, propose_deployment]}

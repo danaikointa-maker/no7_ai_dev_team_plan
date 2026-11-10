@@ -1,0 +1,40 @@
+import asyncio
+
+from httpx import ASGITransport, AsyncClient
+from no7_api import main
+
+
+def request(path: str) -> tuple[int, dict]:
+    async def _request() -> tuple[int, dict]:
+        async with AsyncClient(
+            transport=ASGITransport(app=main.app),
+            base_url="http://test",
+        ) as client:
+            response = await client.get(path)
+            return response.status_code, response.json()
+
+    return asyncio.run(_request())
+
+
+def test_liveness_does_not_claim_workers_are_active() -> None:
+    code, body = request("/health/live")
+    assert code == 200
+    assert body == {"status": "alive", "service": "no7-api"}
+    assert "workers" not in body
+
+
+def test_readiness_fails_closed_when_dependencies_are_missing(monkeypatch) -> None:
+    async def no_dependencies():
+        return {"database": "not_configured", "redis": "not_configured"}
+
+    monkeypatch.setattr(main, "dependency_status", no_dependencies)
+    code, body = request("/health/ready")
+    assert code == 503
+    assert body["status"] == "not_ready"
+
+
+def test_system_status_keeps_unsafe_capabilities_disabled() -> None:
+    code, body = request("/api/v1/status")
+    assert code == 200
+    assert body["agent_execution"] == "disabled"
+    assert body["production_deployment"] == "disabled"
