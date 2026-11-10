@@ -1,0 +1,95 @@
+from contextlib import asynccontextmanager
+from typing import Any
+
+import asyncpg
+from fastapi import FastAPI, status
+from fastapi.responses import JSONResponse
+from redis.asyncio import Redis
+
+from no7_api import __version__
+from no7_api.settings import get_settings
+
+
+@asynccontextmanager
+async def lifespan(_: FastAPI):
+    yield
+
+
+app = FastAPI(
+    title="No7 AI Dev Team API",
+    version=__version__,
+    description="Safe foundation API. Agent execution and production actions are disabled.",
+    lifespan=lifespan,
+)
+
+
+@app.get("/health/live", tags=["health"])
+async def liveness() -> dict[str, str]:
+    """Process liveness only; deliberately does not imply workers or integrations are active."""
+    return {"status": "alive", "service": "no7-api"}
+
+
+async def dependency_status() -> dict[str, str]:
+    settings = get_settings()
+    result = {"database": "not_configured", "redis": "not_configured"}
+
+    database_configured = all(
+        (
+            settings.database_host,
+            settings.database_user,
+            settings.database_password,
+            settings.database_name,
+        )
+    )
+    if database_configured:
+        try:
+            connection = await asyncpg.connect(
+                host=settings.database_host,
+                user=settings.database_user,
+                password=settings.database_password,
+                database=settings.database_name,
+                timeout=1.5,
+            )
+            await connection.close()
+            result["database"] = "available"
+        except Exception:
+            result["database"] = "unavailable"
+
+    if settings.redis_url:
+        client = Redis.from_url(settings.redis_url, socket_connect_timeout=1.5)
+        try:
+            await client.ping()
+            result["redis"] = "available"
+        except Exception:
+            result["redis"] = "unavailable"
+        finally:
+            await client.aclose()
+
+    return result
+
+
+@app.get("/health/ready", tags=["health"])
+async def readiness() -> JSONResponse:
+    """Readiness reflects real dependency checks and never fabricates service availability."""
+    dependencies = await dependency_status()
+    ready = all(value == "available" for value in dependencies.values())
+    code = status.HTTP_200_OK if ready else status.HTTP_503_SERVICE_UNAVAILABLE
+    body: dict[str, Any] = {
+        "status": "ready" if ready else "not_ready",
+        "service": "no7-api",
+        "dependencies": dependencies,
+    }
+    return JSONResponse(body, status_code=code)
+
+
+@app.get("/api/v1/status", tags=["system"])
+async def system_status() -> dict[str, Any]:
+    """Non-sensitive runtime status for the dashboard; contains no task/demo data."""
+    settings = get_settings()
+    return {
+        "service": "no7-api",
+        "version": __version__,
+        "environment": settings.environment,
+        "agent_execution": "disabled",
+        "production_deployment": "disabled",
+    }

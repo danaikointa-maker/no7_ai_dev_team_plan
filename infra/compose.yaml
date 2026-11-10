@@ -1,0 +1,76 @@
+# Development-only compose stack. Do not expose directly to the Internet.
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: no7
+      POSTGRES_USER: no7
+      POSTGRES_PASSWORD: ${NO7_POSTGRES_PASSWORD:?Set NO7_POSTGRES_PASSWORD in .env}
+    volumes:
+      - no7-postgres-data:/var/lib/postgresql/data
+    networks: [no7-private]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U no7 -d no7"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+    restart: unless-stopped
+
+  redis:
+    image: redis:7-alpine
+    command: ["redis-server", "--appendonly", "yes", "--save", "60", "1"]
+    volumes:
+      - no7-redis-data:/data
+    networks: [no7-private]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+    restart: unless-stopped
+
+  api:
+    build:
+      context: ..
+      dockerfile: apps/api/Dockerfile
+    environment:
+      NO7_ENVIRONMENT: development
+      NO7_DATABASE_HOST: postgres
+      NO7_DATABASE_USER: no7
+      NO7_DATABASE_PASSWORD: ${NO7_POSTGRES_PASSWORD:?Set NO7_POSTGRES_PASSWORD in .env}
+      NO7_DATABASE_NAME: no7
+      NO7_REDIS_URL: redis://redis:6379/0
+      NO7_CONFIG_PATH: /app/config/team.example.yaml
+    depends_on:
+      postgres: {condition: service_healthy}
+      redis: {condition: service_healthy}
+    ports:
+      - "127.0.0.1:8000:8000"
+    networks: [no7-private]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health/ready', timeout=2)"]
+      interval: 10s
+      timeout: 3s
+      retries: 6
+    restart: unless-stopped
+
+  dashboard:
+    build:
+      context: ..
+      dockerfile: apps/dashboard/Dockerfile
+    environment:
+      VITE_API_PROXY_TARGET: http://api:8000
+    depends_on:
+      api: {condition: service_healthy}
+    ports:
+      - "127.0.0.1:5173:5173"
+    networks: [no7-private]
+    restart: unless-stopped
+
+networks:
+  no7-private:
+    driver: bridge
+
+volumes:
+  no7-postgres-data:
+  no7-redis-data:

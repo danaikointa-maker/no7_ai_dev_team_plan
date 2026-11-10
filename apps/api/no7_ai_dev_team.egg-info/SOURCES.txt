@@ -1,0 +1,12 @@
+LICENSE
+README.md
+pyproject.toml
+apps/api/no7_ai_dev_team.egg-info/PKG-INFO
+apps/api/no7_ai_dev_team.egg-info/SOURCES.txt
+apps/api/no7_ai_dev_team.egg-info/dependency_links.txt
+apps/api/no7_ai_dev_team.egg-info/requires.txt
+apps/api/no7_ai_dev_team.egg-info/top_level.txt
+apps/api/no7_api/__init__.py
+apps/api/no7_api/contracts.py
+apps/api/no7_api/main.py
+apps/api/no7_api/settings.py

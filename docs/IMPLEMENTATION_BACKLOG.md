@@ -1,0 +1,90 @@
+# No7 AI Dev Team V2 — Implementation Backlog
+
+สถานะเริ่มต้น: **Phase 0 reports complete; architecture approval pending.** แบ่งงานตาม dependency; Phase 1+ ยังไม่เริ่มจนกว่าเจ้าของงานยืนยัน target และ ADR.
+
+## P0 — Decisions blocking implementation
+
+| ID | งาน | Depends on | Definition of done |
+|---|---|---|---|
+| D-01 | ยืนยัน deployment mode (Windows local / hybrid / hosted) และข้อจำกัดเครื่องจริง | — | **เลือก hybrid/Proxmox แล้ว**; เก็บรายละเอียดผู้รัน Docker/DB/Redis, worker host, network boundary และ path policy ในการออกแบบ integration |
+| D-02 | อนุมัติ/แก้ ADR-001..005 | D-01 | ADR มีสถานะ Accepted และไม่มี decision conflict |
+| D-03 | เลือก identity provider/session strategy | D-01 | กำหนดผู้ใช้/roles, session lifetime, MFA/SSO, CSRF/Origin policy |
+| D-04 | เลือก model/connectors ที่อนุญาต | D-01 | ระบุ adapters/capability; credentials อยู่ใน secret manager นอก repo |
+| D-05 | เลือก pilot repository และ project scope | D-01 | repository ที่ได้รับอนุญาต, branch/worktree policy และ test commands ถูกบันทึก |
+| D-06 | อนุมัติ budget, retention และ data residency | D-02, D-04 | กำหนด cost caps, event/log retention, deletion/audit rules |
+
+## P1 — Phase 1: reproducible runtime
+
+| ID | งาน | Depends on | Acceptance evidence |
+|---|---|---|---|
+| P1-01 | สร้าง monorepo folders, Python/TypeScript package manifests และ pinned dependencies | P0 target selected | **Implemented**; `requirements.lock`, `requirements-dev.lock`, `package-lock.json` checked in; local install/build passed |
+| P1-02 | เพิ่ม format/lint/typecheck/unit-test commands และ shared CI checks | P1-01 | **Implemented locally**; Ruff + 7 pytest tests + TS build pass; remote CI still needs run |
+| P1-03 | สร้าง config loader/validator สำหรับ team config | P1-01 | **Implemented** for example team YAML; project/model/policy config loaders remain future work |
+| P1-04 | สร้าง event contract validator จาก JSON Schema | P1-01 | **Implemented**; valid sample and unknown-field rejection tested |
+| P1-05 | สร้าง API skeleton, health/readiness, versioned OpenAPI และ safe status | P1-01 | **Implemented**; readiness fails closed and seven local tests pass; production auth/logging remain future work |
+| P1-06 | Compose dev-only Postgres/Redis/API/dashboard (ถ้า target รองรับ) | P0, P1-01 | **Drafted, not verified**; loopback-only app ports, no DB/Redis host ports, health checks/volumes; Docker unavailable here |
+| P1-07 | Add env example, setup guide, backup/restore baseline | P1-01 | **Partially implemented**: env/setup docs exist; backup/restore drill awaits Docker-enabled target |
+
+## P2 — Phase 2: API, identity, project registry
+
+- Login/session + RBAC; tenant/project isolation and audit trail.
+- Project/repository registry, read-only inspect, onboarding manifest.
+- DB migrations, OpenAPI, authz and cross-project denial contract tests.
+- Exit: user A cannot access project B; onboarding leaves source untouched.
+
+## P3 — Phase 3: orchestration MVP
+
+- Task DAG/state machine, bounded scheduler, quota/budget, agents registry.
+- Queue assignment, heartbeats, cancellation, retry cap/timeouts/dead-letter.
+- Read-only planner/reviewer adapter only; risky actions blocked pending approval.
+- Exit: deterministic/idempotent transitions and auditable approval controls.
+
+## P4 — Phase 4: real-time event pipeline
+
+- Durable event persistence, deduplication, per-run sequencing, snapshots/cursors.
+- Authenticated WebSocket; replay/reconnect and privacy filtering.
+- Exit: duplicate/out-of-order/reconnect tests preserve authoritative state.
+
+## P5 — Phase 5: dashboard/task board
+
+- Campus/project summary, task board, worker inspector, logs, roles, search and alerts.
+- Demo fixtures visibly marked; live mode never fabricates events/progress.
+- Exit: E2E onboarding, task filtering, approval and audit views.
+
+## P6 — Phase 6: Virtual Office 2.5D
+
+- Phaser isometric office and worker state reducer driven by persisted real events.
+- Inspector links, navigation zones, camera; reduced-motion and keyboard/static views.
+- Exit: all task states represented; performance/accessibility checks meet agreed targets.
+
+## P7 — Phase 7: hybrid AI, skills and memory
+
+- Policy-aware model router/adapters, budgets/fallback/health, approved skill registry.
+- Project-scoped memory with provenance/review and connector capability matrix.
+- Exit: model outage, denied permission, exhausted budget and tenant isolation tests.
+
+## P8 — Phase 8: Git, coding, testing and QA automation
+
+- Per-run isolated worktrees, sandboxed commands, scoped patches/PR evidence.
+- CI quality/secret gates, bounded diagnose-fix-retest loop, recovery/rollback.
+- Exit: concurrent task isolation and recoverable failure verified.
+
+## P9 — Phase 9: monitoring, cost, replay, notifications
+
+- Logs/traces/metrics, usage ledger, historical replay and budget/worker alerts.
+- Optional LINE/Telegram adapters only after secure credentials/rate policy configured.
+- Exit: cost/alerts/replay tie to run/task and match event history.
+
+## P10 — Phase 10: hardening and rollout
+
+- Threat testing, restore drill, performance/reliability, reusable installer and migration.
+- Pilot on approved test repository before real VVA/PDA/Trading repositories.
+- Exit: UAT, operator/rollback docs, versioned release approval.
+
+## Global gates (apply to every phase)
+
+- Small vertical slice; one bounded scope at a time; tests and evidence recorded.
+- No production deployment by default; no unapproved destructive operation.
+- Least privilege, explicit project scoping, redaction, bounded retries/timeouts/cost.
+- Demo/live states clearly separated; offline/stale states not represented as active.
+- Stop when permission, approval, or unverified runtime is required.

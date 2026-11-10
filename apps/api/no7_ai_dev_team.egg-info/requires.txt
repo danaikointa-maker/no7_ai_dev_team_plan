@@ -1,0 +1,12 @@
+asyncpg<1,>=0.30
+fastapi<1,>=0.115
+jsonschema[format]<5,>=4.23
+pydantic-settings<3,>=2.7
+PyYAML<7,>=6
+redis<7,>=5
+uvicorn[standard]<1,>=0.34
+
+[dev]
+httpx<1,>=0.27
+pytest<9,>=8
+ruff<1,>=0.9
