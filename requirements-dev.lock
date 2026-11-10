@@ -4,6 +4,10 @@
 #
 #    pip-compile --extra=dev --output-file=requirements-dev.lock pyproject.toml
 #
+aiosqlite==0.22.1
+    # via no7-ai-dev-team (pyproject.toml)
+alembic==1.20.1
+    # via no7-ai-dev-team (pyproject.toml)
 annotated-doc==0.0.5
     # via fastapi
 annotated-types==0.8.0
@@ -27,12 +31,18 @@ certifi==2026.10.23
     # via
     #   httpcore
     #   httpx
+cffi==2.1.1
+    # via cryptography
 click==8.5.1
     # via uvicorn
+cryptography==50.0.2
+    # via pyjwt
 fastapi==0.162.3
     # via no7-ai-dev-team (pyproject.toml)
 fqdn==1.6.0
     # via jsonschema
+greenlet==3.5.6
+    # via sqlalchemy
 h11==0.16.0
     # via
     #   httpcore
@@ -58,12 +68,18 @@ jsonschema[format]==4.26.0
     # via no7-ai-dev-team (pyproject.toml)
 jsonschema-specifications==2025.9.1
     # via jsonschema
+mako==1.4.3
+    # via alembic
+markupsafe==3.0.4
+    # via mako
 opentelemetry-api==1.45.2
     # via fastapi
 packaging==26.3
     # via pytest
 pluggy==1.7.0
     # via pytest
+pycparser==3.12
+    # via cffi
 pydantic==2.14.3
     # via
     #   fastapi
@@ -74,6 +90,10 @@ pydantic-settings==2.16.2
     # via no7-ai-dev-team (pyproject.toml)
 pygments==2.21.0
     # via pytest
+pyjwt[crypto]==2.15.1
+    # via
+    #   no7-ai-dev-team (pyproject.toml)
+    #   pyjwt
 pytest==8.4.2
     # via no7-ai-dev-team (pyproject.toml)
 python-dateutil==4.0.0
@@ -104,10 +124,16 @@ ruff==0.17.4
     # via no7-ai-dev-team (pyproject.toml)
 six==1.17.0
     # via rfc3339-validator
+sqlalchemy[asyncio]==2.1.8
+    # via
+    #   alembic
+    #   no7-ai-dev-team (pyproject.toml)
+    #   sqlalchemy
 starlette==1.10.0
     # via fastapi
 typing-extensions==4.16.0
     # via
+    #   alembic
     #   anyio
     #   fastapi
     #   opentelemetry-api
@@ -115,6 +141,7 @@ typing-extensions==4.16.0
     #   pydantic-core
     #   pydantic-settings
     #   referencing
+    #   sqlalchemy
     #   starlette
     #   typing-inspection
 typing-inspection==0.4.5

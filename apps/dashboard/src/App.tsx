@@ -4,6 +4,7 @@ type RuntimeStatus = {
   service: string
   version: string
   environment: string
+  identity_provider: 'oidc_configured' | 'not_configured' | string
   agent_execution: 'disabled' | string
   production_deployment: 'disabled' | string
 }

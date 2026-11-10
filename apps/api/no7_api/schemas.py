@@ -1,0 +1,105 @@
+from datetime import datetime
+from typing import Literal
+from urllib.parse import urlsplit
+from uuid import UUID
+
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+
+ProjectRole = Literal["owner", "developer", "reviewer", "viewer"]
+
+
+def _validate_repository_url(value: str | None) -> str | None:
+    if value is None:
+        return value
+    value = value.strip()
+    parsed = urlsplit(value)
+    if parsed.scheme != "https" or not parsed.hostname:
+        raise ValueError("repository_url must be an HTTPS URL")
+    if parsed.username or parsed.password or parsed.query or parsed.fragment:
+        raise ValueError("repository_url must not contain credentials, query, or fragment")
+    return value
+
+
+class ProjectCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    name: str = Field(min_length=1, max_length=120)
+    description: str = Field(default="", max_length=4000)
+    repository_url: str | None = Field(default=None, max_length=2048)
+
+    @field_validator("name")
+    @classmethod
+    def normalize_name(cls, value: str) -> str:
+        value = value.strip()
+        if not value:
+            raise ValueError("project name cannot be blank")
+        return value
+
+    @field_validator("repository_url")
+    @classmethod
+    def validate_repository_url(cls, value: str | None) -> str | None:
+        return _validate_repository_url(value)
+
+
+class ProjectUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    name: str | None = Field(default=None, min_length=1, max_length=120)
+    description: str | None = Field(default=None, max_length=4000)
+    repository_url: str | None = Field(default=None, max_length=2048)
+
+    @field_validator("name")
+    @classmethod
+    def normalize_name(cls, value: str | None) -> str | None:
+        if value is None:
+            raise ValueError("project name cannot be null")
+        value = value.strip()
+        if not value:
+            raise ValueError("project name cannot be blank")
+        return value
+
+    @field_validator("description")
+    @classmethod
+    def validate_description(cls, value: str | None) -> str:
+        if value is None:
+            raise ValueError("description cannot be null")
+        return value
+
+    @field_validator("repository_url")
+    @classmethod
+    def validate_repository_url(cls, value: str | None) -> str | None:
+        return _validate_repository_url(value)
+
+    @model_validator(mode="after")
+    def require_a_change(self):
+        if not self.model_fields_set:
+            raise ValueError("at least one project field must be updated")
+        return self
+
+
+class ProjectRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: UUID
+    name: str
+    description: str
+    repository_url: str | None
+    status: str
+    created_at: datetime
+    updated_at: datetime
+    role: str
+
+
+class ProjectMemberCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    user_id: UUID
+    role: ProjectRole
+
+
+class ProjectMemberRead(BaseModel):
+    user_id: UUID
+    email: str
+    display_name: str | None
+    role: str
+    is_active: bool
