@@ -7,6 +7,8 @@ from fastapi.responses import JSONResponse
 from redis.asyncio import Redis
 
 from no7_api import __version__
+from no7_api.auth import oidc_is_configured
+from no7_api.projects import router as projects_router
 from no7_api.settings import get_settings
 
 
@@ -21,6 +23,7 @@ app = FastAPI(
     description="Safe foundation API. Agent execution and production actions are disabled.",
     lifespan=lifespan,
 )
+app.include_router(projects_router)
 
 
 @app.get("/health/live", tags=["health"])
@@ -90,6 +93,9 @@ async def system_status() -> dict[str, Any]:
         "service": "no7-api",
         "version": __version__,
         "environment": settings.environment,
+        "identity_provider": "oidc_configured"
+        if oidc_is_configured(settings)
+        else "not_configured",
         "agent_execution": "disabled",
         "production_deployment": "disabled",
     }

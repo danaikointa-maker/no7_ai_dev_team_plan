@@ -27,10 +27,13 @@
 
 ## P2 — Phase 2: API, identity, project registry
 
-- Login/session + RBAC; tenant/project isolation and audit trail.
-- Project/repository registry, read-only inspect, onboarding manifest.
-- DB migrations, OpenAPI, authz and cross-project denial contract tests.
-- Exit: user A cannot access project B; onboarding leaves source untouched.
+**Progress:** core API project registry and project-level RBAC scaffolded; Phase 2 exit criteria not met.
+
+- **Implemented:** OIDC RS256 bearer-token verification (HTTPS issuer/JWKS, issuer/audience/expiry checks), provisioned-user lookup and fail-closed behavior when identity settings are absent.
+- **Implemented:** projects, memberships/roles, role-checked CRUD/member operations, project-level isolation, audit rows, repository URL validation, DB models and initial Alembic migration.
+- **Tested:** API auth policy and cross-project/access cases with SQLite async integration tests; PostgreSQL migration emits offline SQL.
+- **Remaining:** choose/configure the real OIDC issuer; build a safe user-provisioning/bootstrap workflow and login/token UI; decide tenant/workspace model; run migration and API against actual PostgreSQL; verify audit/constraints in Docker Compose; onboarding manifest/read-only repository inspection.
+- **Exit:** provisioned user A cannot see project B; approved identity flow and onboarding leave source untouched; PostgreSQL migration/authorization tests pass on the target runtime.
 
 ## P3 — Phase 3: orchestration MVP
 

@@ -9,6 +9,9 @@ COPY requirements.lock ./
 RUN pip install --no-cache-dir -r requirements.lock
 COPY apps/api ./apps/api
 COPY config ./config
+COPY alembic.ini ./alembic.ini
+COPY infra/migrations ./infra/migrations
+COPY scripts/provision_user.py ./scripts/provision_user.py
 
 EXPOSE 8000
 USER 10001:10001

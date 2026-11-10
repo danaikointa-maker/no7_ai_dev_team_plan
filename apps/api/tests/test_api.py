@@ -2,6 +2,7 @@ import asyncio
 
 from httpx import ASGITransport, AsyncClient
 from no7_api import main
+from no7_api.settings import Settings
 
 
 def request(path: str) -> tuple[int, dict]:
@@ -33,8 +34,12 @@ def test_readiness_fails_closed_when_dependencies_are_missing(monkeypatch) -> No
     assert body["status"] == "not_ready"
 
 
-def test_system_status_keeps_unsafe_capabilities_disabled() -> None:
+def test_system_status_reports_real_configuration_and_disables_unsafe_capabilities(
+    monkeypatch,
+) -> None:
+    monkeypatch.setattr(main, "get_settings", lambda: Settings())
     code, body = request("/api/v1/status")
     assert code == 200
+    assert body["identity_provider"] == "not_configured"
     assert body["agent_execution"] == "disabled"
     assert body["production_deployment"] == "disabled"

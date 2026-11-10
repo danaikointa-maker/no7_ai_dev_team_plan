@@ -12,6 +12,9 @@ class Settings(BaseSettings):
     database_password: str | None = None
     database_name: str | None = None
     redis_url: str | None = None
+    oidc_issuer: str | None = None
+    oidc_audience: str | None = None
+    oidc_jwks_url: str | None = None
     config_path: str = "config/team.example.yaml"
 
 
