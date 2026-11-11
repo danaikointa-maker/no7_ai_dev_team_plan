@@ -242,3 +242,74 @@ def test_tenant_member_list_is_paginated_and_bounded() -> None:
                 assert rejected.status_code == 422
 
     asyncio.run(scenario())
+
+
+def test_tenant_audit_log_is_scoped_paginated_and_role_limited() -> None:
+    async def scenario():
+        async with tenant_test_app() as (client, active_user, user_a, user_b, _factory):
+            tenant = (await client.post("/api/v1/tenants", json={"name": "Audited"})).json()
+            tenant_id = tenant["id"]
+            other = await client.post(
+                "/api/v1/tenants",
+                json={"name": "Another tenant"},
+            )
+            assert other.status_code == 201
+            other_id = other.json()["id"]
+            project = await client.post(
+                "/api/v1/projects",
+                json={"tenant_id": tenant_id, "name": "Audited project"},
+            )
+            assert project.status_code == 201
+
+            audit = await client.get(f"/api/v1/tenants/{tenant_id}/audit")
+            assert audit.status_code == 200
+            actions = [row["action"] for row in audit.json()]
+            assert "tenant.created" in actions
+            assert "project.created" in actions
+            assert all(row["resource_id"] for row in audit.json())
+            for row in audit.json():
+                assert row["actor_user_id"] == str(user_a.id)
+                assert "details" in row
+                assert row["created_at"]
+            project_rows = [row for row in audit.json() if row["action"] == "project.created"]
+            assert project_rows[0]["project_id"] == project.json()["id"]
+
+            first_page = await client.get(
+                f"/api/v1/tenants/{tenant_id}/audit", params={"limit": 1, "offset": 0}
+            )
+            second_page = await client.get(
+                f"/api/v1/tenants/{tenant_id}/audit", params={"limit": 1, "offset": 1}
+            )
+            assert len(first_page.json()) == 1
+            assert len(second_page.json()) == 1
+            assert first_page.json()[0]["id"] != second_page.json()[0]["id"]
+
+            beyond = await client.get(f"/api/v1/tenants/{tenant_id}/audit", params={"offset": 100})
+            assert beyond.json() == []
+            for params in ({"limit": 0}, {"limit": 201}, {"offset": -1}):
+                rejected = await client.get(f"/api/v1/tenants/{tenant_id}/audit", params=params)
+                assert rejected.status_code == 422
+
+            added = await client.post(
+                f"/api/v1/tenants/{tenant_id}/members",
+                json={"user_id": str(user_b.id), "role": "member"},
+            )
+            assert added.status_code == 201
+            active_user["id"] = user_b.id
+            forbidden = await client.get(f"/api/v1/tenants/{tenant_id}/audit")
+            assert forbidden.status_code == 403
+            assert forbidden.json()["detail"] == "tenant_role_insufficient"
+
+            active_user["id"] = user_a.id
+            removed = await client.delete(f"/api/v1/tenants/{tenant_id}/members/{user_b.id}")
+            assert removed.status_code == 204
+            active_user["id"] = user_b.id
+            outsider = await client.get(f"/api/v1/tenants/{tenant_id}/audit")
+            assert outsider.status_code == 404
+            assert outsider.json()["detail"] == "tenant_not_found"
+
+            cross_tenant = await client.get(f"/api/v1/tenants/{other_id}/audit")
+            assert cross_tenant.status_code == 404
+            assert cross_tenant.json()["detail"] == "tenant_not_found"
+
+    asyncio.run(scenario())
