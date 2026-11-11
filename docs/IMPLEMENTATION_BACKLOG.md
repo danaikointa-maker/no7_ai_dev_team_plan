@@ -33,7 +33,6 @@ Proxmox target or Docker/Compose stays in the "Remaining" line of P2 below.
 
 Batch 2 (queued, same rules — small, tested, shippable alone):
 
-7. Project member listing filters (`?role=`, `?account_active=`), mirroring the tenant member listing.
 8. Tenant owners/admins may read a project's member list, matching their existing project/audit read access.
 9. Onboarding CLI `--json` output with a documented, stable shape for operator scripts.
 10. `GET /api/v1/platform/tenants` registry view for super admins (status plus member/project counts).
@@ -76,6 +75,7 @@ Batch 2 (queued, same rules — small, tested, shippable alone):
 - **Implemented:** operator runbook (`docs/OPERATOR_RUNBOOK.md`) covering accounts, the audit trail taxonomy and filters, backup create/verify/restore, and the remaining gaps.
 - **Implemented:** offline `scripts/db_maintenance.py verify` for existing dumps (regular file, mode 600, `PGDMP` magic, then container-side `pg_restore --list`).
 - **Implemented:** `?role=` and `?account_active=` filters on the tenant member listing.
+- **Implemented:** the same `?role=` / `?account_active=` filters on the project member listing.
 - **Implemented:** `?tenant_id=` filter on `GET /api/v1/projects` (registry-wide for a super admin, membership-scoped for everyone else).
 - **Implemented:** tenant/project member readouts report `account_active` separately from the membership flag, so deactivated accounts are visible to operators.
 - **Implemented:** `/docs`, `/redoc` and `/openapi.json` are disabled in production by default, with `NO7_EXPOSE_DOCS` as an explicit override.

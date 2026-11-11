@@ -211,6 +211,19 @@ class ProjectUpdate(BaseModel):
         return self
 
 
+ProjectMemberRoleFilter = Annotated[
+    Literal["owner", "developer", "reviewer", "viewer"] | None,
+    Query(alias="role", description="Return only members with this project role."),
+]
+
+ProjectMemberAccountActiveFilter = Annotated[
+    bool | None,
+    Query(
+        alias="account_active",
+        description="Return only members whose account is active (true) or deactivated (false).",
+    ),
+]
+
 ProjectTenantFilter = Annotated[
     UUID | None,
     Query(alias="tenant_id", description="Return only projects that belong to this tenant."),

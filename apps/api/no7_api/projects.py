@@ -34,8 +34,10 @@ from no7_api.redaction import attach_request_id, sanitize_audit_details
 from no7_api.schemas import (
     AuditLogRead,
     ProjectCreate,
+    ProjectMemberAccountActiveFilter,
     ProjectMemberCreate,
     ProjectMemberRead,
+    ProjectMemberRoleFilter,
     ProjectMemberRoleUpdate,
     ProjectRead,
     ProjectStatusFilter,
@@ -287,13 +289,15 @@ async def list_project_members(
     project_id: UUID,
     session: Annotated[AsyncSession, Depends(get_db_session)],
     user: Annotated[User, Depends(get_current_user)],
+    role: ProjectMemberRoleFilter = None,
+    account_active: ProjectMemberAccountActiveFilter = None,
     limit: PageLimit = DEFAULT_PAGE_SIZE,
     offset: PageOffset = 0,
 ) -> list[ProjectMemberRead]:
     if await session.get(Project, project_id) is None:
         raise HTTPException(status_code=404, detail="project_not_found")
     await require_project_role(session, project_id, user, {"owner", "super_admin"})
-    result = await session.execute(
+    statement = (
         select(User, ProjectMembership.role, ProjectMembership.is_active)
         .join(ProjectMembership, ProjectMembership.user_id == User.id)
         .join(
@@ -305,9 +309,13 @@ async def list_project_members(
             ProjectMembership.project_id == project_id,
             TenantMembership.is_active.is_(True),
         )
-        .order_by(User.email, User.id)
-        .limit(limit)
-        .offset(offset)
+    )
+    if role is not None:
+        statement = statement.where(ProjectMembership.role == role)
+    if account_active is not None:
+        statement = statement.where(User.is_active.is_(account_active))
+    result = await session.execute(
+        statement.order_by(User.email, User.id).limit(limit).offset(offset)
     )
     return [
         ProjectMemberRead(
