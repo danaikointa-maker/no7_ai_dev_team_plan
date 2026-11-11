@@ -30,6 +30,7 @@
 **Progress:** project registry, tenant/workspace boundary, membership RBAC and audit foundations are implemented and locally tested; Phase 2 exit criteria are not met.
 
 - **Implemented:** OIDC RS256 bearer-token verification (HTTPS issuer/JWKS, issuer/audience/expiry checks), provisioned-user lookup and fail-closed behavior when identity settings are absent.
+- **Implemented:** paginated tenant audit readout for owners/admins/super-admins (`GET /api/v1/tenants/{tenant_id}/audit`); plain members are forbidden and cross-tenant access is not visible.
 - **Implemented:** read-only onboarding report plus `scripts/onboard_project.py` CLI (`docs/PROJECT_ONBOARDING.md`), including a guard against manifest paths that resolve outside the repository.
 - **Implemented:** onboarding manifest schema/validator (`.no7/project.yaml`) plus read-only repository inspection that detects ecosystems without modifying or executing anything; no real pilot repository has been onboarded yet (D-05).
 - **Implemented:** request bodies are capped at 64 KiB before routing, with 413 for oversized declared or chunked payloads.

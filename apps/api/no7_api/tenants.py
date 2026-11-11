@@ -18,6 +18,7 @@ from no7_api.models import (
 from no7_api.pagination import DEFAULT_PAGE_SIZE, PageLimit, PageOffset
 from no7_api.policy import require_tenant_role, tenant_role
 from no7_api.schemas import (
+    AuditLogRead,
     TenantCreate,
     TenantMemberCreate,
     TenantMemberRead,
@@ -312,3 +313,24 @@ async def transfer_tenant_owner(
     )
     await session.commit()
     return await _member_read(session, target_membership)
+
+
+@router.get("/{tenant_id}/audit", response_model=list[AuditLogRead])
+async def list_tenant_audit_log(
+    tenant_id: UUID,
+    session: Annotated[AsyncSession, Depends(get_db_session)],
+    user: Annotated[User, Depends(get_current_user)],
+    limit: PageLimit = DEFAULT_PAGE_SIZE,
+    offset: PageOffset = 0,
+) -> list[AuditLogRead]:
+    if await session.get(Tenant, tenant_id) is None:
+        raise HTTPException(status_code=404, detail="tenant_not_found")
+    await require_tenant_role(session, tenant_id, user, {"owner", "admin", "super_admin"})
+    result = await session.scalars(
+        select(AuditLog)
+        .where(AuditLog.tenant_id == tenant_id)
+        .order_by(AuditLog.created_at.desc(), AuditLog.id)
+        .limit(limit)
+        .offset(offset)
+    )
+    return [AuditLogRead.model_validate(entry) for entry in result.all()]

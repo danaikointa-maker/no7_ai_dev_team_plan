@@ -1,5 +1,5 @@
 from datetime import datetime
-from typing import Literal
+from typing import Any, Literal
 from urllib.parse import urlsplit
 from uuid import UUID
 
@@ -85,6 +85,19 @@ class TenantOwnershipTransfer(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     user_id: UUID
+
+
+class AuditLogRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: UUID
+    actor_user_id: UUID
+    project_id: UUID | None
+    action: str
+    resource_type: str
+    resource_id: str
+    details: dict[str, Any]
+    created_at: datetime
 
 
 class TenantMemberRead(BaseModel):
