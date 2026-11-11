@@ -61,14 +61,19 @@ async def dependency_status() -> dict[str, str]:
             result["database"] = "unavailable"
 
     if settings.redis_url:
-        client = Redis.from_url(settings.redis_url, socket_connect_timeout=1.5)
+        client = None
         try:
+            client = Redis.from_url(settings.redis_url, socket_connect_timeout=1.5)
             await client.ping()
             result["redis"] = "available"
         except Exception:
             result["redis"] = "unavailable"
         finally:
-            await client.aclose()
+            if client is not None:
+                try:
+                    await client.aclose()
+                except Exception:
+                    result["redis"] = "unavailable"
 
     return result
 
