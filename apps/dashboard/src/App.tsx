@@ -11,6 +11,34 @@ type RuntimeStatus = {
 
 type Connection = 'connecting' | 'connected' | 'disconnected'
 
+type ReadinessSnapshot = {
+  liveness: 'alive' | 'unknown'
+  readiness: 'ready' | 'not_ready' | 'unknown'
+  // The raw value reported by the API: `available`, `not_configured`, `unavailable`, ... Showing it
+  // verbatim keeps "not configured yet" distinguishable from "configured but broken".
+  dependencies: { name: string; state: string }[]
+}
+
+const EMPTY_READINESS: ReadinessSnapshot = {
+  liveness: 'unknown',
+  readiness: 'unknown',
+  dependencies: [],
+}
+
+type JsonResult<T> = { ok: boolean; data: T | null }
+
+// A readiness response can be a 503 that still carries the dependency map, so the body is parsed
+// before the status code is judged. Anything unparseable becomes "no data", never a guess.
+async function readJson<T>(path: string): Promise<JsonResult<T>> {
+  try {
+    const response = await fetch(path, { headers: { Accept: 'application/json' } })
+    const text = await response.text()
+    return { ok: response.ok, data: text ? (JSON.parse(text) as T) : null }
+  } catch {
+    return { ok: false, data: null }
+  }
+}
+
 const navigation = [
   { icon: '◫', label: 'Overview', active: true },
   { icon: '▤', label: 'Projects', active: false },
@@ -22,19 +50,34 @@ const navigation = [
 export default function App() {
   const [connection, setConnection] = useState<Connection>('connecting')
   const [runtime, setRuntime] = useState<RuntimeStatus | null>(null)
+  const [readiness, setReadiness] = useState<ReadinessSnapshot>(EMPTY_READINESS)
 
   const refresh = useCallback(async () => {
     setConnection('connecting')
-    try {
-      const response = await fetch('/api/v1/status', { headers: { Accept: 'application/json' } })
-      if (!response.ok) throw new Error(`API returned ${response.status}`)
-      const data: RuntimeStatus = await response.json()
-      setRuntime(data)
+    const [statusResult, liveResult, readyResult] = await Promise.all([
+      readJson<RuntimeStatus>('/api/v1/status'),
+      readJson<{ status?: string }>('/health/live'),
+      readJson<{ status?: string; dependencies?: Record<string, string> }>('/health/ready'),
+    ])
+
+    if (statusResult.ok && statusResult.data) {
+      setRuntime(statusResult.data)
       setConnection('connected')
-    } catch {
+    } else {
       setRuntime(null)
       setConnection('disconnected')
     }
+
+    const dependencies = Object.entries(readyResult.data?.dependencies ?? {})
+      .map(([name, value]) => ({ name, state: String(value) }))
+      .sort((left, right) => left.name.localeCompare(right.name))
+
+    const readyStatus = readyResult.data?.status
+    setReadiness({
+      liveness: liveResult.ok && liveResult.data?.status === 'alive' ? 'alive' : 'unknown',
+      readiness: readyStatus === 'ready' ? 'ready' : readyStatus === 'not_ready' ? 'not_ready' : 'unknown',
+      dependencies,
+    })
   }, [])
 
   useEffect(() => {
@@ -121,6 +164,29 @@ export default function App() {
             <div className="card-foot">Approval gate not configured</div>
           </article>
         </div>
+
+        <section className="section-heading"><div><h2>Readiness</h2><p>ผลจาก /health/live และ /health/ready ของ backend ปัจจุบัน</p></div><span className="section-tag">LIVE SOURCE</span></section>
+        <article className="panel readiness-panel">
+          <div className="readiness-row">
+            <span className={`dep-chip liveness-${readiness.liveness}`}>LIVENESS · {readiness.liveness === 'alive' ? 'ALIVE' : 'UNKNOWN'}</span>
+            <span className={`dep-chip readiness-${readiness.readiness}`}>READINESS · {readiness.readiness === 'ready' ? 'READY' : readiness.readiness === 'not_ready' ? 'NOT READY' : 'UNKNOWN'}</span>
+          </div>
+          {readiness.dependencies.length === 0 ? (
+            <p className="readiness-empty">ยังไม่มีข้อมูล dependency — ไม่แสดงสถานะสมมุติ</p>
+          ) : (
+            <div className="readiness-row">
+              {readiness.dependencies.map((dependency) => (
+                <span
+                  className={`dep-chip ${dependency.state === 'available' ? 'dep-available' : 'dep-blocked'}`}
+                  key={dependency.name}
+                >
+                  {dependency.name} · {dependency.state.toUpperCase()}
+                </span>
+              ))}
+            </div>
+          )}
+          <p className="readiness-note">แสดงค่า dependency ตามที่ API รายงาน (available = พร้อม, ค่าอื่น = ยังใช้งานไม่ได้) · ค่าที่ไม่ทราบแสดงเป็น UNKNOWN ไม่ใช่ OK</p>
+        </article>
 
         <section className="lower-grid">
           <article className="panel project-panel">

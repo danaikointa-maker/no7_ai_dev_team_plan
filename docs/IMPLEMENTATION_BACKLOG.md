@@ -40,8 +40,6 @@ groundwork, and nothing in the code reads it.
 
 Batch 4 (queued, same rules):
 
-16. Dashboard: show `/health/live`, `/health/ready` dependency states and `/api/v1/status` on the console
-    (unauthenticated endpoints only) so the operator sees readiness, not just connectivity.
 17. Onboarding: document which manifest fields are data-only in `docs/PROJECT_ONBOARDING.md`, with a test
     proving no code path reads `test_commands`.
 18. Audit: add `?resource_id=` once an operator workflow needs to follow one tenant/project row.
@@ -67,6 +65,7 @@ Batch 4 (queued, same rules):
 - **Implemented:** audit rows record the `request_id` of the request that produced them, correlating the audit trail with the access log.
 - **Implemented:** `?action=` filtering on the tenant and project audit readouts, validated against a strict `domain.event` pattern.
 - **Implemented:** `GET /api/v1/projects/{id}` is readable by tenant owners/admins with `role: null`, matching the tenant project listing.
+- **Implemented:** dashboard readiness panel (liveness, readiness, per-dependency state from the live API; `UNKNOWN` and `not_configured` are never rendered as healthy).
 - **Implemented:** operator `--promote`/`--demote` for the platform role, guarded against removing the last active super admin and audited as `account.global_role_changed`.
 - **Implemented:** read-only smoke check (`scripts/smoke_check.py`) covering health, the disabled execution switches and the Alembic head; CI now lints all of `scripts/`.
 - **Blocked (needs the login/session UI):** the dashboard cannot show the platform tenant registry yet because the API requires a super-admin bearer token and there is no login UI; adding it before that exists would mean fabricating data, so it stays queued.
