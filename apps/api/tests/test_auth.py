@@ -5,6 +5,9 @@ from types import SimpleNamespace
 import jwt
 import pytest
 from cryptography.hazmat.primitives.asymmetric import rsa
+from fastapi import HTTPException
+from fastapi.security import HTTPAuthorizationCredentials
+from jwt.exceptions import PyJWKClientConnectionError
 from no7_api import auth
 from no7_api.settings import Settings
 
@@ -68,6 +71,87 @@ def test_oidc_configuration_rejects_blank_or_padded_audience(audience: str) -> N
             oidc_jwks_url="https://issuer.example.test/keys",
         )
     )
+
+
+def test_current_user_fails_closed_when_identity_provider_is_unconfigured(monkeypatch) -> None:
+    monkeypatch.setattr(auth, "get_settings", lambda: Settings())
+
+    with pytest.raises(HTTPException) as error:
+        asyncio.run(auth.get_current_user(None, None))
+
+    assert error.value.status_code == 503
+    assert error.value.detail == "identity_provider_not_configured"
+
+
+def test_current_user_requires_bearer_credentials(monkeypatch) -> None:
+    settings = Settings(
+        oidc_issuer="https://issuer.example.test",
+        oidc_audience="no7-api",
+        oidc_jwks_url="https://issuer.example.test/keys",
+    )
+    monkeypatch.setattr(auth, "get_settings", lambda: settings)
+
+    with pytest.raises(HTTPException) as error:
+        asyncio.run(auth.get_current_user(None, None))
+
+    assert error.value.status_code == 401
+    assert error.value.detail == "bearer_token_required"
+    assert error.value.headers["WWW-Authenticate"] == "Bearer"
+
+
+@pytest.mark.parametrize(
+    ("token_error", "status_code", "detail"),
+    [
+        (jwt.InvalidTokenError("bad signature"), 401, "invalid_identity_token"),
+        (PyJWKClientConnectionError("JWKS unavailable"), 503, "identity_provider_unavailable"),
+    ],
+)
+def test_current_user_maps_token_and_provider_errors_safely(
+    monkeypatch, token_error: Exception, status_code: int, detail: str
+) -> None:
+    settings = Settings(
+        oidc_issuer="https://issuer.example.test",
+        oidc_audience="no7-api",
+        oidc_jwks_url="https://issuer.example.test/keys",
+    )
+    monkeypatch.setattr(auth, "get_settings", lambda: settings)
+
+    async def fail_verification(_token, _settings):
+        raise token_error
+
+    monkeypatch.setattr(auth, "verify_oidc_token", fail_verification)
+    credentials = HTTPAuthorizationCredentials(scheme="Bearer", credentials="invalid-token")
+
+    with pytest.raises(HTTPException) as error:
+        asyncio.run(auth.get_current_user(credentials, None))
+
+    assert error.value.status_code == status_code
+    assert error.value.detail == detail
+
+
+def test_current_user_rejects_unprovisioned_subject(monkeypatch) -> None:
+    settings = Settings(
+        oidc_issuer="https://issuer.example.test",
+        oidc_audience="no7-api",
+        oidc_jwks_url="https://issuer.example.test/keys",
+    )
+    monkeypatch.setattr(auth, "get_settings", lambda: settings)
+
+    async def verified_claims(_token, _settings):
+        return {"sub": "unknown-user"}
+
+    class EmptySession:
+        async def execute(self, _query):
+            return SimpleNamespace(scalar_one_or_none=lambda: None)
+
+    monkeypatch.setattr(auth, "verify_oidc_token", verified_claims)
+    credentials = HTTPAuthorizationCredentials(scheme="Bearer", credentials="valid-token")
+
+    with pytest.raises(HTTPException) as error:
+        asyncio.run(auth.get_current_user(credentials, EmptySession()))
+
+    assert error.value.status_code == 403
+    assert error.value.detail == "user_not_provisioned"
 
 
 def test_oidc_token_verifies_signature_issuer_and_audience(monkeypatch) -> None:
