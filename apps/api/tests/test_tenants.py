@@ -1,5 +1,6 @@
 import asyncio
 from contextlib import asynccontextmanager
+from datetime import UTC, datetime, timedelta
 from uuid import UUID, uuid4
 
 from httpx import ASGITransport, AsyncClient
@@ -908,5 +909,53 @@ def test_tenant_audit_log_can_be_filtered_by_resource_id() -> None:
                     f"/api/v1/tenants/{tenant_id}/audit", params={"resource_id": invalid}
                 )
                 assert rejected.status_code == 422, invalid
+
+    asyncio.run(scenario())
+
+
+def test_audit_window_boundaries_are_inclusive() -> None:
+    """`since` and `until` both include a row created exactly at the boundary, as documented."""
+
+    async def scenario():
+        async with tenant_test_app() as (client, active_user, _user_a, _user_b, factory):
+            tenant = (await client.post("/api/v1/tenants", json={"name": "Window"})).json()
+            tenant_id = tenant["id"]
+            boundary = datetime(2026, 5, 1, 12, 0, tzinfo=UTC)
+
+            async with factory() as session:
+                session.add(
+                    AuditLog(
+                        actor_user_id=active_user["id"],
+                        tenant_id=UUID(tenant_id),
+                        action="tenant.renamed",
+                        resource_type="tenant",
+                        resource_id=tenant_id,
+                        details={"marker": "boundary"},
+                        created_at=boundary,
+                    )
+                )
+                await session.commit()
+
+            async def markers(**params: str) -> list[str]:
+                response = await client.get(
+                    f"/api/v1/tenants/{tenant_id}/audit",
+                    params={"action": "tenant.renamed", **params},
+                )
+                assert response.status_code == 200
+                return [row["details"].get("marker") for row in response.json()]
+
+            # both ends inclusive: the row sits exactly on `since` and exactly on `until`
+            assert await markers(since=boundary.isoformat(), until=boundary.isoformat()) == [
+                "boundary"
+            ]
+            assert await markers(
+                since=(boundary - timedelta(seconds=1)).isoformat(),
+                until=(boundary + timedelta(seconds=1)).isoformat(),
+            ) == ["boundary"]
+            # one second outside either end excludes it
+            assert await markers(since=(boundary + timedelta(seconds=1)).isoformat()) == []
+            assert await markers(until=(boundary - timedelta(seconds=1)).isoformat()) == []
+            # without a window the row is still matched by the action filter alone
+            assert await markers() == ["boundary"]
 
     asyncio.run(scenario())

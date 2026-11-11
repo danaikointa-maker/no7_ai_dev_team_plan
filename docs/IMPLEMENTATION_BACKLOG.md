@@ -67,6 +67,7 @@ Batch 5 (running):
 - 30 shipped: the team config (the file that pins `execution.*` to `deny`) is validated at startup.
 - 31 shipped: `NO7_REDIS_URL` scheme is validated at settings load, not at readiness.
 - 32 shipped: startup states which OIDC case it is in (`provided=none` / `provided=<names>`).
+- 33 shipped: the audit `since`/`until` window is pinned as inclusive on both ends.
 -->
 
 **Progress:** project registry, tenant/workspace boundary, membership RBAC and audit foundations are implemented and locally tested; Phase 2 exit criteria are not met.
