@@ -1,3 +1,5 @@
+import importlib.util
+import json
 import os
 from pathlib import Path
 
@@ -153,4 +155,84 @@ def test_inspection_does_not_require_a_manifest(tmp_path: Path) -> None:
         "has_git_metadata": False,
         "has_project_manifest": False,
     }
+    assert os.listdir(tmp_path) == []
+
+
+def test_onboarding_report_combines_inspection_and_manifest(tmp_path: Path) -> None:
+    repo = tmp_path / "pilot"
+    repo.mkdir()
+    (repo / "pyproject.toml").write_text("[project]\nname='pilot'\n", encoding="utf-8")
+    write_manifest(repo / ".no7" / "project.yaml", MANIFEST)
+
+    report = onboarding.build_onboarding_report(repo)
+
+    assert report["read_only"] is True
+    assert report["repository"] == {
+        "ecosystems": ["python"],
+        "has_git_metadata": False,
+        "has_project_manifest": True,
+    }
+    assert report["manifest"]["project"]["name"] == "Pilot"
+
+
+def test_onboarding_report_rejects_manifest_paths_escaping_the_repository(
+    tmp_path: Path,
+) -> None:
+    repo = tmp_path / "pilot"
+    repo.mkdir()
+    escaping = yaml.safe_load(yaml.safe_dump(MANIFEST))
+    escaping["paths"]["source"] = "."
+    write_manifest(repo / ".no7" / "project.yaml", escaping)
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    (repo / "linked").symlink_to(outside, target_is_directory=True)
+    escaping["paths"]["source"] = "linked"
+    write_manifest(repo / ".no7" / "project.yaml", escaping)
+
+    with pytest.raises(ValueError, match="inside the repository"):
+        onboarding.build_onboarding_report(repo)
+
+    assert os.listdir(outside) == []
+
+
+def test_onboarding_report_without_manifest_still_succeeds(tmp_path: Path) -> None:
+    report = onboarding.build_onboarding_report(tmp_path)
+    assert report == {
+        "read_only": True,
+        "repository": {
+            "ecosystems": [],
+            "has_git_metadata": False,
+            "has_project_manifest": False,
+        },
+        "manifest": None,
+    }
+
+
+def load_onboarding_cli():
+    script = Path(__file__).resolve().parents[3] / "scripts" / "onboard_project.py"
+    spec = importlib.util.spec_from_file_location("no7_onboard_project", script)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def test_onboarding_cli_prints_a_read_only_json_report(tmp_path: Path, capsys) -> None:
+    cli = load_onboarding_cli()
+    repo = tmp_path / "pilot"
+    repo.mkdir()
+    write_manifest(repo / ".no7" / "project.yaml", MANIFEST)
+
+    assert cli.main(["--repository", str(repo)]) == 0
+    captured = capsys.readouterr()
+    report = json.loads(captured.out)
+    assert report["read_only"] is True
+    assert report["manifest"]["version"] == 1
+    assert "nothing was written" in captured.err
+
+
+def test_onboarding_cli_reports_invalid_input_without_writing(tmp_path: Path, capsys) -> None:
+    cli = load_onboarding_cli()
+    assert cli.main(["--repository", str(tmp_path / "missing")]) == 2
+    captured = capsys.readouterr()
+    assert "Onboarding inspection failed" in captured.err
     assert os.listdir(tmp_path) == []
