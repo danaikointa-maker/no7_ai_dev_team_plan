@@ -108,7 +108,7 @@
 | Check | Result |
 |---|---|
 | Ruff lint/format | Passed for API, tests, and the new tenant migration |
-| pytest | Passed: 177 tests, 1 skipped; SQLite async integration coverage with foreign-key enforcement includes OIDC verification, project/tenant isolation, RBAC, membership/audit, ownership protection, revocation/reactivation provisioning rules, and bounded collection/member-list pagination |
+| pytest | Passed: 178 tests, 1 skipped; SQLite async integration coverage with foreign-key enforcement includes OIDC verification, project/tenant isolation, RBAC, membership/audit, ownership protection, revocation/reactivation provisioning rules, and bounded collection/member-list pagination |
 | Alembic PostgreSQL offline migration generation | Passed for both migrations, including tenant backfill and composite constraints; generated SQL with disposable test-only environment values |
 | `npm ci --workspace @no7/dashboard` / `npm audit` | Passed; 0 reported vulnerabilities |
 | Dashboard TypeScript/Vite build | Passed |
@@ -185,7 +185,7 @@
 - Onboarding groundwork: read-only repository inspection reports detected ecosystems (python/node/go/rust markers), Git metadata presence and manifest presence. It never clones, checks out, writes, executes or reads source/secret contents, and tests assert the repository tree is byte-for-byte unchanged afterwards.
 - Onboarding groundwork: `build_onboarding_report()` and `scripts/onboard_project.py` combine manifest validation with read-only inspection into a JSON report (`read_only: true`) and refuse a manifest whose resolved source escapes the repository; see `docs/PROJECT_ONBOARDING.md`.
 - Request bodies are bounded to 64 KiB before FastAPI parses them, so an oversized JSON or chunked payload is rejected with 413 instead of being buffered; all endpoints accept only small documents.
-- Every authentication and authorization failure now logs a `no7_api.auth` warning carrying only the stable reason code and status (`authentication_failed code=invalid_identity_token status=401`), so an operator can explain a stream of 401/403/429 responses without the token, subject or claims ever reaching the log.
+- Every authentication and authorization failure now logs a `no7_api.auth` warning carrying only the stable reason code, status and the request id of that request (`authentication_failed code=invalid_identity_token status=401 request_id=…`), so an operator can explain a stream of 401/403/429 responses without the token, subject or claims ever reaching the log.
 - Request-derived log values are neutralized before logging: control characters (a percent-encoded newline can reach the ASGI path) become `?` and values are truncated at 200 characters, so a crafted URL cannot forge extra access-log lines or flood the log with a giant path.
 - Requests are correlated with an `X-Request-ID` response header (inbound values are reused only when they match a strict pattern) and logged through the `no7_api.request` logger as method, path, status, duration and request id. Query strings, headers and bodies are never logged, so tokens cannot leak through the access log; deployments must configure a handler/level for that logger.
 - All API responses (health, status, data and error responses) carry `Cache-Control: no-store` plus `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY` and `Referrer-Policy: no-referrer`, so a cached readiness or identity response cannot mask an outage.

@@ -56,6 +56,27 @@ Starting the stack in the first place has one order and one page: `docs/COMPOSE_
 stop/reset commands and the evidence to save. It has never been executed — no Docker daemon or target VM
 is reachable from the build environment — so do not treat it as tested.
 
+### Why was a request refused?
+
+Every authentication/authorization failure writes one `no7_api.auth` warning that carries the reason code,
+the status and the request id of that request:
+
+```
+authentication_failed code=super_admin_required status=403 request_id=8f14e45fceea167a
+```
+
+Join it to the access-log line for the same request (the same id is in `X-Request-ID` on the response, and in
+the audit row's `details.request_id`). Grep by that id instead of by token — the token, the subject and the
+claims are never logged.
+
+```bash
+docker compose -f infra/compose.yaml logs api | grep 'request_id=8f14e45fceea167a'
+```
+
+If the caller sends an `X-Request-ID` header, it is reused only when it matches a strict pattern
+(`[A-Za-z0-9._-]{8,64}`); anything else is replaced with a generated id, so a client cannot choose what
+appears in the log.
+
 ## 2. Accounts
 
 Provisioning requires an HTTPS OIDC issuer, audience and JWKS URL to be configured first, because the
