@@ -383,6 +383,10 @@ async def transfer_tenant_owner(
     target_membership = target_membership_result.scalar_one_or_none()
     if target_membership is None:
         raise HTTPException(status_code=404, detail="active_tenant_member_not_found")
+    # Ownership must land on someone who can actually sign in, otherwise the tenant is orphaned.
+    target_user = await session.get(User, payload.user_id)
+    if target_user is None or not target_user.is_active:
+        raise HTTPException(status_code=409, detail="user_not_active")
     if target_membership.role == "owner":
         return await _member_read(session, target_membership)
 

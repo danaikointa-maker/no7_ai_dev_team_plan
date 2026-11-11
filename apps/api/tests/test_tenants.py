@@ -590,3 +590,44 @@ def test_member_readouts_distinguish_membership_and_account_state() -> None:
             assert readd.json()["detail"] == "user_not_found"
 
     asyncio.run(scenario())
+
+
+def test_ownership_cannot_be_transferred_to_a_deactivated_account() -> None:
+    async def scenario():
+        async with tenant_test_app() as (client, active_user, user_a, user_b, factory):
+            tenant = (await client.post("/api/v1/tenants", json={"name": "Owner target"})).json()
+            tenant_id = tenant["id"]
+            await client.post(
+                f"/api/v1/tenants/{tenant_id}/members",
+                json={"user_id": str(user_b.id), "role": "admin"},
+            )
+
+            async with factory() as session:
+                retired = await session.get(User, user_b.id)
+                retired.is_active = False
+                await session.commit()
+
+            blocked = await client.post(
+                f"/api/v1/tenants/{tenant_id}/transfer-owner",
+                json={"user_id": str(user_b.id)},
+            )
+            assert blocked.status_code == 409
+            assert blocked.json()["detail"] == "user_not_active"
+            owner_after = (await client.get(f"/api/v1/tenants/{tenant_id}")).json()
+            assert owner_after["role"] == "owner"
+
+            async with factory() as session:
+                restored = await session.get(User, user_b.id)
+                restored.is_active = True
+                await session.commit()
+
+            transferred = await client.post(
+                f"/api/v1/tenants/{tenant_id}/transfer-owner",
+                json={"user_id": str(user_b.id)},
+            )
+            assert transferred.status_code == 200
+            assert transferred.json()["role"] == "owner"
+            active_user["id"] = user_b.id
+            assert (await client.get(f"/api/v1/tenants/{tenant_id}")).status_code == 200
+
+    asyncio.run(scenario())
