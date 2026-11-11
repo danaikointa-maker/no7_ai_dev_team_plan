@@ -74,6 +74,9 @@
 - Tenant owners/admins can also read a project's member list without being project members, which matches their project detail and audit access. Project members below owner still get 403 `project_role_insufficient`, and a plain tenant member or stranger still gets the non-disclosing 404 `project_not_found`.
 - `GET /api/v1/projects/{id}/members` accepts `?role=owner|developer|reviewer|viewer` and `?account_active=true|false`, matching the tenant member listing; unknown roles and non-boolean values are 422. The response keeps reporting `is_active` (membership row) separately from `account_active` (user account).
 - `GET /api/v1/projects` accepts `?tenant_id=<uuid>`, which narrows the list to one tenant (invalid ids are 422). For a super admin it filters the whole registry; for everyone else it only narrows their own membership-scoped list, so it cannot be used to discover another tenant's projects.
+- The destructive restore runs `pg_restore --clean --if-exists --exit-on-error --single-transaction`, so a
+  failure halfway leaves the database untouched instead of dropped and half-restored; tests pin the flag
+  set for the apply path and its absence on the validation-only path.
 - `scripts/db_maintenance.py verify <dump>` checks an existing dump without touching the database: it rejects symlinks and non-regular files, empty files, files that do not start with the `PGDMP` custom-format magic, files readable by group or others, and only then runs the container-side `pg_restore --list` validation (with the same 300 s timeout). The local checks run first, so a bad file fails before a container starts.
 - `GET /api/v1/tenants/{id}/members` accepts `?role=owner|admin|member` and `?account_active=true|false` on top of pagination, so an operator can isolate, for example, deactivated accounts that still hold a membership row, or list just the owners before a transfer. Values outside those sets are 422.
 - Account events are now audited too. `provision_user` writes `account.provisioned` and `set_user_active` writes `account.deactivated`/`account.reactivated` (only on a real change), with `resource_type=account`, no tenant/project scope, redacted details and, when the CLI passes `--actor-subject`, the operator's own account as the actor. Migration `20261110_06` makes `audit_logs.actor_user_id` nullable for those system rows; the foreign key still forces an attributed row to reference a real account. Super admins read them through `GET /api/v1/platform/audit` (403 `super_admin_required` for everyone else), which takes the same `action`/`action_prefix`/`request_id`/`resource_type`/`actor_user_id`/`since`/`until` filters and pagination, and only ever returns rows with no tenant and no project.
@@ -174,6 +177,9 @@
 - Repository URLs are metadata only; no SSRF-capable fetch, git clone, local path mount or worker bridge is implemented.
 - Compose has no TLS/reverse proxy and only binds app ports to guest loopback. Do not expose it to LAN/WAN before deployment security design.
 
+- The readiness panel re-reads all three endpoints every 30 seconds and stamps the time of the last
+  check, because a panel that only updates on reload goes stale exactly when an operator is waiting for a
+  dependency to come back; a manual refresh and the interval cannot overlap (one request pair at a time).
 - The dashboard console now shows **readiness**, not just connectivity: it calls `/health/live`, `/health/ready` and `/api/v1/status` in parallel and renders the liveness/readiness verdict plus every dependency verbatim from the API. A `503` readiness body is still displayed (the dependency map lives in it), an unreachable endpoint shows `UNKNOWN` instead of a green state, and `not_configured` stays distinguishable from `unavailable` — nothing on that panel is fabricated.
 ## Phase 2 exit checklist
 

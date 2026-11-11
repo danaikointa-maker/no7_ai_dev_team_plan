@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 
 type RuntimeStatus = {
   service: string
@@ -18,6 +18,9 @@ type ReadinessSnapshot = {
   // verbatim keeps "not configured yet" distinguishable from "configured but broken".
   dependencies: { name: string; state: string }[]
 }
+
+// Matches the smoke check cadence closely enough that an operator sees a dependency recover.
+const REFRESH_INTERVAL_MS = 30_000
 
 const EMPTY_READINESS: ReadinessSnapshot = {
   liveness: 'unknown',
@@ -51,9 +54,10 @@ export default function App() {
   const [connection, setConnection] = useState<Connection>('connecting')
   const [runtime, setRuntime] = useState<RuntimeStatus | null>(null)
   const [readiness, setReadiness] = useState<ReadinessSnapshot>(EMPTY_READINESS)
+  const [checkedAt, setCheckedAt] = useState<Date | null>(null)
+  const inFlight = useRef(false)
 
-  const refresh = useCallback(async () => {
-    setConnection('connecting')
+  const loadSnapshot = useCallback(async () => {
     const [statusResult, liveResult, readyResult] = await Promise.all([
       readJson<RuntimeStatus>('/api/v1/status'),
       readJson<{ status?: string }>('/health/live'),
@@ -78,10 +82,26 @@ export default function App() {
       readiness: readyStatus === 'ready' ? 'ready' : readyStatus === 'not_ready' ? 'not_ready' : 'unknown',
       dependencies,
     })
+    setCheckedAt(new Date())
   }, [])
+
+  const refresh = useCallback(async () => {
+    // A manual click while the interval is already fetching must not start a second request pair.
+    if (inFlight.current) return
+    inFlight.current = true
+    setConnection('connecting')
+    try {
+      await loadSnapshot()
+    } finally {
+      inFlight.current = false
+    }
+  }, [loadSnapshot])
 
   useEffect(() => {
     void refresh()
+    // Readiness drifts as dependencies come and go; a panel that only updates on reload goes stale.
+    const timer = window.setInterval(() => void refresh(), REFRESH_INTERVAL_MS)
+    return () => window.clearInterval(timer)
   }, [refresh])
 
   return (
@@ -171,6 +191,9 @@ export default function App() {
             <span className={`dep-chip liveness-${readiness.liveness}`}>LIVENESS · {readiness.liveness === 'alive' ? 'ALIVE' : 'UNKNOWN'}</span>
             <span className={`dep-chip readiness-${readiness.readiness}`}>READINESS · {readiness.readiness === 'ready' ? 'READY' : readiness.readiness === 'not_ready' ? 'NOT READY' : 'UNKNOWN'}</span>
           </div>
+          <p className="readiness-checked">
+            ตรวจล่าสุด {checkedAt ? checkedAt.toLocaleTimeString('th-TH') : '—'} · ตรวจซ้ำอัตโนมัติทุก 30 วินาที
+          </p>
           {readiness.dependencies.length === 0 ? (
             <p className="readiness-empty">ยังไม่มีข้อมูล dependency — ไม่แสดงสถานะสมมุติ</p>
           ) : (

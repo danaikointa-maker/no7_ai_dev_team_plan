@@ -122,7 +122,8 @@ With the tunnel open, load `http://127.0.0.1:5173/`. The readiness panel must sh
 `READINESS · READY`, and `database`/`redis` both `available`. `UNKNOWN` means the browser could not reach an
 endpoint (usually a missing tunnel), and `not_configured` on a dependency means the API has no connection
 settings — neither is a green light. No sign-in is possible yet, so this panel is the whole dashboard scope
-on the target.
+on the target. The readiness panel re-checks every 30 seconds and prints the time of its last read, so a
+dependency that recovers shows up without a reload.
 
 ## 5. Stop or reset
 

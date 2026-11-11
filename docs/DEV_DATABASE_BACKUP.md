@@ -48,6 +48,8 @@ PYTHONPATH=apps/api .venv/bin/python scripts/db_maintenance.py restore backups/n
 
 Only run this against a disposable/development stack after verifying the database target and the backup contents. Never point it at a production database. The tool's confirmation is a guard against accidental use, not an authorization system.
 
+The apply step runs `pg_restore --clean --if-exists --exit-on-error --single-transaction`, so a failure halfway through rolls back and leaves the development database as it was instead of dropped and half-restored. That is only possible because the migrations build no `CONCURRENTLY` indexes; a migration that needs one would have to be restored outside this helper.
+
 ## Verification boundary
 
 Unit tests mock the Compose commands and verify archive validation, atomic backup behavior, file permissions, refusal to overwrite, the restore confirmation gate, and timeout handling for dump, validation and restore. The full backup/restore drill has **not** been run in this sandbox because Docker/Compose is absent. Before any pilot, perform and document a backup followed by an actual restore and application health check in the approved Proxmox staging VM; separately design production backup/encryption/retention controls.
