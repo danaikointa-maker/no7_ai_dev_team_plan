@@ -6,7 +6,7 @@ from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from no7_api.audit import AuditActionFilter
+from no7_api.audit import AuditActionFilter, AuditRequestIdFilter
 from no7_api.auth import get_current_user
 from no7_api.database import get_db_session
 from no7_api.models import (
@@ -448,6 +448,7 @@ async def list_project_audit_log(
     session: Annotated[AsyncSession, Depends(get_db_session)],
     user: Annotated[User, Depends(get_current_user)],
     action: AuditActionFilter = None,
+    request_id: AuditRequestIdFilter = None,
     limit: PageLimit = DEFAULT_PAGE_SIZE,
     offset: PageOffset = 0,
 ) -> list[AuditLogRead]:
@@ -457,6 +458,8 @@ async def list_project_audit_log(
     statement = select(AuditLog).where(AuditLog.project_id == project_id)
     if action is not None:
         statement = statement.where(AuditLog.action == action)
+    if request_id is not None:
+        statement = statement.where(AuditLog.details["request_id"].as_string() == request_id)
     result = await session.scalars(
         statement.order_by(AuditLog.created_at.desc(), AuditLog.id).limit(limit).offset(offset)
     )
