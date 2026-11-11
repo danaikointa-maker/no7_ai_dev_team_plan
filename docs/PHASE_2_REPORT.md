@@ -36,6 +36,7 @@
 ## Security properties and boundaries
 
 - If OIDC is missing or malformed, project APIs fail closed with 503; missing bearer token is 401, invalid token is 401, and unprovisioned/disabled subject is denied.
+- All API responses (health, status, data and error responses) carry `Cache-Control: no-store` plus `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY` and `Referrer-Policy: no-referrer`, so a cached readiness or identity response cannot mask an outage.
 - Auth accepts RS256 only and HTTPS issuer/JWKS endpoints; configuration rejects URL userinfo (including empty userinfo markers), query/fragment, malformed ports, whitespace, and blank or padded audiences. Provider values are configuration, never checked into Git.
 - No password auth, browser login/callback/session, refresh token storage, automatic user registration or service-agent identity exists yet.
 - User provisioning is an out-of-band operator action. Keep database credentials in the Proxmox VM secret store; use `--super-admin` only for a specifically approved operator and record provisioning in the VM/operator audit process.
