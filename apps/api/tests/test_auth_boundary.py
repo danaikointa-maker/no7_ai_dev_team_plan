@@ -1,4 +1,5 @@
 import asyncio
+import logging
 from contextlib import asynccontextmanager
 
 import jwt
@@ -198,5 +199,54 @@ def test_current_user_profile_requires_a_provisioned_subject(monkeypatch) -> Non
             response = await client.get("/api/v1/me", headers={"Authorization": "Bearer token"})
             assert response.status_code == 403
             assert response.json()["detail"] == "user_not_provisioned"
+
+    asyncio.run(scenario())
+
+
+@pytest.fixture
+def auth_log(caplog):
+    """Capture auth failures even when Alembic's fileConfig disabled pre-existing loggers."""
+    logger = logging.getLogger("no7_api.auth")
+    previously_disabled = logger.disabled
+    logger.disabled = False
+    caplog.set_level(logging.WARNING, logger="no7_api.auth")
+    try:
+        yield caplog
+    finally:
+        logger.disabled = previously_disabled
+
+
+def test_authentication_failures_are_logged_without_secrets(auth_log, monkeypatch) -> None:
+    async def scenario():
+        async with boundary_app(monkeypatch) as client:
+
+            async def invalid_token(_token, _settings):
+                raise jwt.InvalidTokenError("bad token")
+
+            monkeypatch.setattr(auth, "verify_oidc_token", invalid_token)
+            missing = await client.get("/api/v1/me")
+            assert missing.status_code == 401
+            invalid = await client.get(
+                "/api/v1/me", headers={"Authorization": "Bearer super-secret-token"}
+            )
+            assert invalid.status_code == 401
+
+            async def unverified_email(_token, _settings):
+                return {"sub": "issuer|provisioned", "email_verified": False}
+
+            monkeypatch.setattr(auth, "verify_oidc_token", unverified_email)
+            unverified = await client.get(
+                "/api/v1/me", headers={"Authorization": "Bearer super-secret-token"}
+            )
+            assert unverified.status_code == 403
+
+            records = [record for record in auth_log.records if record.name == "no7_api.auth"]
+            messages = [record.getMessage() for record in records]
+            assert any("code=bearer_token_required" in message for message in messages)
+            assert any("code=invalid_identity_token" in message for message in messages)
+            assert any("code=verified_email_required" in message for message in messages)
+            for record in records:
+                assert "super-secret-token" not in record.getMessage()
+                assert getattr(record, "auth_failure", None)
 
     asyncio.run(scenario())
