@@ -3,7 +3,8 @@
 Every response carries an ``X-Request-ID``: a client-supplied value is reused only when it
 matches a strict pattern, otherwise a fresh identifier is generated. The access log records
 the method, path (never the query string, which can carry secrets), status, duration and
-request id; headers and bodies are never logged.
+request id; headers and bodies are never logged. Request-derived values are stripped of control
+characters and truncated so a crafted path cannot forge or flood log lines.
 """
 
 import logging
@@ -15,6 +16,11 @@ from uuid import uuid4
 
 REQUEST_ID_HEADER = "x-request-id"
 REQUEST_ID_PATTERN = re.compile(r"\A[A-Za-z0-9._-]{8,64}\Z")
+# A percent-encoded newline or control byte can reach the ASGI scope inside the path, which
+# would otherwise let a client forge extra access-log lines or flood the log with giant paths.
+CONTROL_CHARACTERS = re.compile(r"[\x00-\x1f\x7f]")
+LOG_VALUE_LIMIT = 200
+TRUNCATION_SUFFIX = "...[truncated]"
 access_logger = logging.getLogger("no7_api.request")
 
 # Carries the correlation id of the request being served so that audit rows written by a
@@ -24,6 +30,14 @@ request_id_context: ContextVar[str | None] = ContextVar("no7_request_id", defaul
 
 def current_request_id() -> str | None:
     return request_id_context.get()
+
+
+def safe_log_value(value: str, limit: int = LOG_VALUE_LIMIT) -> str:
+    """Make a request-derived value safe for a single log line."""
+    cleaned = CONTROL_CHARACTERS.sub("?", value)
+    if len(cleaned) > limit:
+        cleaned = cleaned[:limit] + TRUNCATION_SUFFIX
+    return cleaned
 
 
 def _incoming_request_id(scope: dict[str, Any]) -> str:
@@ -47,8 +61,8 @@ class RequestContextMiddleware:
             return
 
         request_id = _incoming_request_id(scope)
-        method = scope.get("method", "-")
-        path = scope.get("path", "-")
+        method = safe_log_value(scope.get("method", "-"), limit=16)
+        path = safe_log_value(scope.get("path", "-"))
         status_code = 500
 
         async def send_with_request_id(message: dict[str, Any]) -> None:

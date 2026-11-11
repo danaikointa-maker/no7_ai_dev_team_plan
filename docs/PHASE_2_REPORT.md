@@ -33,7 +33,7 @@
 | Check | Result |
 |---|---|
 | Ruff lint/format | Passed for API, tests, and the new tenant migration |
-| pytest | Passed: 108 tests, 1 skipped; SQLite async integration coverage with foreign-key enforcement includes OIDC verification, project/tenant isolation, RBAC, membership/audit, ownership protection, revocation/reactivation provisioning rules, and bounded collection/member-list pagination |
+| pytest | Passed: 110 tests, 1 skipped; SQLite async integration coverage with foreign-key enforcement includes OIDC verification, project/tenant isolation, RBAC, membership/audit, ownership protection, revocation/reactivation provisioning rules, and bounded collection/member-list pagination |
 | Alembic PostgreSQL offline migration generation | Passed for both migrations, including tenant backfill and composite constraints; generated SQL with disposable test-only environment values |
 | `npm ci --workspace @no7/dashboard` / `npm audit` | Passed; 0 reported vulnerabilities |
 | Dashboard TypeScript/Vite build | Passed |
@@ -45,6 +45,7 @@
 | Onboarding report/CLI | The read-only report and CLI emit validated manifest data plus detection results, reject a manifest source that resolves outside the repository, and fail with exit code 2 without writing anything |
 | Audit request correlation | Every audit row records the request id that caused it; a client-supplied `X-Request-ID` is reused in both the response header and the stored details, and a generated id is used when the client sends none |
 | Audit action filter | `?action=` narrows both tenant and project audit readouts, rejects malformed actions with 422, and composes with pagination without widening visibility |
+| Access-log value safety | Path and method are stripped of control characters and truncated at 200 characters, so encoded newlines and 400-character paths cannot forge or flood log lines |
 | Project status filter | `?status=` narrows the project list to one lifecycle state for both super admins and members, rejects unknown values with 422, and keeps pagination and scoping intact |
 | Tenant suspension follow-ups | Suspended tenants refuse new projects with 409 `tenant_suspended` even for super admins, and `?status=` on the tenant list lets operators find suspended tenants while members still see only active ones |
 | Tenant suspension | Migration `20261110_04` adds `tenants.status`; only super admins may change it; members of a suspended tenant see 404/empty lists and cannot create projects, while super admins can still read and restore it; transitions are audited as `tenant.status_changed` |
@@ -67,6 +68,7 @@
 - Onboarding groundwork: read-only repository inspection reports detected ecosystems (python/node/go/rust markers), Git metadata presence and manifest presence. It never clones, checks out, writes, executes or reads source/secret contents, and tests assert the repository tree is byte-for-byte unchanged afterwards.
 - Onboarding groundwork: `build_onboarding_report()` and `scripts/onboard_project.py` combine manifest validation with read-only inspection into a JSON report (`read_only: true`) and refuse a manifest whose resolved source escapes the repository; see `docs/PROJECT_ONBOARDING.md`.
 - Request bodies are bounded to 64 KiB before FastAPI parses them, so an oversized JSON or chunked payload is rejected with 413 instead of being buffered; all endpoints accept only small documents.
+- Request-derived log values are neutralized before logging: control characters (a percent-encoded newline can reach the ASGI path) become `?` and values are truncated at 200 characters, so a crafted URL cannot forge extra access-log lines or flood the log with a giant path.
 - Requests are correlated with an `X-Request-ID` response header (inbound values are reused only when they match a strict pattern) and logged through the `no7_api.request` logger as method, path, status, duration and request id. Query strings, headers and bodies are never logged, so tokens cannot leak through the access log; deployments must configure a handler/level for that logger.
 - All API responses (health, status, data and error responses) carry `Cache-Control: no-store` plus `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY` and `Referrer-Policy: no-referrer`, so a cached readiness or identity response cannot mask an outage.
 - Auth accepts RS256 only and HTTPS issuer/JWKS endpoints; configuration rejects URL userinfo (including empty userinfo markers), query/fragment, malformed ports, whitespace, and blank or padded audiences. Provider values are configuration, never checked into Git.
