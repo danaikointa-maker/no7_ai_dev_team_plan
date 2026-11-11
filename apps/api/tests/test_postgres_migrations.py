@@ -17,7 +17,7 @@ from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 
 async def verify_postgres_api_scope_and_concurrency(
-    tenant_id, project_id, creator_id, member_id
+    tenant_id, project_id, creator_id, member_id, outsider_id
 ) -> None:
     engine = create_async_engine(database_url())
     factory = async_sessionmaker(engine, expire_on_commit=False)
@@ -152,6 +152,33 @@ async def verify_postgres_api_scope_and_concurrency(
                     )
                 )
                 assert active_tenant_owners == 1
+
+            admin_tenants = await client.get(
+                "/api/v1/tenants", headers={"x-test-user": str(outsider_id)}
+            )
+            assert admin_tenants.status_code == 200
+            assert any(tenant["id"] == str(tenant_id) for tenant in admin_tenants.json())
+            admin_project = await client.post(
+                "/api/v1/projects",
+                json={"tenant_id": str(tenant_id), "name": "Superadmin Project"},
+                headers={"x-test-user": str(outsider_id)},
+            )
+            assert admin_project.status_code == 201
+            assert admin_project.json()["role"] == "super_admin"
+            assert (
+                await client.get(
+                    f"/api/v1/projects/{admin_project.json()['id']}",
+                    headers={"x-test-user": str(outsider_id)},
+                )
+            ).status_code == 200
+            async with factory() as session:
+                membership = await session.scalar(
+                    select(ProjectMembership).where(
+                        ProjectMembership.project_id == UUID(admin_project.json()["id"]),
+                        ProjectMembership.user_id == outsider_id,
+                    )
+                )
+                assert membership is None
     finally:
         main.app.dependency_overrides.clear()
         await engine.dispose()
@@ -271,12 +298,17 @@ def test_postgres_migration_backfills_tenant_scope() -> None:
                         project_id,
                         outsider_id,
                     )
+            await connection.execute(
+                "UPDATE users SET global_role = 'super_admin' WHERE id = $1", outsider_id
+            )
             return tenant_id
         finally:
             await connection.close()
 
     tenant_id = asyncio.run(verify())
     asyncio.run(
-        verify_postgres_api_scope_and_concurrency(tenant_id, project_id, creator_id, member_id)
+        verify_postgres_api_scope_and_concurrency(
+            tenant_id, project_id, creator_id, member_id, outsider_id
+        )
     )
     command.downgrade(config, "20261110_01")
