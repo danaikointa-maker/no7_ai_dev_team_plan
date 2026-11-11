@@ -44,6 +44,7 @@
 - **Implemented:** project, tenant, project-member and tenant-member list endpoints require bounded pagination (`limit` 1–200, default 100, plus `offset`) with stable ordering.
 - **Implemented:** audit rows record the `request_id` of the request that produced them, correlating the audit trail with the access log.
 - **Implemented:** `?action=` filtering on the tenant and project audit readouts, validated against a strict `domain.event` pattern.
+- **Implemented:** tenant ownership cannot be transferred to a deactivated account (409 `user_not_active`), preventing an unmanageable tenant.
 - **Implemented:** `?until=` completes the audit time window, validated against `since` with a timezone requirement on both bounds.
 - **Implemented:** `?since=` time-window filtering on the audit readouts, timezone-required and index-friendly.
 - **Implemented:** `?request_id=` filtering on the audit readouts, completing two-way correlation between audit rows and access-log lines.
