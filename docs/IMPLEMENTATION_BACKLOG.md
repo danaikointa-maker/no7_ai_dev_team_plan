@@ -58,6 +58,7 @@ Batch 3 (queued, same rules):
 - **Implemented:** audit rows record the `request_id` of the request that produced them, correlating the audit trail with the access log.
 - **Implemented:** `?action=` filtering on the tenant and project audit readouts, validated against a strict `domain.event` pattern.
 - **Implemented:** `GET /api/v1/projects/{id}` is readable by tenant owners/admins with `role: null`, matching the tenant project listing.
+- **Implemented:** operator `--promote`/`--demote` for the platform role, guarded against removing the last active super admin and audited as `account.global_role_changed`.
 - **Implemented:** read-only smoke check (`scripts/smoke_check.py`) covering health, the disabled execution switches and the Alembic head; CI now lints all of `scripts/`.
 - **Blocked (needs the login/session UI):** the dashboard cannot show the platform tenant registry yet because the API requires a super-admin bearer token and there is no login UI; adding it before that exists would mean fabricating data, so it stays queued.
 - **Decision recorded:** ADR-006 (audit retention) is Proposed, listing the questions the owner must answer before any delete path is written.

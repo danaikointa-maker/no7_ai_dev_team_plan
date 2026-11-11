@@ -49,6 +49,12 @@ PYTHONPATH=apps/api .venv/bin/python scripts/provision_user.py \
 # inventory (read-only, needs only the database, works while the IdP is misconfigured)
 PYTHONPATH=apps/api .venv/bin/python scripts/provision_user.py --list --limit 50
 
+# promote/demote the platform role of an existing account (audited as account.global_role_changed)
+PYTHONPATH=apps/api .venv/bin/python scripts/provision_user.py \
+  --subject '<sub-claim>' --promote --actor-subject '<operator-sub>'
+PYTHONPATH=apps/api .venv/bin/python scripts/provision_user.py \
+  --subject '<sub-claim>' --demote --actor-subject '<operator-sub>'
+
 # retire and restore an account (reversible; memberships and history are kept)
 PYTHONPATH=apps/api .venv/bin/python scripts/provision_user.py \
   --subject '<sub-claim>' --deactivate --actor-subject '<operator-sub>'
@@ -64,6 +70,10 @@ Rules the CLI enforces today:
 - Repeating the same mode reports `changed: false` instead of failing.
 - `--actor-subject` attributes the account audit row to the named operator account; without it the row
   records no actor.
+- `--promote`/`--demote` change the platform role of an existing account; the last active super
+  administrator cannot be demoted (nobody could restore it), and repeating a role reports `changed: false`.
+- Only creating a new account requires a configured HTTPS OIDC issuer; `--list`, `--promote`, `--demote`,
+  `--deactivate` and `--reactivate` work with just the database.
 
 ## 3. Audit trail
 

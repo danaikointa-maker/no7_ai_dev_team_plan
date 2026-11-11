@@ -15,6 +15,7 @@ from no7_api.provisioning import (
     provision_user,
     resolve_actor_user_id,
     set_user_active,
+    set_user_global_role,
 )
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
@@ -356,11 +357,19 @@ def test_provisioning_cli_arg_parsing_guards_list_mode(monkeypatch) -> None:
     assert args.list is True
     assert (args.limit, args.offset) == (5, 2)
 
+    monkeypatch.setattr("sys.argv", ["provision_user.py", "--subject", "s", "--promote"])
+    promote_args = module.parse_args()
+    assert promote_args.promote is True
+    assert promote_args.email is None
+
     for invalid in (
         ["--list", "--subject", "s"],
         ["--list", "--limit", "0"],
         ["--list", "--offset", "-1"],
         ["--email", "a@example.test", "--display-name", "A"],
+        ["--subject", "s"],
+        ["--subject", "s", "--super-admin", "--promote"],
+        ["--subject", "s", "--deactivate", "--demote"],
     ):
         monkeypatch.setattr("sys.argv", ["provision_user.py", *invalid])
         with pytest.raises(SystemExit):
@@ -428,6 +437,85 @@ def test_account_changes_are_audited_with_optional_actor_attribution() -> None:
                 await resolve_actor_user_id(session, "unknown-subject")
             with pytest.raises(ValueError, match="actor subject is required"):
                 await resolve_actor_user_id(session, "   ")
+        await engine.dispose()
+
+    asyncio.run(scenario())
+
+
+def test_global_role_changes_are_guarded_audited_and_idempotent() -> None:
+    async def scenario():
+        engine = create_async_engine("sqlite+aiosqlite:///:memory:")
+        async with engine.begin() as connection:
+            await connection.run_sync(Base.metadata.create_all)
+        factory = async_sessionmaker(engine, expire_on_commit=False)
+        async with factory() as session:
+            operator = await provision_user(
+                session,
+                oidc_subject="root-subject",
+                email="root@example.test",
+                display_name="Root",
+                global_role="super_admin",
+            )
+            target = await provision_user(
+                session,
+                oidc_subject="staff-subject",
+                email="staff@example.test",
+                display_name="Staff",
+            )
+
+            user, changed = await set_user_global_role(
+                session,
+                oidc_subject="staff-subject",
+                global_role="super_admin",
+                actor_user_id=operator.id,
+            )
+            assert changed is True
+            assert user.global_role == "super_admin"
+
+            repeat, changed_again = await set_user_global_role(
+                session,
+                oidc_subject="staff-subject",
+                global_role="super_admin",
+                actor_user_id=operator.id,
+            )
+            assert changed_again is False
+            assert repeat.global_role == "super_admin"
+
+            row = await session.scalar(
+                select(AuditLog).where(
+                    AuditLog.action == "account.global_role_changed",
+                    AuditLog.resource_id == str(target.id),
+                )
+            )
+            assert row is not None
+            assert row.actor_user_id == operator.id
+            assert row.details["previous_global_role"] == "user"
+            assert row.details["global_role"] == "super_admin"
+
+            # Two active super admins exist, so demoting one is allowed.
+            demoted, changed_twice = await set_user_global_role(
+                session,
+                oidc_subject="staff-subject",
+                global_role="user",
+                actor_user_id=operator.id,
+            )
+            assert changed_twice is True
+            assert demoted.global_role == "user"
+
+            # The operator is now the only active super admin and must not be demotable.
+            with pytest.raises(ValueError, match="last active super administrator"):
+                await set_user_global_role(session, oidc_subject="root-subject", global_role="user")
+
+            with pytest.raises(ValueError, match="global role is invalid"):
+                await set_user_global_role(
+                    session, oidc_subject="root-subject", global_role="owner"
+                )
+            with pytest.raises(ValueError, match="no user is provisioned"):
+                await set_user_global_role(
+                    session, oidc_subject="missing-subject", global_role="user"
+                )
+            with pytest.raises(ValueError, match="OIDC subject is required"):
+                await set_user_global_role(session, oidc_subject="  ", global_role="user")
         await engine.dispose()
 
     asyncio.run(scenario())

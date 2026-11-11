@@ -12,6 +12,7 @@ from no7_api.provisioning import (
     provision_user,
     resolve_actor_user_id,
     set_user_active,
+    set_user_global_role,
 )
 from no7_api.settings import get_settings
 
@@ -72,6 +73,16 @@ def parse_args() -> argparse.Namespace:
         action="store_true",
         help="Reactivate a previously deactivated account by --subject",
     )
+    mode.add_argument(
+        "--promote",
+        action="store_true",
+        help="Grant platform super-admin access to an existing account by --subject",
+    )
+    mode.add_argument(
+        "--demote",
+        action="store_true",
+        help="Remove platform super-admin access from an existing account by --subject",
+    )
     args = parser.parse_args()
     if args.list:
         conflicts = [
@@ -84,6 +95,8 @@ def parse_args() -> argparse.Namespace:
                 ("--actor-subject", args.actor_subject),
                 ("--deactivate", args.deactivate),
                 ("--reactivate", args.reactivate),
+                ("--promote", args.promote),
+                ("--demote", args.demote),
             )
             if value
         ]
@@ -96,7 +109,15 @@ def parse_args() -> argparse.Namespace:
         return args
     if not args.subject:
         parser.error("--subject is required unless --list is used")
-    if not args.deactivate and not args.reactivate and not (args.email and args.display_name):
+    if args.super_admin and (args.promote or args.demote):
+        parser.error("--super-admin applies to a new account; use --promote/--demote instead")
+    if (
+        not args.deactivate
+        and not args.reactivate
+        and not args.promote
+        and not args.demote
+        and not (args.email and args.display_name)
+    ):
         parser.error("--email and --display-name are required to provision a new account")
     return args
 
@@ -135,11 +156,23 @@ async def run() -> None:
         await get_engine().dispose()
         return
 
-    settings = get_settings()
-    if not oidc_is_configured(settings):
-        raise SystemExit("OIDC HTTPS issuer, audience, and JWKS settings must be configured first")
-
-    if args.deactivate or args.reactivate:
+    if args.promote or args.demote:
+        async with get_session_factory()() as session:
+            actor_user_id = await _actor(session, args.actor_subject)
+            user, changed = await set_user_global_role(
+                session,
+                oidc_subject=args.subject,
+                global_role="super_admin" if args.promote else "user",
+                actor_user_id=actor_user_id,
+            )
+        payload = {
+            "id": str(user.id),
+            "email": user.email,
+            "global_role": user.global_role,
+            "is_active": user.is_active,
+            "changed": changed,
+        }
+    elif args.deactivate or args.reactivate:
         async with get_session_factory()() as session:
             actor_user_id = await _actor(session, args.actor_subject)
             user, changed = await set_user_active(
@@ -156,6 +189,12 @@ async def run() -> None:
             "changed": changed,
         }
     else:
+        # Only creating an account depends on the IdP: the subject comes from the issuer we trust.
+        settings = get_settings()
+        if not oidc_is_configured(settings):
+            raise SystemExit(
+                "OIDC HTTPS issuer, audience, and JWKS settings must be configured first"
+            )
         async with get_session_factory()() as session:
             actor_user_id = await _actor(session, args.actor_subject)
             user = await provision_user(
