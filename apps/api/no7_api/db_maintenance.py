@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import os
+import stat
 import subprocess
 import tempfile
 from collections.abc import Callable
@@ -14,6 +15,8 @@ DEFAULT_BACKUP_DIR = REPO_ROOT / "backups"
 DATABASE_NAME = "no7"
 # Bounded so a stuck client cannot hang an operator session indefinitely.
 COMMAND_TIMEOUT_SECONDS = 300.0
+# Every pg_dump custom-format archive starts with this magic string.
+CUSTOM_ARCHIVE_MAGIC = b"PGDMP"
 
 CommandRunner = Callable[..., subprocess.CompletedProcess]
 
@@ -107,6 +110,47 @@ def create_backup(
         return output_path
     finally:
         temp_path.unlink(missing_ok=True)
+
+
+def verify_backup(
+    source: Path,
+    *,
+    runner: CommandRunner = subprocess.run,
+) -> Path:
+    """Check that an existing dump is a complete, private custom-format archive.
+
+    Ordering matters: the cheap local checks run before the `pg_restore --list` call, so a truncated
+    file, a symlink or a world-readable dump is rejected without starting a container.
+    """
+    backup_path = source.expanduser().absolute()
+    if backup_path.is_symlink() or not backup_path.is_file():
+        raise ValueError("backup path must be an existing regular file, not a symlink")
+    mode = stat.S_IMODE(backup_path.stat().st_mode)
+    if mode & (stat.S_IRGRP | stat.S_IROTH):
+        raise ValueError(
+            f"backup file is readable by group or others (mode {mode:o}); restrict it to 600"
+        )
+    size = backup_path.stat().st_size
+    if size == 0:
+        raise ValueError("backup file is empty")
+    with backup_path.open("rb") as dump_file:
+        if dump_file.read(len(CUSTOM_ARCHIVE_MAGIC)) != CUSTOM_ARCHIVE_MAGIC:
+            raise ValueError("backup file is not a PostgreSQL custom-format archive")
+    with backup_path.open("rb") as dump_file:
+        try:
+            validation = runner(
+                _compose_exec("pg_restore", "--list"),
+                stdin=dump_file,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.PIPE,
+                check=False,
+                timeout=COMMAND_TIMEOUT_SECONDS,
+            )
+        except subprocess.TimeoutExpired as error:
+            raise ValueError("backup validation timed out") from error
+    if validation.returncode != 0:
+        raise ValueError("backup archive validation failed")
+    return backup_path
 
 
 def restore_backup(

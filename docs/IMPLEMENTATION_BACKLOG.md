@@ -31,7 +31,6 @@ Continuous hardening queue. Each entry is one loop: keep it small, tested, and s
 Only work that needs no external credential is queued here; anything that needs a real IdP, the
 Proxmox target or Docker/Compose stays in the "Remaining" line of P2 below.
 
-3. Offline backup verification command in `scripts/db_maintenance.py`.
 4. A short audit trail taxonomy doc (the `resource_type=account` filter itself shipped with the account audit).
 5. `?tenant_id=` filter on `GET /api/v1/projects` for super admins.
 6. Operator runbook: one page covering provision, deactivate, backup, restore, audit queries.
@@ -69,6 +68,7 @@ Proxmox target or Docker/Compose stays in the "Remaining" line of P2 below.
 - **Implemented:** `?until=` completes the audit time window, validated against `since` with a timezone requirement on both bounds.
 - **Implemented:** `?since=` time-window filtering on the audit readouts, timezone-required and index-friendly.
 - **Implemented:** `?request_id=` filtering on the audit readouts, completing two-way correlation between audit rows and access-log lines.
+- **Implemented:** offline `scripts/db_maintenance.py verify` for existing dumps (regular file, mode 600, `PGDMP` magic, then container-side `pg_restore --list`).
 - **Implemented:** `?role=` and `?account_active=` filters on the tenant member listing.
 - **Implemented:** tenant/project member readouts report `account_active` separately from the membership flag, so deactivated accounts are visible to operators.
 - **Implemented:** `/docs`, `/redoc` and `/openapi.json` are disabled in production by default, with `NO7_EXPOSE_DOCS` as an explicit override.

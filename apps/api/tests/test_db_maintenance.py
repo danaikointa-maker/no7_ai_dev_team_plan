@@ -3,7 +3,7 @@ import subprocess
 from pathlib import Path
 
 import pytest
-from no7_api.db_maintenance import create_backup, restore_backup
+from no7_api.db_maintenance import create_backup, restore_backup, verify_backup
 
 
 def test_backup_writes_a_private_custom_dump_atomically(tmp_path: Path) -> None:
@@ -224,3 +224,98 @@ def test_restore_apply_timeout_reports_recovery_step(tmp_path: Path) -> None:
 
     assert len(calls) == 2
     assert "--clean" in calls[1]
+
+
+def _dump(path: Path, *, mode: int = 0o600, payload: bytes = b"PGDMP-test-data") -> Path:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(payload)
+    path.chmod(mode)
+    return path
+
+
+def _succeeding_runner(calls: list):
+    def runner(command, **kwargs):
+        calls.append(command)
+        if "pg_restore" in command:
+            kwargs["stdin"].read()
+        return subprocess.CompletedProcess(command, 0, stderr=b"")
+
+    return runner
+
+
+def test_verify_accepts_a_private_custom_archive(tmp_path: Path) -> None:
+    path = _dump(tmp_path / "no7.dump")
+    calls: list = []
+    assert verify_backup(path, runner=_succeeding_runner(calls)) == path
+    assert calls and calls[0][-2:] == ["pg_restore", "--list"]
+
+
+def test_verify_rejects_files_that_are_not_private_custom_archives(tmp_path: Path) -> None:
+    calls: list = []
+    runner = _succeeding_runner(calls)
+
+    missing = tmp_path / "absent.dump"
+    with pytest.raises(ValueError, match="existing regular file"):
+        verify_backup(missing, runner=runner)
+
+    symlink = tmp_path / "link.dump"
+    symlink.symlink_to(_dump(tmp_path / "target.dump"))
+    with pytest.raises(ValueError, match="existing regular file"):
+        verify_backup(symlink, runner=runner)
+
+    empty = _dump(tmp_path / "empty.dump", payload=b"")
+    with pytest.raises(ValueError, match="empty"):
+        verify_backup(empty, runner=runner)
+
+    wrong_format = _dump(tmp_path / "plain.dump", payload=b"-- SQL dump\n")
+    with pytest.raises(ValueError, match="custom-format archive"):
+        verify_backup(wrong_format, runner=runner)
+
+    readable = _dump(tmp_path / "loose.dump", mode=0o644)
+    with pytest.raises(ValueError, match="readable by group or others"):
+        verify_backup(readable, runner=runner)
+
+    # None of the local rejections reached the container.
+    assert calls == []
+
+
+def test_verify_surfaces_archive_failures_and_timeouts(tmp_path: Path) -> None:
+    path = _dump(tmp_path / "no7.dump")
+
+    def failing_runner(command, **kwargs):
+        kwargs["stdin"].read()
+        return subprocess.CompletedProcess(command, 1, stderr=b"not an archive")
+
+    with pytest.raises(ValueError, match="archive validation failed"):
+        verify_backup(path, runner=failing_runner)
+
+    def timing_out_runner(command, **kwargs):
+        raise subprocess.TimeoutExpired(cmd=command, timeout=300)
+
+    with pytest.raises(ValueError, match="timed out"):
+        verify_backup(path, runner=timing_out_runner)
+
+
+def test_verify_command_reports_success_and_failure(tmp_path: Path, capsys) -> None:
+    import importlib.util
+
+    script = Path(__file__).resolve().parents[3] / "scripts" / "db_maintenance.py"
+    spec = importlib.util.spec_from_file_location("no7_db_maintenance_cli", script)
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+
+    path = _dump(tmp_path / "no7.dump")
+    calls: list = []
+    monkeypatch_runner = _succeeding_runner(calls)
+    module.verify_backup = lambda source: __import__(
+        "no7_api.db_maintenance", fromlist=["verify_backup"]
+    ).verify_backup(source, runner=monkeypatch_runner)
+
+    assert module.main(["verify", str(path)]) == 0
+    assert "Backup verified" in capsys.readouterr().out
+
+    path.write_bytes(b"-- plain SQL\n")
+    path.chmod(0o600)
+    assert module.main(["verify", str(path)]) == 2
+    assert "Database maintenance failed" in capsys.readouterr().err
