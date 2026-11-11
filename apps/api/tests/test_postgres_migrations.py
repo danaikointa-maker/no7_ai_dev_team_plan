@@ -15,7 +15,7 @@ def test_postgres_migration_backfills_tenant_scope() -> None:
     config = Config("alembic.ini")
     command.upgrade(config, "20261110_01")
 
-    creator_id, member_id, project_id = uuid4(), uuid4(), uuid4()
+    creator_id, member_id, outsider_id, project_id = uuid4(), uuid4(), uuid4(), uuid4()
 
     async def scenario() -> None:
         connection = await asyncpg.connect(
@@ -27,13 +27,17 @@ def test_postgres_migration_backfills_tenant_scope() -> None:
         )
         try:
             await connection.execute(
-                "INSERT INTO users (id, oidc_subject, email) VALUES ($1, $2, $3), ($4, $5, $6)",
+                "INSERT INTO users (id, oidc_subject, email) "
+                "VALUES ($1, $2, $3), ($4, $5, $6), ($7, $8, $9)",
                 creator_id,
                 "legacy|creator",
                 "creator@example.test",
                 member_id,
                 "legacy|member",
                 "member@example.test",
+                outsider_id,
+                "legacy|outsider",
+                "outsider@example.test",
             )
             await connection.execute(
                 "INSERT INTO projects (id, name, created_by) VALUES ($1, $2, $3)",
@@ -116,7 +120,7 @@ def test_postgres_migration_backfills_tenant_scope() -> None:
                         uuid4(),
                         uuid4(),
                         project_id,
-                        member_id,
+                        outsider_id,
                     )
         finally:
             await connection.close()
