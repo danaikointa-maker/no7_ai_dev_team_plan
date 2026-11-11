@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 
+import { bearerHeaders, detailFrom, registryRows, type PlatformTenant } from './operator.ts'
+
 type RuntimeStatus = {
   service: string
   version: string
@@ -21,16 +23,6 @@ type ReadinessSnapshot = {
 
 // Matches the smoke check cadence closely enough that an operator sees a dependency recover.
 const REFRESH_INTERVAL_MS = 30_000
-
-// Super-admin registry row, exactly the fields `GET /api/v1/platform/tenants` returns.
-type PlatformTenant = {
-  id: string
-  name: string
-  status: string
-  created_at: string
-  active_member_count: number
-  project_count: number
-}
 
 type RegistryState = 'idle' | 'loading' | 'ok' | 'error'
 
@@ -56,16 +48,6 @@ async function readJson<T>(path: string): Promise<JsonResult<T>> {
   } catch {
     return { ok: false, data: null }
   }
-}
-
-// The API answers with a stable detail code (`super_admin_required`, `invalid_identity_token`, ...).
-// Showing that code is useful; showing anything the token could leak is not.
-function detailFrom(body: unknown, status: number): string {
-  if (body && typeof body === 'object' && 'detail' in body) {
-    const detail = (body as { detail?: unknown }).detail
-    if (typeof detail === 'string' && detail.length > 0) return detail
-  }
-  return `http_${status}`
 }
 
 const navigation = [
@@ -132,10 +114,15 @@ export default function App() {
     if (!active) return
     setRegistryState('loading')
     setRegistryError(null)
+    const headers = bearerHeaders(active.token)
+    if (!headers) {
+      setSession(null)
+      setRegistryState('error')
+      setRegistryError('token_required')
+      return
+    }
     try {
-      const response = await fetch('/api/v1/platform/tenants', {
-        headers: { Accept: 'application/json', Authorization: `Bearer ${active.token}` },
-      })
+      const response = await fetch('/api/v1/platform/tenants', { headers })
       const text = await response.text()
       const body: unknown = text ? JSON.parse(text) : null
       if (!response.ok) {
@@ -144,7 +131,7 @@ export default function App() {
         setRegistryError(detailFrom(body, response.status))
         return
       }
-      setTenants(Array.isArray(body) ? (body as PlatformTenant[]) : [])
+      setTenants(registryRows(body))
       setRegistryState('ok')
     } catch {
       // A network failure or an unparseable body: report it, never render a guess.
@@ -155,13 +142,14 @@ export default function App() {
   }, [])
 
   const applyToken = useCallback(async () => {
-    const token = tokenDraft.trim()
-    if (!token) {
+    const headers = bearerHeaders(tokenDraft)
+    if (!headers) {
       setRegistryError('token_required')
       setRegistryState('error')
       return
     }
-    const next = { token }
+    // Keep the normalised token (no "Bearer " prefix, no stray spaces) and clear the input at once.
+    const next = { token: headers.Authorization.replace(/^Bearer\s+/, '') }
     setTokenDraft('')
     setSession(next)
     await loadRegistry(next)

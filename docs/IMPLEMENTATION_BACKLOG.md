@@ -68,6 +68,9 @@ Batch 5 outcome (items 20-33, all merged; every item kept the system working and
 - 33 the audit `since`/`until` window is pinned as inclusive on both ends.
 - 34 this close-out: the queue above is complete and the next items need something from outside the repo.
 
+Batch 5 follow-ups landed after the close-out: 35 gave the dashboard its first tests (`node --test` on the
+registry helpers) and 36 added the in-memory operator token panel that reads the tenant registry.
+
 Batch 6 needs an owner input or the target machine, in this order:
 
 1. OIDC provider, client audience and credentials, then the browser login/session UI. The dashboard registry
