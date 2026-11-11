@@ -155,3 +155,72 @@ def test_restore_rejects_missing_paths_and_symlinks(tmp_path: Path) -> None:
     link.symlink_to(real_dump)
     with pytest.raises(ValueError, match="not a symlink"):
         restore_backup(link, runner=lambda *_args, **_kwargs: pytest.fail("must not run"))
+
+
+def test_backup_discards_partial_output_when_pg_dump_times_out(tmp_path: Path) -> None:
+    target = tmp_path / "timed-out.dump"
+
+    def timing_out_runner(command, *, stdout, timeout, **_kwargs):
+        assert timeout == 300.0
+        stdout.write(b"partial dump")
+        raise subprocess.TimeoutExpired(command, timeout)
+
+    with pytest.raises(RuntimeError, match="pg_dump timed out"):
+        create_backup(target, runner=timing_out_runner)
+
+    assert not target.exists()
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_backup_is_not_published_when_archive_validation_times_out(tmp_path: Path) -> None:
+    target = tmp_path / "validation-timeout.dump"
+
+    def timing_out_runner(command, *, timeout, **kwargs):
+        assert timeout == 300.0
+        if "pg_dump" in command:
+            kwargs["stdout"].write(b"PGDMP-test-data")
+            return subprocess.CompletedProcess(command, 0, stderr=b"")
+        raise subprocess.TimeoutExpired(command, timeout)
+
+    with pytest.raises(RuntimeError, match="archive validation timed out"):
+        create_backup(target, runner=timing_out_runner)
+
+    assert not target.exists()
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_restore_validation_timeout_leaves_database_untouched(tmp_path: Path) -> None:
+    dump = tmp_path / "backup.dump"
+    dump.write_bytes(b"PGDMP-test-data")
+    calls = []
+
+    def timing_out_runner(command, *, timeout, **_kwargs):
+        calls.append(command)
+        assert timeout == 300.0
+        raise subprocess.TimeoutExpired(command, timeout)
+
+    with pytest.raises(ValueError, match="validation timed out; database was not changed"):
+        restore_backup(dump, apply=True, confirm_database="no7", runner=timing_out_runner)
+
+    assert len(calls) == 1
+    assert "--clean" not in calls[0]
+
+
+def test_restore_apply_timeout_reports_recovery_step(tmp_path: Path) -> None:
+    dump = tmp_path / "backup.dump"
+    dump.write_bytes(b"PGDMP-test-data")
+    calls = []
+
+    def timing_out_runner(command, *, timeout, **kwargs):
+        calls.append(command)
+        assert timeout == 300.0
+        if "--list" in command:
+            assert kwargs["stdin"].read() == b"PGDMP-test-data"
+            return subprocess.CompletedProcess(command, 0, stderr=b"")
+        raise subprocess.TimeoutExpired(command, timeout)
+
+    with pytest.raises(RuntimeError, match="pg_restore timed out"):
+        restore_backup(dump, apply=True, confirm_database="no7", runner=timing_out_runner)
+
+    assert len(calls) == 2
+    assert "--clean" in calls[1]

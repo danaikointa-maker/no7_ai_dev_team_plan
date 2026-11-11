@@ -14,7 +14,7 @@ These helpers are **development-only** and target the PostgreSQL service in `inf
 PYTHONPATH=apps/api .venv/bin/python scripts/db_maintenance.py backup
 ```
 
-The default destination is `backups/no7-<UTC timestamp>.dump`. Supply `--output /path/to/protected/location/no7.dump` to choose another destination. Files are custom-format `pg_dump` archives, validated with `pg_restore --list` before publication, then created atomically with mode `0600`; an existing destination is never overwritten. If archive validation fails, the incomplete temporary dump is discarded. The repository ignores `/backups/` because dump files can contain personal, project, and audit data.
+The default destination is `backups/no7-<UTC timestamp>.dump`. Supply `--output /path/to/protected/location/no7.dump` to choose another destination. Files are custom-format `pg_dump` archives, validated with `pg_restore --list` before publication, then created atomically with mode `0600`; an existing destination is never overwritten. If archive validation fails, the incomplete temporary dump is discarded. Every `pg_dump`/`pg_restore` invocation has a 300-second timeout, so a stuck client fails the command instead of hanging the operator session; partial dumps are still discarded. The repository ignores `/backups/` because dump files can contain personal, project, and audit data.
 
 The utility does not encrypt backups. Keep them on a protected local disk for development; do not put them in Git, email, or an unapproved cloud folder. Production-like backups require a separately approved encryption, retention, off-site storage, and access-control design.
 
@@ -38,4 +38,4 @@ Only run this against a disposable/development stack after verifying the databas
 
 ## Verification boundary
 
-Unit tests mock the Compose commands and verify archive validation, atomic backup behavior, file permissions, refusal to overwrite, and the restore confirmation gate. The full backup/restore drill has **not** been run in this sandbox because Docker/Compose is absent. Before any pilot, perform and document a backup followed by an actual restore and application health check in the approved Proxmox staging VM; separately design production backup/encryption/retention controls.
+Unit tests mock the Compose commands and verify archive validation, atomic backup behavior, file permissions, refusal to overwrite, the restore confirmation gate, and timeout handling for dump, validation and restore. The full backup/restore drill has **not** been run in this sandbox because Docker/Compose is absent. Before any pilot, perform and document a backup followed by an actual restore and application health check in the approved Proxmox staging VM; separately design production backup/encryption/retention controls.

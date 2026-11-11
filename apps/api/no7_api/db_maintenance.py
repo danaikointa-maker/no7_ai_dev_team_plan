@@ -12,6 +12,8 @@ COMPOSE_FILE = REPO_ROOT / "infra" / "compose.yaml"
 ENV_FILE = REPO_ROOT / ".env"
 DEFAULT_BACKUP_DIR = REPO_ROOT / "backups"
 DATABASE_NAME = "no7"
+# Bounded so a stuck client cannot hang an operator session indefinitely.
+COMMAND_TIMEOUT_SECONDS = 300.0
 
 CommandRunner = Callable[..., subprocess.CompletedProcess]
 
@@ -56,19 +58,23 @@ def create_backup(
     temp_path = Path(temp_name)
     try:
         with os.fdopen(descriptor, "wb") as dump_file:
-            result = runner(
-                _compose_exec(
-                    "pg_dump",
-                    "--format=custom",
-                    "--no-owner",
-                    "--no-privileges",
-                    "--username=no7",
-                    f"--dbname={DATABASE_NAME}",
-                ),
-                stdout=dump_file,
-                stderr=subprocess.PIPE,
-                check=False,
-            )
+            try:
+                result = runner(
+                    _compose_exec(
+                        "pg_dump",
+                        "--format=custom",
+                        "--no-owner",
+                        "--no-privileges",
+                        "--username=no7",
+                        f"--dbname={DATABASE_NAME}",
+                    ),
+                    stdout=dump_file,
+                    stderr=subprocess.PIPE,
+                    check=False,
+                    timeout=COMMAND_TIMEOUT_SECONDS,
+                )
+            except subprocess.TimeoutExpired as error:
+                raise RuntimeError("pg_dump timed out; incomplete backup was discarded") from error
             dump_file.flush()
             os.fsync(dump_file.fileno())
         if result.returncode != 0:
@@ -76,13 +82,19 @@ def create_backup(
         if temp_path.stat().st_size == 0:
             raise RuntimeError("pg_dump produced an empty backup")
         with temp_path.open("rb") as dump_file:
-            validation = runner(
-                _compose_exec("pg_restore", "--list"),
-                stdin=dump_file,
-                stdout=subprocess.DEVNULL,
-                stderr=subprocess.PIPE,
-                check=False,
-            )
+            try:
+                validation = runner(
+                    _compose_exec("pg_restore", "--list"),
+                    stdin=dump_file,
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.PIPE,
+                    check=False,
+                    timeout=COMMAND_TIMEOUT_SECONDS,
+                )
+            except subprocess.TimeoutExpired as error:
+                raise RuntimeError(
+                    "archive validation timed out; incomplete backup was discarded"
+                ) from error
         if validation.returncode != 0:
             raise RuntimeError(
                 "pg_dump output failed archive validation; incomplete backup was discarded"
@@ -116,35 +128,45 @@ def restore_backup(
         raise ValueError(f"destructive restore requires --confirm-database {DATABASE_NAME}")
 
     with backup_path.open("rb") as dump_file:
-        validation = runner(
-            _compose_exec("pg_restore", "--list"),
-            stdin=dump_file,
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.PIPE,
-            check=False,
-        )
+        try:
+            validation = runner(
+                _compose_exec("pg_restore", "--list"),
+                stdin=dump_file,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.PIPE,
+                check=False,
+                timeout=COMMAND_TIMEOUT_SECONDS,
+            )
+        except subprocess.TimeoutExpired as error:
+            raise ValueError("backup validation timed out; database was not changed") from error
     if validation.returncode != 0:
         raise ValueError("backup validation failed; database was not changed")
     if not apply:
         return False
 
     with backup_path.open("rb") as dump_file:
-        result = runner(
-            _compose_exec(
-                "pg_restore",
-                "--clean",
-                "--if-exists",
-                "--exit-on-error",
-                "--no-owner",
-                "--no-privileges",
-                "--username=no7",
-                f"--dbname={DATABASE_NAME}",
-            ),
-            stdin=dump_file,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
-            check=False,
-        )
+        try:
+            result = runner(
+                _compose_exec(
+                    "pg_restore",
+                    "--clean",
+                    "--if-exists",
+                    "--exit-on-error",
+                    "--no-owner",
+                    "--no-privileges",
+                    "--username=no7",
+                    f"--dbname={DATABASE_NAME}",
+                ),
+                stdin=dump_file,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+                check=False,
+                timeout=COMMAND_TIMEOUT_SECONDS,
+            )
+        except subprocess.TimeoutExpired as error:
+            raise RuntimeError(
+                "pg_restore timed out; inspect the database before retrying"
+            ) from error
     if result.returncode != 0:
         raise RuntimeError("pg_restore failed; inspect the database before retrying")
     return True
