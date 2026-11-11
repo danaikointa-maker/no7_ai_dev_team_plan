@@ -1,10 +1,13 @@
+from uuid import UUID
+
 from sqlalchemy import func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from no7_api.models import User
+from no7_api.models import Project, ProjectMembership, Tenant, TenantMembership, User
 
 MAX_DISPLAY_NAME_LENGTH = 160
+OWNER_GUARD_SAMPLE = 5
 
 
 def _validated_email(value: str) -> str:
@@ -96,6 +99,10 @@ async def set_user_active(
         raise ValueError("no user is provisioned with that OIDC subject")
     if user.is_active == is_active:
         return user, False
+    if not is_active:
+        guard = await _owner_guard_message(session, user.id)
+        if guard is not None:
+            raise ValueError(guard)
     if not is_active and user.global_role == "super_admin":
         active_super_admins = await session.scalar(
             select(func.count())
@@ -108,3 +115,57 @@ async def set_user_active(
     await session.commit()
     await session.refresh(user)
     return user, True
+
+
+async def _last_owned_tenants(session: AsyncSession, user_id: UUID) -> list[str]:
+    owned = select(TenantMembership.tenant_id).where(
+        TenantMembership.user_id == user_id,
+        TenantMembership.role == "owner",
+        TenantMembership.is_active.is_(True),
+    )
+    another_owner = select(TenantMembership.tenant_id).where(
+        TenantMembership.tenant_id.in_(owned),
+        TenantMembership.user_id != user_id,
+        TenantMembership.role == "owner",
+        TenantMembership.is_active.is_(True),
+    )
+    result = await session.scalars(
+        select(Tenant.name)
+        .where(Tenant.id.in_(owned), ~Tenant.id.in_(another_owner))
+        .order_by(Tenant.name)
+    )
+    return list(result)
+
+
+async def _last_owned_projects(session: AsyncSession, user_id: UUID) -> list[str]:
+    owned = select(ProjectMembership.project_id).where(
+        ProjectMembership.user_id == user_id,
+        ProjectMembership.role == "owner",
+        ProjectMembership.is_active.is_(True),
+    )
+    another_owner = select(ProjectMembership.project_id).where(
+        ProjectMembership.project_id.in_(owned),
+        ProjectMembership.user_id != user_id,
+        ProjectMembership.role == "owner",
+        ProjectMembership.is_active.is_(True),
+    )
+    result = await session.scalars(
+        select(Project.name)
+        .where(Project.id.in_(owned), ~Project.id.in_(another_owner))
+        .order_by(Project.name)
+    )
+    return list(result)
+
+
+async def _owner_guard_message(session: AsyncSession, user_id: UUID) -> str | None:
+    blocked = [f"tenant {name!r}" for name in await _last_owned_tenants(session, user_id)]
+    blocked += [f"project {name!r}" for name in await _last_owned_projects(session, user_id)]
+    if not blocked:
+        return None
+    preview = ", ".join(blocked[:OWNER_GUARD_SAMPLE])
+    if len(blocked) > OWNER_GUARD_SAMPLE:
+        preview += f" and {len(blocked) - OWNER_GUARD_SAMPLE} more"
+    return (
+        "cannot deactivate a user who is the last active owner of "
+        f"{preview}; transfer ownership first"
+    )
