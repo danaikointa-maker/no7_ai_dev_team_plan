@@ -11,7 +11,7 @@ from httpx import ASGITransport, AsyncClient
 from no7_api import main
 from no7_api.auth import get_current_user
 from no7_api.database import database_url, get_db_session
-from no7_api.models import AuditLog, ProjectMembership, User
+from no7_api.models import AuditLog, ProjectMembership, TenantMembership, User
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
@@ -129,6 +129,29 @@ async def verify_postgres_api_scope_and_concurrency(
                 )
                 assert audit is not None
                 assert audit.details["project_memberships_revoked"] >= 1
+
+            owner_transfers = await asyncio.gather(
+                client.post(
+                    f"/api/v1/tenants/{tenant_id}/transfer-owner",
+                    json={"user_id": str(member_id)},
+                ),
+                client.post(
+                    f"/api/v1/tenants/{tenant_id}/transfer-owner",
+                    json={"user_id": str(member_id)},
+                ),
+            )
+            assert sorted(response.status_code for response in owner_transfers) == [200, 403]
+            async with factory() as session:
+                active_tenant_owners = await session.scalar(
+                    select(func.count())
+                    .select_from(TenantMembership)
+                    .where(
+                        TenantMembership.tenant_id == tenant_id,
+                        TenantMembership.role == "owner",
+                        TenantMembership.is_active.is_(True),
+                    )
+                )
+                assert active_tenant_owners == 1
     finally:
         main.app.dependency_overrides.clear()
         await engine.dispose()
