@@ -11,7 +11,7 @@
 - Project API: create/list/get/update; add/list/remove members; roles owner/developer/reviewer/viewer; only owner/super-admin can change project details or membership; viewers do not get member email lists; inaccessible projects return 404; final active owner cannot be removed.
 - Project and tenant mutations write audit rows in the same DB transaction. Mutating membership operations lock the project or tenant row to serialize owner-count changes/transfers.
 - Tenant API supports create/list/get/update, tenant member management and explicit owner transfer. Tenant roles are owner/admin/member; owners and global super-admins can transfer ownership, tenant admins cannot grant peer admin, and an active owner cannot be removed before transfer.
-- Project membership requires active tenant membership. Removing a tenant member deactivates their active project memberships and audits the number revoked; re-adding them does not restore project access automatically. Tenant/project boundaries are enforced in service queries and composite database foreign keys.
+- Project membership requires active tenant membership. Removing a tenant member deactivates their active project memberships and audits the number revoked; re-adding them does not restore project access automatically. Project writes lock the tenant row to serialize against revocation, including project creation; this favors authorization correctness over write concurrency within a single tenant. Tenant/project boundaries are enforced in service queries and composite database foreign keys.
 - Repository URL input accepts HTTPS only and rejects credentials, query and fragment; URL is stored only and is never fetched/cloned.
 - Operator-only provisioning CLI creates regular accounts by default; `--super-admin` is explicit. It requires configured HTTPS OIDC and DB and never accepts or prints bearer tokens.
 - Compose now applies Alembic migration before API startup; optional OIDC settings are environment-only. Dashboard displays whether OIDC verification is configured.
@@ -27,8 +27,8 @@
 | Dashboard TypeScript/Vite build | Passed |
 | YAML parse for Compose / CI and JSON Schema parse | Passed |
 | `git diff --check` | Passed before final staging |
-| PostgreSQL 16 integration migration/backfill test | Passed in GitHub Actions against an ephemeral PostgreSQL 16 service: upgrades legacy project, membership, and audit rows; verifies backfilled tenant scope and foreign-key enforcement; downgrades to the previous revision. Local sandbox has no PostgreSQL/Docker, so the test skips locally. |
-| Proxmox Compose live migration and DB concurrency checks | Not run: Docker/PostgreSQL unavailable in sandbox; target VM still requires operator-side validation |
+| PostgreSQL 16 integration migration/API test | Passed in GitHub Actions against an ephemeral PostgreSQL 16 service: upgrades/backfills legacy project, membership, and audit rows; exercises tenant/project isolation, member revocation, and global super-admin access without fabricating tenant membership; races project creation against tenant-member revocation and confirms access is not restored; races project-owner removals and tenant-owner transfers while confirming one active owner remains; checks foreign-key enforcement and downgrade. Local sandbox has no PostgreSQL/Docker, so the test skips locally. |
+| Proxmox Compose deployment, backups, and target-specific checks | Not run: Docker/PostgreSQL unavailable in sandbox; target VM still requires operator-side validation |
 | Real OIDC provider, browser sign-in, Proxmox VM and Windows bridge | Not run: no provider/host details or credentials were supplied |
 
 ## Security properties and boundaries
@@ -37,7 +37,7 @@
 - Auth accepts RS256 only and HTTPS issuer/JWKS endpoints; provider values are configuration, never checked into Git.
 - No password auth, browser login/callback/session, refresh token storage, automatic user registration or service-agent identity exists yet.
 - User provisioning is an out-of-band operator action. Keep database credentials in the Proxmox VM secret store; use `--super-admin` only for a specifically approved operator and record provisioning in the VM/operator audit process.
-- Tenant/workspace is now an implemented API/database boundary, but is not yet validated on PostgreSQL or the target VM. Tenant invitations, external identity groups/SCIM, audit retention, and broader platform-level tenant protections remain future work; do not describe the whole platform as production-ready or fully isolated beyond these API paths.
+- Tenant/workspace is an implemented API/database boundary and is exercised on an ephemeral PostgreSQL 16 CI service, but has not been validated on the Proxmox target VM. Tenant invitations, external identity groups/SCIM, audit retention, and broader platform-level tenant protections remain future work; do not describe the whole platform as production-ready or fully isolated beyond these API paths.
 - Repository URLs are metadata only; no SSRF-capable fetch, git clone, local path mount or worker bridge is implemented.
 - Compose has no TLS/reverse proxy and only binds app ports to guest loopback. Do not expose it to LAN/WAN before deployment security design.
 
@@ -47,7 +47,7 @@
 2. Run the Compose stack and Alembic migration against PostgreSQL 16 on the dedicated Proxmox VM; verify health, rollback, backup and restore.
 3. Implement the browser OIDC sign-in/callback/session flow only after provider and redirect-origin requirements are approved; keep dashboard API calls same-origin.
 4. Define tenant invitations/provisioning, audit retention, global-admin procedures, and role lifecycle; review these API boundaries with PostgreSQL Row-Level Security as a possible defense-in-depth layer.
-5. Add PostgreSQL concurrency tests (including simultaneous last-owner removal), auth rate limits and security review before connecting Windows/VS Code.
+5. Add auth rate limits and complete security review before connecting Windows/VS Code; target-specific tenant/project concurrency still needs validation on the Proxmox VM.
 6. Add read-only repository inspection and onboarding manifest after the user selects an approved pilot repository/path.
 
 **Next safe loop:** validate migrations/Compose on the Proxmox Linux VM; then configure the approved IdP and test a provisioned user end-to-end. Keep shell/agent execution and production deployment disabled until subsequent phases pass their gates.

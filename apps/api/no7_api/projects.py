@@ -35,6 +35,8 @@ async def _lock_project(session: AsyncSession, project_id: UUID) -> Project:
     project = result.scalar_one_or_none()
     if project is None:
         raise HTTPException(status_code=404, detail="project_not_found")
+    # Serialize mutations with tenant-member revocation and other tenant-scoped changes.
+    await session.execute(select(Tenant.id).where(Tenant.id == project.tenant_id).with_for_update())
     return project
 
 
@@ -70,7 +72,11 @@ async def create_project(
     session: Annotated[AsyncSession, Depends(get_db_session)],
     user: Annotated[User, Depends(get_current_user)],
 ) -> ProjectRead:
-    if await session.get(Tenant, payload.tenant_id) is None:
+    # Prevent a concurrent member deactivation from leaving a new active membership behind.
+    tenant = await session.scalar(
+        select(Tenant).where(Tenant.id == payload.tenant_id).with_for_update()
+    )
+    if tenant is None:
         raise HTTPException(status_code=404, detail="tenant_not_found")
     await require_tenant_role(session, payload.tenant_id, user, {"owner", "admin", "super_admin"})
     tenant_membership = await session.scalar(
