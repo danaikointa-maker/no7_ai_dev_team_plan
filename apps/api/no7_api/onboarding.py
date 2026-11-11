@@ -76,6 +76,12 @@ def inspect_repository(root: Path) -> dict[str, Any]:
     }
 
 
+REPORT_VERSION = 1
+# The report shape is a contract for operator scripts; changing it means bumping REPORT_VERSION.
+REPORT_KEYS = ("report_version", "read_only", "repository", "manifest")
+INSPECTION_KEYS = ("ecosystems", "has_git_metadata", "has_project_manifest")
+
+
 def build_onboarding_report(
     repository: Path,
     manifest_path: Path | None = None,
@@ -91,6 +97,7 @@ def build_onboarding_report(
         if not source.is_relative_to(resolved_repository):
             raise ValueError("manifest paths.source must stay inside the repository")
     return {
+        "report_version": REPORT_VERSION,
         "read_only": True,
         "repository": repository_report,
         "manifest": manifest,

@@ -6,6 +6,7 @@ from pathlib import Path
 import pytest
 import yaml
 from no7_api import onboarding
+from no7_api.onboarding import INSPECTION_KEYS, REPORT_KEYS, REPORT_VERSION, build_onboarding_report
 
 MANIFEST = {
     "version": 1,
@@ -198,6 +199,7 @@ def test_onboarding_report_rejects_manifest_paths_escaping_the_repository(
 def test_onboarding_report_without_manifest_still_succeeds(tmp_path: Path) -> None:
     report = onboarding.build_onboarding_report(tmp_path)
     assert report == {
+        "report_version": 1,
         "read_only": True,
         "repository": {
             "ecosystems": [],
@@ -236,3 +238,34 @@ def test_onboarding_cli_reports_invalid_input_without_writing(tmp_path: Path, ca
     captured = capsys.readouterr()
     assert "Onboarding inspection failed" in captured.err
     assert os.listdir(tmp_path) == []
+
+
+def test_onboarding_report_shape_is_versioned_and_stable(tmp_path: Path) -> None:
+    repo = tmp_path / "pilot"
+    repo.mkdir()
+    (repo / "package.json").write_text("{}\n", encoding="utf-8")
+
+    report = build_onboarding_report(repo)
+
+    # The shape is a contract for operator scripts: a change must be deliberate.
+    assert tuple(sorted(report)) == tuple(sorted(REPORT_KEYS))
+    assert report["report_version"] == REPORT_VERSION == 1
+    assert tuple(sorted(report["repository"])) == tuple(sorted(INSPECTION_KEYS))
+    assert report["manifest"] is None
+    assert report["repository"]["ecosystems"] == ["node"]
+
+
+def test_onboarding_cli_compact_output_is_one_json_line(tmp_path: Path, capsys) -> None:
+    cli = load_onboarding_cli()
+    repo = tmp_path / "pilot"
+    repo.mkdir()
+    write_manifest(repo / ".no7" / "project.yaml", MANIFEST)
+
+    assert cli.main(["--repository", str(repo), "--compact"]) == 0
+    captured = capsys.readouterr()
+    lines = captured.out.strip().splitlines()
+    assert len(lines) == 1
+    report = json.loads(lines[0])
+    assert report["report_version"] == 1
+    assert report["manifest"]["version"] == 1
+    assert "nothing was written" in captured.err
