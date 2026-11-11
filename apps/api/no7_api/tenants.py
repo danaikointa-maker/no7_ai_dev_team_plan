@@ -17,6 +17,7 @@ from no7_api.models import (
 )
 from no7_api.pagination import DEFAULT_PAGE_SIZE, PageLimit, PageOffset
 from no7_api.policy import require_tenant_role, tenant_role
+from no7_api.redaction import sanitize_audit_details
 from no7_api.schemas import (
     AuditLogRead,
     TenantCreate,
@@ -56,7 +57,7 @@ def _audit(actor: User, tenant: Tenant, action: str, details: dict) -> AuditLog:
         action=action,
         resource_type="tenant",
         resource_id=str(tenant.id),
-        details=details,
+        details=sanitize_audit_details(details),
     )
 
 
