@@ -34,6 +34,47 @@ def test_readiness_fails_closed_when_dependencies_are_missing(monkeypatch) -> No
     assert body["status"] == "not_ready"
 
 
+def test_readiness_reports_redis_client_construction_failure_as_unavailable(monkeypatch) -> None:
+    monkeypatch.setattr(main, "get_settings", lambda: Settings(redis_url="invalid redis url"))
+
+    class InvalidRedis:
+        @staticmethod
+        def from_url(_url, **_kwargs):
+            raise ValueError("invalid Redis URL")
+
+    monkeypatch.setattr(main, "Redis", InvalidRedis)
+
+    code, body = request("/health/ready")
+
+    assert code == 503
+    assert body["status"] == "not_ready"
+    assert body["dependencies"]["redis"] == "unavailable"
+
+
+def test_readiness_closes_redis_client_after_ping_failure(monkeypatch) -> None:
+    monkeypatch.setattr(main, "get_settings", lambda: Settings(redis_url="redis://cache"))
+    closed = []
+
+    class FailingClient:
+        async def ping(self):
+            raise ConnectionError("Redis unavailable")
+
+        async def aclose(self):
+            closed.append(True)
+
+    class FailingRedis:
+        @staticmethod
+        def from_url(_url, **_kwargs):
+            return FailingClient()
+
+    monkeypatch.setattr(main, "Redis", FailingRedis)
+
+    dependencies = asyncio.run(main.dependency_status())
+
+    assert dependencies["redis"] == "unavailable"
+    assert closed == [True]
+
+
 def test_system_status_reports_real_configuration_and_disables_unsafe_capabilities(
     monkeypatch,
 ) -> None:
