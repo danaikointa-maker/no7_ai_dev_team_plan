@@ -82,6 +82,7 @@
 | Project tenant filter | `?tenant_id=` returns only that tenant's projects for an owner, an unknown tenant returns an empty list, a malformed id is 422, combining it with `?status=archived` is empty, and a super admin gets the same filtered view with `role: super_admin` |
 | Offline backup verify | `verify` accepts a private `PGDMP` archive, rejects missing/symlink/empty/non-archive/0644 files without calling the container, surfaces archive failures and timeouts, and the CLI exits 0 on success and 2 on failure |
 | Platform role changes | Promoting then demoting an account works and writes one `account.global_role_changed` row with the previous role and the operator as actor; repeating a role changes nothing; demoting the last active super admin, an invalid role and an unknown subject are refused |
+| Dashboard readiness panel | The console renders liveness/readiness and each dependency value from the live API, shows `UNKNOWN` when an endpoint cannot be read, and keeps `not_configured` distinct from `unavailable` (verified against a locally running API) |
 | Smoke check | A healthy service passes every HTTP check, an unready dependency or dead liveness fails, a re-enabled execution switch fails, a lagging database revision fails, `alembic current` failures and timeouts surface, and the CLI exits 1 with the JSON summary |
 | Platform tenant registry | Both tenants appear with their counts (`1` member, `1`/`0` projects), `?status=suspended` returns only the suspended tenant with its project count intact, a bogus status and `limit=201` are 422, and a normal account gets 403 |
 | Onboarding report contract | The report carries `report_version: 1` with fixed top-level and `repository` key sets, a manifest-less repository still succeeds, and `--compact` emits a single parseable JSON line |
@@ -141,6 +142,7 @@
 - Repository URLs are metadata only; no SSRF-capable fetch, git clone, local path mount or worker bridge is implemented.
 - Compose has no TLS/reverse proxy and only binds app ports to guest loopback. Do not expose it to LAN/WAN before deployment security design.
 
+- The dashboard console now shows **readiness**, not just connectivity: it calls `/health/live`, `/health/ready` and `/api/v1/status` in parallel and renders the liveness/readiness verdict plus every dependency verbatim from the API. A `503` readiness body is still displayed (the dependency map lives in it), an unreachable endpoint shows `UNKNOWN` instead of a green state, and `not_configured` stays distinguishable from `unavailable` — nothing on that panel is fabricated.
 ## Phase 2 exit checklist
 
 Everything reachable without an external credential is done and covered by tests. The rows that are not
@@ -152,7 +154,7 @@ done are waiting on an owner decision, a credential or the target machine — no
 | Project registry, lifecycle and roles | Done (local + CI) | Project routes, lifecycle, last-active-owner guards, audit rows |
 | Audit trail for tenant/project/account events | Done (local + CI) | Three readouts, filters, redaction on write **and** read, account rows from the CLI |
 | Operator procedures | Done | `scripts/provision_user.py` (provision, inventory, deactivate/reactivate, promote/demote), `scripts/db_maintenance.py` (backup, verify, restore), `docs/OPERATOR_RUNBOOK.md` |
-| Readiness/observability for the target | Partly done | `/health/live`, `/health/ready`, `/api/v1/status`, `scripts/smoke_check.py`; no metrics or log shipping yet |
+| Readiness/observability for the target | Partly done | `/health/live`, `/health/ready`, `/api/v1/status`, `scripts/smoke_check.py`, dashboard readiness panel; no metrics or log shipping yet |
 | Real OIDC issuer and browser sign-in | Not done | No provider selected, no credentials, no login/session UI (blockers 1 and 3) |
 | Compose + PostgreSQL 16 on the Proxmox VM | Not done | Docker and the VM are unavailable here (blocker 2) |
 | Backup followed by a real restore drill | Not done | `verify` and the restore gate exist; the drill needs the target (blocker 2) |
