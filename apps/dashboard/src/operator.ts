@@ -67,3 +67,17 @@ export function requestIdFrom(headers: HeaderSource): string | null {
   const candidate = raw.trim()
   return REQUEST_ID_PATTERN.test(candidate) ? candidate : null
 }
+
+export const TENANT_STATUSES = ['active', 'suspended'] as const
+export const REGISTRY_PAGE_SIZE = 100
+
+// The panel asks for one bounded page. The status filter is a value the API documents
+// (`active`/`suspended`); anything else is dropped rather than sent to be rejected.
+export function registryQuery(status: string | null, limit: number = REGISTRY_PAGE_SIZE): string {
+  const safeLimit = Number.isFinite(limit) ? Math.min(200, Math.max(1, Math.trunc(limit))) : REGISTRY_PAGE_SIZE
+  const params = new URLSearchParams({ limit: String(safeLimit) })
+  if (status && (TENANT_STATUSES as readonly string[]).includes(status)) {
+    params.set('status', status)
+  }
+  return `?${params.toString()}`
+}
