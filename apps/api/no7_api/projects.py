@@ -188,6 +188,8 @@ async def list_project_members(
     project_id: UUID,
     session: Annotated[AsyncSession, Depends(get_db_session)],
     user: Annotated[User, Depends(get_current_user)],
+    limit: PageLimit = DEFAULT_PAGE_SIZE,
+    offset: PageOffset = 0,
 ) -> list[ProjectMemberRead]:
     if await session.get(Project, project_id) is None:
         raise HTTPException(status_code=404, detail="project_not_found")
@@ -204,7 +206,9 @@ async def list_project_members(
             ProjectMembership.project_id == project_id,
             TenantMembership.is_active.is_(True),
         )
-        .order_by(User.email)
+        .order_by(User.email, User.id)
+        .limit(limit)
+        .offset(offset)
     )
     return [
         ProjectMemberRead(

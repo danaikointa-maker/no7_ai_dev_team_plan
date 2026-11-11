@@ -196,3 +196,49 @@ def test_tenant_list_is_paginated_and_bounded() -> None:
                 assert rejected.status_code == 422
 
     asyncio.run(scenario())
+
+
+def test_tenant_member_list_is_paginated_and_bounded() -> None:
+    async def scenario():
+        async with tenant_test_app() as (client, _active, user_a, user_b, _factory):
+            tenant = (await client.post("/api/v1/tenants", json={"name": "Members"})).json()
+            added = await client.post(
+                f"/api/v1/tenants/{tenant['id']}/members",
+                json={"user_id": str(user_b.id), "role": "member"},
+            )
+            assert added.status_code == 201
+
+            full = await client.get(f"/api/v1/tenants/{tenant['id']}/members")
+            assert full.status_code == 200
+            expected = sorted(row["user_id"] for row in full.json())
+            assert expected == sorted([str(user_a.id), str(user_b.id)])
+
+            first_page = await client.get(
+                f"/api/v1/tenants/{tenant['id']}/members",
+                params={"limit": 1, "offset": 0},
+            )
+            second_page = await client.get(
+                f"/api/v1/tenants/{tenant['id']}/members",
+                params={"limit": 1, "offset": 1},
+            )
+            assert len(first_page.json()) == 1
+            assert len(second_page.json()) == 1
+            combined = [row["user_id"] for row in first_page.json() + second_page.json()]
+            assert sorted(combined) == expected
+            assert len(set(combined)) == len(combined)
+
+            beyond = await client.get(
+                f"/api/v1/tenants/{tenant['id']}/members",
+                params={"offset": 10},
+            )
+            assert beyond.status_code == 200
+            assert beyond.json() == []
+
+            for params in ({"limit": 0}, {"limit": 201}, {"offset": -1}):
+                rejected = await client.get(
+                    f"/api/v1/tenants/{tenant['id']}/members",
+                    params=params,
+                )
+                assert rejected.status_code == 422
+
+    asyncio.run(scenario())
