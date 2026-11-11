@@ -3,6 +3,7 @@ from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 
 import jwt
+import pytest
 from cryptography.hazmat.primitives.asymmetric import rsa
 from no7_api import auth
 from no7_api.settings import Settings
@@ -21,6 +22,47 @@ def test_oidc_configuration_requires_https() -> None:
         Settings(
             oidc_issuer="https://issuer.example.test",
             oidc_audience="no7-api",
+            oidc_jwks_url="https://issuer.example.test/keys",
+        )
+    )
+
+
+@pytest.mark.parametrize(
+    "unsafe_url",
+    [
+        "https://user:secret@issuer.example.test/keys",
+        "https://issuer.example.test:invalid/keys",
+        "https://issuer.example.test:65536/keys",
+        "https://issuer.example.test/keys?token=secret",
+        "https://issuer.example.test/keys#fragment",
+        "https://issuer .example.test/keys",
+        " https://issuer.example.test/keys",
+    ],
+)
+def test_oidc_configuration_rejects_malformed_or_unsafe_urls(unsafe_url: str) -> None:
+    valid_issuer = "https://issuer.example.test"
+    valid_jwks_url = "https://issuer.example.test/keys"
+    assert not auth.oidc_is_configured(
+        Settings(
+            oidc_issuer=unsafe_url,
+            oidc_audience="no7-api",
+            oidc_jwks_url=valid_jwks_url,
+        )
+    )
+    assert not auth.oidc_is_configured(
+        Settings(
+            oidc_issuer=valid_issuer,
+            oidc_audience="no7-api",
+            oidc_jwks_url=unsafe_url,
+        )
+    )
+
+
+def test_oidc_configuration_rejects_blank_audience() -> None:
+    assert not auth.oidc_is_configured(
+        Settings(
+            oidc_issuer="https://issuer.example.test",
+            oidc_audience="   ",
             oidc_jwks_url="https://issuer.example.test/keys",
         )
     )

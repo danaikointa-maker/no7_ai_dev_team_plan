@@ -34,7 +34,7 @@
 ## Security properties and boundaries
 
 - If OIDC is missing or malformed, project APIs fail closed with 503; missing bearer token is 401, invalid token is 401, and unprovisioned/disabled subject is denied.
-- Auth accepts RS256 only and HTTPS issuer/JWKS endpoints; provider values are configuration, never checked into Git.
+- Auth accepts RS256 only and HTTPS issuer/JWKS endpoints; configuration rejects URL userinfo, query/fragment, malformed ports, whitespace, and blank audiences. Provider values are configuration, never checked into Git.
 - No password auth, browser login/callback/session, refresh token storage, automatic user registration or service-agent identity exists yet.
 - User provisioning is an out-of-band operator action. Keep database credentials in the Proxmox VM secret store; use `--super-admin` only for a specifically approved operator and record provisioning in the VM/operator audit process.
 - Tenant/workspace is an implemented API/database boundary and is exercised on an ephemeral PostgreSQL 16 CI service, but has not been validated on the Proxmox target VM. Tenant invitations, external identity groups/SCIM, audit retention, and broader platform-level tenant protections remain future work; do not describe the whole platform as production-ready or fully isolated beyond these API paths.

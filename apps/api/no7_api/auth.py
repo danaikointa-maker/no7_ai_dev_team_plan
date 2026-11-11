@@ -20,20 +20,29 @@ bearer_scheme = HTTPBearer(auto_error=False)
 
 def oidc_is_configured(settings: Settings | None = None) -> bool:
     settings = settings or get_settings()
-    if not settings.oidc_issuer or not settings.oidc_audience or not settings.oidc_jwks_url:
+    if (
+        not settings.oidc_issuer
+        or not settings.oidc_audience
+        or not settings.oidc_audience.strip()
+        or not settings.oidc_jwks_url
+    ):
         return False
     for value in (settings.oidc_issuer, settings.oidc_jwks_url):
         try:
             parsed = urlsplit(value)
+            port = parsed.port
         except ValueError:
             return False
         if (
-            parsed.scheme != "https"
+            value != value.strip()
+            or parsed.scheme != "https"
             or not parsed.hostname
+            or any(character.isspace() for character in parsed.netloc)
             or parsed.username
             or parsed.password
             or parsed.query
             or parsed.fragment
+            or (port is not None and not 1 <= port <= 65535)
         ):
             return False
     return True
