@@ -1,0 +1,59 @@
+# Security notes (what is enforced today, and what is not)
+
+This page is the one-file summary an owner, reviewer or auditor can read before the Phase 2 exit review. It
+lists only controls that exist in the code, names where each one lives, and states plainly what is still
+missing. If a control is not on this page, do not assume it exists. The aspirational criteria live in
+[`03_ACCEPTANCE_AND_SECURITY.md`](03_ACCEPTANCE_AND_SECURITY.md); this page is the honest, current state.
+
+Scope reminder: the repository contains a control-plane API and a read-only dashboard. Agent execution and
+production deployment are disabled by design, so there is no shell, no worker and no outbound fetch to a
+repository in this build.
+
+## Enforced controls
+
+| Control | What it does | Where |
+| --- | --- | --- |
+| Execution stays off | `/api/v1/status` always reports `agent_execution` and `production_deployment` as `disabled`; the manifest schema pins `execution.shell_default` and `execution.production_deploy` to the constant `deny` | `apps/api/no7_api/main.py`, `config/project-manifest.schema.json` |
+| Commands are data only | `execution.test_commands` is validated and echoed in the onboarding report; a test fails if any runtime module or CLI ever reads that field | `apps/api/tests/test_onboarding.py` |
+| OIDC verification | Bearer tokens are verified as RS256 with issuer, audience and expiry checks; the issuer and JWKS URL must be HTTPS; a token longer than 8192 characters is rejected before any JWKS lookup | `apps/api/no7_api/auth.py` |
+| Fail closed | With no identity configuration the API answers `503 identity_provider_not_configured` instead of trusting a caller | `apps/api/no7_api/auth.py` |
+| No credentials in logs | Access logs carry method, path, status, duration and the request id — never headers, bodies, query strings or tokens; authentication failures log only a stable reason code | `apps/api/no7_api/request_context.py`, `apps/api/no7_api/auth.py` |
+| Authorization | Tenant and project roles gate every route; platform readouts require `super_admin`; a caller without visibility gets a non-disclosing `404` rather than a hint | `apps/api/no7_api/tenants.py`, `apps/api/no7_api/projects.py`, `apps/api/no7_api/platform.py` |
+| Audit trail | Every mutation writes one row with `domain.event`, `resource_type`, `resource_id`, redacted details and the correlation id | `apps/api/no7_api/audit.py` |
+| Redaction | Sensitive **keys** are dropped at any depth, and credential-shaped **values** (`Bearer …`, JWTs, `sk_live_…`) are replaced before truncation, on write and again on read | `apps/api/no7_api/redaction.py` |
+| Response headers | Every response, including `413` and error bodies, carries `Cache-Control: no-store`, `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer` | `apps/api/no7_api/main.py` |
+| Input bounds | Request bodies are capped at 64 KiB before routing; pagination is bounded; the onboarding manifest is capped at 32 KiB and validated with `additionalProperties: false` | `apps/api/no7_api/request_limits.py`, `apps/api/no7_api/onboarding.py` |
+| Path safety | Manifest paths must stay inside the repository; manifests, dumps and the repository root must not be symlinks | `apps/api/no7_api/onboarding.py`, `scripts/db_maintenance.py` |
+| Failure throttle | 20 authentication failures in 60 seconds per client address answer `429` with `Retry-After`; the key store is bounded so cycling identities cannot grow memory | `apps/api/no7_api/rate_limit.py` |
+| Secret handling | `.env` is not committed (only `.env.example` placeholders), dumps live in a git-ignored `/backups/`, and the CLIs never accept or print bearer tokens | `.gitignore`, `scripts/provision_user.py` |
+| Docs exposure | `/docs`, `/redoc` and `/openapi.json` are off when `NO7_ENVIRONMENT` is production unless `NO7_EXPOSE_DOCS` overrides it | `apps/api/no7_api/main.py` |
+
+The operator-facing proof that these are on in a running deployment is `scripts/smoke_check.py`
+([`OPERATOR_RUNBOOK.md`](OPERATOR_RUNBOOK.md) §1): it checks readiness, the two `disabled` switches and the
+four headers against the real service, and exits `1` when any of them is wrong.
+
+## Not implemented — do not claim these
+
+- **TLS and a reverse proxy.** Compose binds the API and dashboard to guest loopback only. There is no
+  certificate, no proxy and no WAF. Exposing either port to a LAN or WAN needs a deployment security design
+  first.
+- **A real identity provider and browser sign-in.** The API verifies bearer tokens, but no IdP has been
+  configured and there is no login page or session store, so nobody can sign in yet.
+- **A distributed rate limiter.** The throttle is per process. More than one API process needs a shared
+  counter **and** an agreed trusted-proxy header, otherwise every client behind a proxy collapses into one
+  key. Neither exists; see `docs/IMPLEMENTATION_BACKLOG.md` blocker 5.
+- **Metrics and log shipping.** Nothing exports counters or ships logs, so there is no alerting.
+- **Audit retention.** There is no prune or delete path, on purpose. ADR-006 lists the questions the owner
+  has to answer before any code is written.
+- **Database-level isolation.** Tenants are separated by application-level scope checks; there is no
+  row-level security policy in PostgreSQL.
+- **Verified backups.** `verify` and the gated restore exist, but a real backup → restore drill on the target
+  VM has never run.
+- **Third-party security review, dependency scanning in CI, secret scanning.** Dependencies are pinned in
+  `requirements.lock` and `requirements-dev.lock`, and `pip check` runs in CI; nothing else does.
+
+## Reporting a problem
+
+This is a private repository with no published disclosure channel. Record the finding in the issue tracker or
+in `docs/IMPLEMENTATION_BACKLOG.md` with the affected route or script, and do not paste live tokens, dumps or
+personal data into the report — redact first, exactly as the audit trail does.

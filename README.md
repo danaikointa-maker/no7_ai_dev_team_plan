@@ -18,6 +18,7 @@
 - `docs/PHASE_1_REPORT.md` — ผล scaffold Phase 1 และข้อจำกัด Compose/Proxmox
 - `docs/PHASE_2_REPORT.md` — project registry, RBAC/OIDC, migrations, tests และ blockers
 - `docs/DEV_DATABASE_BACKUP.md` — development-only PostgreSQL dump/restore helper, safety gates and validation boundaries
+- `docs/SECURITY_NOTES.md` — which security controls are enforced in this build, where they live, and which gaps are still open
 - `docs/OPERATOR_RUNBOOK.md` — operator tasks that exist today: accounts, audit queries, backup create/verify/restore, and the gaps that are still open
 - `docs/COMPOSE_BRINGUP.md` — the exact bring-up order for the target VM (`docker compose up` → `alembic upgrade head` → `scripts/smoke_check.py`), with the evidence to record; documented, not run
 
