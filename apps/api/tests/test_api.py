@@ -76,6 +76,32 @@ def test_readiness_closes_redis_client_after_ping_failure(monkeypatch) -> None:
     assert closed == [True]
 
 
+def test_readiness_reports_redis_cleanup_failure_as_unavailable(monkeypatch) -> None:
+    monkeypatch.setattr(main, "get_settings", lambda: Settings(redis_url="redis://cache"))
+    closed = []
+
+    class LeakingClient:
+        async def ping(self):
+            return True
+
+        async def aclose(self):
+            closed.append(True)
+            raise RuntimeError("failed to close Redis client")
+
+    class LeakingRedis:
+        @staticmethod
+        def from_url(_url, **_kwargs):
+            return LeakingClient()
+
+    monkeypatch.setattr(main, "Redis", LeakingRedis)
+
+    code, body = request("/health/ready")
+
+    assert code == 503
+    assert body["dependencies"]["redis"] == "unavailable"
+    assert closed == [True]
+
+
 def test_system_status_reports_real_configuration_and_disables_unsafe_capabilities(
     monkeypatch,
 ) -> None:
