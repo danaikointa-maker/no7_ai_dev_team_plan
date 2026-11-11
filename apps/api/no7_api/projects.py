@@ -6,6 +6,7 @@ from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from no7_api.audit import AuditActionFilter
 from no7_api.auth import get_current_user
 from no7_api.database import get_db_session
 from no7_api.models import (
@@ -434,17 +435,17 @@ async def list_project_audit_log(
     project_id: UUID,
     session: Annotated[AsyncSession, Depends(get_db_session)],
     user: Annotated[User, Depends(get_current_user)],
+    action: AuditActionFilter = None,
     limit: PageLimit = DEFAULT_PAGE_SIZE,
     offset: PageOffset = 0,
 ) -> list[AuditLogRead]:
     if await session.get(Project, project_id) is None:
         raise HTTPException(status_code=404, detail="project_not_found")
     await require_project_role(session, project_id, user, {"owner", "super_admin"})
+    statement = select(AuditLog).where(AuditLog.project_id == project_id)
+    if action is not None:
+        statement = statement.where(AuditLog.action == action)
     result = await session.scalars(
-        select(AuditLog)
-        .where(AuditLog.project_id == project_id)
-        .order_by(AuditLog.created_at.desc(), AuditLog.id)
-        .limit(limit)
-        .offset(offset)
+        statement.order_by(AuditLog.created_at.desc(), AuditLog.id).limit(limit).offset(offset)
     )
     return [AuditLogRead.model_validate(entry) for entry in result.all()]
