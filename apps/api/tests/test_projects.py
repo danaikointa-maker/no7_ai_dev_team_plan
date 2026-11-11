@@ -5,15 +5,22 @@ from httpx import ASGITransport, AsyncClient
 from no7_api import auth, main
 from no7_api.auth import get_current_user
 from no7_api.database import get_db_session
-from no7_api.models import AuditLog, Base, User
+from no7_api.models import AuditLog, Base, Tenant, TenantMembership, User
 from no7_api.settings import Settings
-from sqlalchemy import select
+from sqlalchemy import event, select
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 
 @asynccontextmanager
 async def project_test_app():
     engine = create_async_engine("sqlite+aiosqlite:///:memory:")
+
+    @event.listens_for(engine.sync_engine, "connect")
+    def enable_foreign_keys(dbapi_connection, _connection_record):
+        cursor = dbapi_connection.cursor()
+        cursor.execute("PRAGMA foreign_keys=ON")
+        cursor.close()
+
     async with engine.begin() as connection:
         await connection.run_sync(Base.metadata.create_all)
     factory = async_sessionmaker(engine, expire_on_commit=False)
@@ -26,6 +33,12 @@ async def project_test_app():
         await session.commit()
         await session.refresh(user_a)
         await session.refresh(user_b)
+        tenant = Tenant(name="User A tenant", created_by=user_a.id)
+        session.add(tenant)
+        await session.flush()
+        session.add(TenantMembership(tenant_id=tenant.id, user_id=user_a.id, role="owner"))
+        await session.commit()
+        await session.refresh(tenant)
 
     active_user = {"id": user_a.id}
 
@@ -42,22 +55,34 @@ async def project_test_app():
     transport = ASGITransport(app=main.app)
     async with AsyncClient(transport=transport, base_url="http://test") as client:
         try:
-            yield client, active_user, user_a, user_b, factory
+            yield client, active_user, user_a, user_b, factory, tenant.id
         finally:
             main.app.dependency_overrides.clear()
             await engine.dispose()
 
 
-def test_project_create_scope_membership_and_audit() -> None:
+def test_project_create_scope_and_audit() -> None:
     async def scenario():
-        async with project_test_app() as (client, active_user, user_a, user_b, factory):
+        async with project_test_app() as (
+            client,
+            active_user,
+            user_a,
+            user_b,
+            factory,
+            tenant_id,
+        ):
             created = await client.post(
                 "/api/v1/projects",
-                json={"name": "  Test Project  ", "repository_url": "https://github.com/acme/demo"},
+                json={
+                    "tenant_id": str(tenant_id),
+                    "name": "  Test Project  ",
+                    "repository_url": "https://github.com/acme/demo",
+                },
             )
             assert created.status_code == 201
             project = created.json()
             assert project["name"] == "Test Project"
+            assert project["tenant_id"] == str(tenant_id)
             assert project["role"] == "owner"
 
             listed = await client.get("/api/v1/projects")
@@ -74,21 +99,35 @@ def test_project_create_scope_membership_and_audit() -> None:
                 audit = (await session.scalars(select(AuditLog))).one()
                 assert audit.action == "project.created"
                 assert audit.actor_user_id == user_a.id
+                assert audit.tenant_id == tenant_id
 
     asyncio.run(scenario())
 
 
-def test_project_member_roles_and_last_owner_protection() -> None:
+def test_project_roles_reactivation_and_last_owner_protection() -> None:
     async def scenario():
-        async with project_test_app() as (client, active_user, user_a, user_b, _factory):
-            created = await client.post("/api/v1/projects", json={"name": "Membership test"})
+        async with project_test_app() as (
+            client,
+            active_user,
+            user_a,
+            user_b,
+            _factory,
+            tenant_id,
+        ):
+            tenant_added = await client.post(
+                f"/api/v1/tenants/{tenant_id}/members",
+                json={"user_id": str(user_b.id), "role": "member"},
+            )
+            assert tenant_added.status_code == 201
+            created = await client.post(
+                "/api/v1/projects", json={"tenant_id": str(tenant_id), "name": "RBAC"}
+            )
             project_id = created.json()["id"]
             added = await client.post(
                 f"/api/v1/projects/{project_id}/members",
                 json={"user_id": str(user_b.id), "role": "viewer"},
             )
             assert added.status_code == 201
-            assert added.json()["role"] == "viewer"
 
             active_user["id"] = user_b.id
             assert (await client.get(f"/api/v1/projects/{project_id}")).json()["role"] == "viewer"
@@ -102,6 +141,15 @@ def test_project_member_roles_and_last_owner_protection() -> None:
             assert owner_remove.status_code == 409
             removed = await client.delete(f"/api/v1/projects/{project_id}/members/{user_b.id}")
             assert removed.status_code == 204
+            readded = await client.post(
+                f"/api/v1/projects/{project_id}/members",
+                json={"user_id": str(user_b.id), "role": "reviewer"},
+            )
+            assert readded.status_code == 201
+            assert readded.json()["role"] == "reviewer"
+
+            tenant_removed = await client.delete(f"/api/v1/tenants/{tenant_id}/members/{user_b.id}")
+            assert tenant_removed.status_code == 204
             active_user["id"] = user_b.id
             assert (await client.get(f"/api/v1/projects/{project_id}")).status_code == 404
 
@@ -110,14 +158,26 @@ def test_project_member_roles_and_last_owner_protection() -> None:
 
 def test_project_repository_url_rejects_credentials_and_non_https() -> None:
     async def scenario():
-        async with project_test_app() as (client, _active, _user_a, _user_b, _factory):
+        async with project_test_app() as (
+            client,
+            _active,
+            _user_a,
+            _user_b,
+            _factory,
+            tenant_id,
+        ):
             for url in (
                 "https://user:token@example.com/repo",
                 "http://example.com/repo",
                 "file:///tmp/repo",
             ):
                 response = await client.post(
-                    "/api/v1/projects", json={"name": "Invalid URL", "repository_url": url}
+                    "/api/v1/projects",
+                    json={
+                        "tenant_id": str(tenant_id),
+                        "name": "Invalid URL",
+                        "repository_url": url,
+                    },
                 )
                 assert response.status_code == 422
 
@@ -126,7 +186,7 @@ def test_project_repository_url_rejects_credentials_and_non_https() -> None:
 
 def test_project_routes_fail_closed_without_oidc(monkeypatch) -> None:
     async def scenario():
-        async with project_test_app() as (client, _active, _user_a, _user_b, _factory):
+        async with project_test_app() as (client, _active, _a, _b, _factory, _tenant_id):
             main.app.dependency_overrides.pop(get_current_user)
             monkeypatch.setattr(auth, "get_settings", lambda: Settings())
             response = await client.get("/api/v1/projects")

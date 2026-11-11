@@ -8,8 +8,15 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from no7_api.auth import get_current_user
 from no7_api.database import get_db_session
-from no7_api.models import AuditLog, Project, ProjectMembership, User
-from no7_api.policy import project_role, require_project_role
+from no7_api.models import (
+    AuditLog,
+    Project,
+    ProjectMembership,
+    Tenant,
+    TenantMembership,
+    User,
+)
+from no7_api.policy import project_role, require_project_role, require_tenant_role
 from no7_api.schemas import (
     ProjectCreate,
     ProjectMemberCreate,
@@ -34,6 +41,7 @@ async def _lock_project(session: AsyncSession, project_id: UUID) -> Project:
 def _project_read(project: Project, role: str) -> ProjectRead:
     return ProjectRead(
         id=project.id,
+        tenant_id=project.tenant_id,
         name=project.name,
         description=project.description,
         repository_url=project.repository_url,
@@ -47,6 +55,7 @@ def _project_read(project: Project, role: str) -> ProjectRead:
 def _audit(actor: User, project: Project, action: str, details: dict) -> AuditLog:
     return AuditLog(
         actor_user_id=actor.id,
+        tenant_id=project.tenant_id,
         project_id=project.id,
         action=action,
         resource_type="project",
@@ -61,7 +70,20 @@ async def create_project(
     session: Annotated[AsyncSession, Depends(get_db_session)],
     user: Annotated[User, Depends(get_current_user)],
 ) -> ProjectRead:
+    if await session.get(Tenant, payload.tenant_id) is None:
+        raise HTTPException(status_code=404, detail="tenant_not_found")
+    await require_tenant_role(session, payload.tenant_id, user, {"owner", "admin", "super_admin"})
+    tenant_membership = await session.scalar(
+        select(TenantMembership).where(
+            TenantMembership.tenant_id == payload.tenant_id,
+            TenantMembership.user_id == user.id,
+            TenantMembership.is_active.is_(True),
+        )
+    )
+    if tenant_membership is None and user.global_role != "super_admin":
+        raise HTTPException(status_code=404, detail="tenant_not_found")
     project = Project(
+        tenant_id=payload.tenant_id,
         name=payload.name,
         description=payload.description,
         repository_url=payload.repository_url,
@@ -69,11 +91,19 @@ async def create_project(
     )
     session.add(project)
     await session.flush()
-    session.add(ProjectMembership(project_id=project.id, user_id=user.id, role="owner"))
+    if tenant_membership is not None:
+        session.add(
+            ProjectMembership(
+                tenant_id=project.tenant_id,
+                project_id=project.id,
+                user_id=user.id,
+                role="owner",
+            )
+        )
     session.add(_audit(user, project, "project.created", {"name": project.name}))
     await session.commit()
     await session.refresh(project)
-    return _project_read(project, "owner")
+    return _project_read(project, "owner" if tenant_membership is not None else "super_admin")
 
 
 @router.get("", response_model=list[ProjectRead])
@@ -88,7 +118,16 @@ async def list_projects(
     result = await session.execute(
         select(Project, ProjectMembership.role)
         .join(ProjectMembership, ProjectMembership.project_id == Project.id)
-        .where(ProjectMembership.user_id == user.id, ProjectMembership.is_active.is_(True))
+        .join(
+            TenantMembership,
+            (TenantMembership.tenant_id == Project.tenant_id)
+            & (TenantMembership.user_id == user.id),
+        )
+        .where(
+            ProjectMembership.user_id == user.id,
+            ProjectMembership.is_active.is_(True),
+            TenantMembership.is_active.is_(True),
+        )
         .order_by(Project.created_at.desc())
     )
     return [_project_read(project, role) for project, role in result.all()]
@@ -140,7 +179,15 @@ async def list_project_members(
     result = await session.execute(
         select(User, ProjectMembership.role, ProjectMembership.is_active)
         .join(ProjectMembership, ProjectMembership.user_id == User.id)
-        .where(ProjectMembership.project_id == project_id)
+        .join(
+            TenantMembership,
+            (TenantMembership.tenant_id == ProjectMembership.tenant_id)
+            & (TenantMembership.user_id == ProjectMembership.user_id),
+        )
+        .where(
+            ProjectMembership.project_id == project_id,
+            TenantMembership.is_active.is_(True),
+        )
         .order_by(User.email)
     )
     return [
@@ -167,20 +214,40 @@ async def add_project_member(
     target = await session.get(User, payload.user_id)
     if target is None or not target.is_active:
         raise HTTPException(status_code=404, detail="user_not_found")
-    existing = await session.execute(
+    tenant_membership = await session.scalar(
+        select(TenantMembership).where(
+            TenantMembership.tenant_id == project.tenant_id,
+            TenantMembership.user_id == target.id,
+            TenantMembership.is_active.is_(True),
+        )
+    )
+    if tenant_membership is None:
+        raise HTTPException(status_code=404, detail="active_tenant_member_not_found")
+
+    result = await session.execute(
         select(ProjectMembership).where(
             ProjectMembership.project_id == project_id,
             ProjectMembership.user_id == payload.user_id,
         )
     )
-    if existing.scalar_one_or_none() is not None:
+    membership = result.scalar_one_or_none()
+    if membership is not None and membership.is_active:
         raise HTTPException(status_code=409, detail="project_membership_exists")
-    session.add(ProjectMembership(project_id=project_id, user_id=target.id, role=payload.role))
-    session.add(
-        _audit(
-            user, project, "project.member_added", {"user_id": str(target.id), "role": payload.role}
+    action = "project.member_added"
+    if membership is None:
+        membership = ProjectMembership(
+            tenant_id=project.tenant_id,
+            project_id=project_id,
+            user_id=target.id,
+            role=payload.role,
+            is_active=True,
         )
-    )
+        session.add(membership)
+    else:
+        membership.role = payload.role
+        membership.is_active = True
+        action = "project.member_reactivated"
+    session.add(_audit(user, project, action, {"user_id": str(target.id), "role": payload.role}))
     try:
         await session.commit()
     except IntegrityError as exc:
@@ -208,6 +275,7 @@ async def remove_project_member(
         select(ProjectMembership).where(
             ProjectMembership.project_id == project_id,
             ProjectMembership.user_id == member_id,
+            ProjectMembership.is_active.is_(True),
         )
     )
     membership = membership_result.scalar_one_or_none()
@@ -218,6 +286,7 @@ async def remove_project_member(
             select(func.count())
             .select_from(ProjectMembership)
             .where(
+                ProjectMembership.tenant_id == project.tenant_id,
                 ProjectMembership.project_id == project_id,
                 ProjectMembership.role == "owner",
                 ProjectMembership.is_active.is_(True),
@@ -225,7 +294,7 @@ async def remove_project_member(
         )
         if owner_count is not None and owner_count <= 1:
             raise HTTPException(status_code=409, detail="project_requires_an_active_owner")
-    await session.delete(membership)
+    membership.is_active = False
     session.add(_audit(user, project, "project.member_removed", {"user_id": str(member_id)}))
     await session.commit()
     return Response(status_code=204)

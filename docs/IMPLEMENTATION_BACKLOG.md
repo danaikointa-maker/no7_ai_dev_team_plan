@@ -27,13 +27,13 @@
 
 ## P2 — Phase 2: API, identity, project registry
 
-**Progress:** core API project registry and project-level RBAC scaffolded; Phase 2 exit criteria not met.
+**Progress:** project registry, tenant/workspace boundary, membership RBAC and audit foundations are implemented and locally tested; Phase 2 exit criteria are not met.
 
 - **Implemented:** OIDC RS256 bearer-token verification (HTTPS issuer/JWKS, issuer/audience/expiry checks), provisioned-user lookup and fail-closed behavior when identity settings are absent.
-- **Implemented:** projects, memberships/roles, role-checked CRUD/member operations, project-level isolation, audit rows, repository URL validation, DB models and initial Alembic migration.
-- **Tested:** API auth policy and cross-project/access cases with SQLite async integration tests; PostgreSQL migration emits offline SQL.
-- **Remaining:** choose/configure the real OIDC issuer; build a safe user-provisioning/bootstrap workflow and login/token UI; decide tenant/workspace model; run migration and API against actual PostgreSQL; verify audit/constraints in Docker Compose; onboarding manifest/read-only repository inspection.
-- **Exit:** provisioned user A cannot see project B; approved identity flow and onboarding leave source untouched; PostgreSQL migration/authorization tests pass on the target runtime.
+- **Implemented:** tenants, owner/admin/member roles, membership lifecycle and ownership transfer; tenant-scoped projects; project membership requires active tenant membership; removing a tenant member revokes active project memberships; audited tenant/project mutations; project and tenant API models/routes; backfill migration for existing projects.
+- **Tested locally:** API and access-control behavior with SQLite async integration tests, including tenant/project isolation, role changes, ownership protection, removal/revocation and non-implicit reactivation; Ruff; PostgreSQL Alembic offline SQL generation; `git diff --check`.
+- **Remaining:** select/configure the real OIDC issuer; build browser login/session and provisioning UI (operator CLI exists); execute migrations and authorization tests against PostgreSQL/Compose; verify audit/constraints and concurrency on the hybrid/Proxmox target; onboarding manifest/read-only repository inspection.
+- **Exit:** approved identity flow and onboarding leave source untouched; PostgreSQL migration/authorization tests pass on the target runtime; production exposure remains disabled until network/TLS controls are approved.
 
 ## P3 — Phase 3: orchestration MVP
 

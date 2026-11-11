@@ -1,0 +1,303 @@
+from typing import Annotated
+from uuid import UUID
+
+from fastapi import APIRouter, Depends, HTTPException, Response, status
+from sqlalchemy import func, select, update
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from no7_api.auth import get_current_user
+from no7_api.database import get_db_session
+from no7_api.models import (
+    AuditLog,
+    ProjectMembership,
+    Tenant,
+    TenantMembership,
+    User,
+)
+from no7_api.policy import require_tenant_role, tenant_role
+from no7_api.schemas import (
+    TenantCreate,
+    TenantMemberCreate,
+    TenantMemberRead,
+    TenantOwnershipTransfer,
+    TenantRead,
+    TenantUpdate,
+)
+
+router = APIRouter(prefix="/api/v1/tenants", tags=["tenants"])
+
+
+async def _lock_tenant(session: AsyncSession, tenant_id: UUID) -> Tenant:
+    result = await session.execute(select(Tenant).where(Tenant.id == tenant_id).with_for_update())
+    tenant = result.scalar_one_or_none()
+    if tenant is None:
+        raise HTTPException(status_code=404, detail="tenant_not_found")
+    return tenant
+
+
+def _tenant_read(tenant: Tenant, role: str) -> TenantRead:
+    return TenantRead(
+        id=tenant.id,
+        name=tenant.name,
+        description=tenant.description,
+        created_at=tenant.created_at,
+        role=role,
+    )
+
+
+def _audit(actor: User, tenant: Tenant, action: str, details: dict) -> AuditLog:
+    return AuditLog(
+        actor_user_id=actor.id,
+        tenant_id=tenant.id,
+        action=action,
+        resource_type="tenant",
+        resource_id=str(tenant.id),
+        details=details,
+    )
+
+
+async def _member_read(session: AsyncSession, membership: TenantMembership) -> TenantMemberRead:
+    user = await session.get(User, membership.user_id)
+    if user is None:
+        raise HTTPException(status_code=404, detail="user_not_found")
+    return TenantMemberRead(
+        user_id=user.id,
+        email=user.email,
+        display_name=user.display_name,
+        role=membership.role,
+        is_active=membership.is_active,
+    )
+
+
+@router.post("", response_model=TenantRead, status_code=status.HTTP_201_CREATED)
+async def create_tenant(
+    payload: TenantCreate,
+    session: Annotated[AsyncSession, Depends(get_db_session)],
+    user: Annotated[User, Depends(get_current_user)],
+) -> TenantRead:
+    tenant = Tenant(name=payload.name, description=payload.description, created_by=user.id)
+    session.add(tenant)
+    await session.flush()
+    session.add(TenantMembership(tenant_id=tenant.id, user_id=user.id, role="owner"))
+    session.add(_audit(user, tenant, "tenant.created", {"name": tenant.name}))
+    await session.commit()
+    await session.refresh(tenant)
+    return _tenant_read(tenant, "owner")
+
+
+@router.get("", response_model=list[TenantRead])
+async def list_tenants(
+    session: Annotated[AsyncSession, Depends(get_db_session)],
+    user: Annotated[User, Depends(get_current_user)],
+) -> list[TenantRead]:
+    if user.global_role == "super_admin":
+        result = await session.execute(select(Tenant).order_by(Tenant.created_at.desc()))
+        return [_tenant_read(tenant, "super_admin") for tenant in result.scalars()]
+    result = await session.execute(
+        select(Tenant, TenantMembership.role)
+        .join(TenantMembership, TenantMembership.tenant_id == Tenant.id)
+        .where(TenantMembership.user_id == user.id, TenantMembership.is_active.is_(True))
+        .order_by(Tenant.created_at.desc())
+    )
+    return [_tenant_read(tenant, role) for tenant, role in result.all()]
+
+
+@router.get("/{tenant_id}", response_model=TenantRead)
+async def get_tenant(
+    tenant_id: UUID,
+    session: Annotated[AsyncSession, Depends(get_db_session)],
+    user: Annotated[User, Depends(get_current_user)],
+) -> TenantRead:
+    tenant = await session.get(Tenant, tenant_id)
+    if tenant is None:
+        raise HTTPException(status_code=404, detail="tenant_not_found")
+    role = await tenant_role(session, tenant_id, user)
+    if role is None:
+        raise HTTPException(status_code=404, detail="tenant_not_found")
+    return _tenant_read(tenant, role)
+
+
+@router.patch("/{tenant_id}", response_model=TenantRead)
+async def update_tenant(
+    tenant_id: UUID,
+    payload: TenantUpdate,
+    session: Annotated[AsyncSession, Depends(get_db_session)],
+    user: Annotated[User, Depends(get_current_user)],
+) -> TenantRead:
+    tenant = await _lock_tenant(session, tenant_id)
+    role = await require_tenant_role(session, tenant_id, user, {"owner", "admin", "super_admin"})
+    changes = payload.model_dump(exclude_unset=True)
+    for key, value in changes.items():
+        setattr(tenant, key, value)
+    session.add(_audit(user, tenant, "tenant.updated", {"changed_fields": sorted(changes)}))
+    await session.commit()
+    await session.refresh(tenant)
+    return _tenant_read(tenant, role)
+
+
+@router.get("/{tenant_id}/members", response_model=list[TenantMemberRead])
+async def list_tenant_members(
+    tenant_id: UUID,
+    session: Annotated[AsyncSession, Depends(get_db_session)],
+    user: Annotated[User, Depends(get_current_user)],
+) -> list[TenantMemberRead]:
+    if await session.get(Tenant, tenant_id) is None:
+        raise HTTPException(status_code=404, detail="tenant_not_found")
+    await require_tenant_role(session, tenant_id, user, {"owner", "admin", "super_admin"})
+    result = await session.scalars(
+        select(TenantMembership)
+        .where(TenantMembership.tenant_id == tenant_id)
+        .order_by(TenantMembership.created_at)
+    )
+    return [await _member_read(session, membership) for membership in result.all()]
+
+
+@router.post("/{tenant_id}/members", response_model=TenantMemberRead, status_code=201)
+async def add_tenant_member(
+    tenant_id: UUID,
+    payload: TenantMemberCreate,
+    session: Annotated[AsyncSession, Depends(get_db_session)],
+    user: Annotated[User, Depends(get_current_user)],
+) -> TenantMemberRead:
+    tenant = await _lock_tenant(session, tenant_id)
+    actor_role = await require_tenant_role(
+        session, tenant_id, user, {"owner", "admin", "super_admin"}
+    )
+    if actor_role == "admin" and payload.role == "admin":
+        raise HTTPException(status_code=403, detail="tenant_role_insufficient")
+    target = await session.get(User, payload.user_id)
+    if target is None or not target.is_active:
+        raise HTTPException(status_code=404, detail="user_not_found")
+    result = await session.execute(
+        select(TenantMembership).where(
+            TenantMembership.tenant_id == tenant_id,
+            TenantMembership.user_id == target.id,
+        )
+    )
+    membership = result.scalar_one_or_none()
+    if membership is not None and membership.is_active:
+        raise HTTPException(status_code=409, detail="tenant_membership_exists")
+    action = "tenant.member_added"
+    if membership is None:
+        membership = TenantMembership(
+            tenant_id=tenant_id,
+            user_id=target.id,
+            role=payload.role,
+            is_active=True,
+        )
+        session.add(membership)
+    else:
+        membership.role = payload.role
+        membership.is_active = True
+        action = "tenant.member_reactivated"
+    session.add(_audit(user, tenant, action, {"user_id": str(target.id), "role": payload.role}))
+    try:
+        await session.commit()
+    except IntegrityError as exc:
+        await session.rollback()
+        raise HTTPException(status_code=409, detail="tenant_membership_exists") from exc
+    return await _member_read(session, membership)
+
+
+@router.delete("/{tenant_id}/members/{member_id}", status_code=204)
+async def remove_tenant_member(
+    tenant_id: UUID,
+    member_id: UUID,
+    session: Annotated[AsyncSession, Depends(get_db_session)],
+    user: Annotated[User, Depends(get_current_user)],
+) -> Response:
+    tenant = await _lock_tenant(session, tenant_id)
+    actor_role = await require_tenant_role(
+        session, tenant_id, user, {"owner", "admin", "super_admin"}
+    )
+    result = await session.execute(
+        select(TenantMembership).where(
+            TenantMembership.tenant_id == tenant_id,
+            TenantMembership.user_id == member_id,
+        )
+    )
+    membership = result.scalar_one_or_none()
+    if membership is None or not membership.is_active:
+        raise HTTPException(status_code=404, detail="tenant_member_not_found")
+    if membership.role == "owner":
+        raise HTTPException(status_code=409, detail="transfer_tenant_owner_before_removal")
+    if actor_role == "admin" and membership.role == "admin":
+        raise HTTPException(status_code=403, detail="tenant_role_insufficient")
+
+    revoked_count = await session.scalar(
+        select(func.count())
+        .select_from(ProjectMembership)
+        .where(
+            ProjectMembership.tenant_id == tenant_id,
+            ProjectMembership.user_id == member_id,
+            ProjectMembership.is_active.is_(True),
+        )
+    )
+    await session.execute(
+        update(ProjectMembership)
+        .where(
+            ProjectMembership.tenant_id == tenant_id,
+            ProjectMembership.user_id == member_id,
+            ProjectMembership.is_active.is_(True),
+        )
+        .values(is_active=False)
+    )
+    membership.is_active = False
+    session.add(
+        _audit(
+            user,
+            tenant,
+            "tenant.member_removed",
+            {
+                "user_id": str(member_id),
+                "project_memberships_revoked": revoked_count or 0,
+            },
+        )
+    )
+    await session.commit()
+    return Response(status_code=204)
+
+
+@router.post("/{tenant_id}/transfer-owner", response_model=TenantMemberRead)
+async def transfer_tenant_owner(
+    tenant_id: UUID,
+    payload: TenantOwnershipTransfer,
+    session: Annotated[AsyncSession, Depends(get_db_session)],
+    user: Annotated[User, Depends(get_current_user)],
+) -> TenantMemberRead:
+    tenant = await _lock_tenant(session, tenant_id)
+    actor_role = await require_tenant_role(session, tenant_id, user, {"owner", "super_admin"})
+    target_membership_result = await session.execute(
+        select(TenantMembership).where(
+            TenantMembership.tenant_id == tenant_id,
+            TenantMembership.user_id == payload.user_id,
+            TenantMembership.is_active.is_(True),
+        )
+    )
+    target_membership = target_membership_result.scalar_one_or_none()
+    if target_membership is None:
+        raise HTTPException(status_code=404, detail="active_tenant_member_not_found")
+    if target_membership.role == "owner":
+        return await _member_read(session, target_membership)
+
+    owners = await session.scalars(
+        select(TenantMembership).where(
+            TenantMembership.tenant_id == tenant_id,
+            TenantMembership.role == "owner",
+            TenantMembership.is_active.is_(True),
+        )
+    )
+    for owner in owners:
+        owner.role = "admin"
+    target_membership.role = "owner"
+    session.add(
+        _audit(
+            user,
+            tenant,
+            "tenant.owner_transferred",
+            {"new_owner_user_id": str(payload.user_id), "actor_role": actor_role},
+        )
+    )
+    await session.commit()
+    return await _member_read(session, target_membership)

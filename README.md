@@ -23,8 +23,8 @@
 ## สถานะการพัฒนา
 - Phase 0 discovery เสร็จใน sandbox; deployment target ที่เจ้าของเลือกคือ hybrid/Proxmox
 - Phase 1 foundation: FastAPI health/status API, event/team config validation, React dashboard และ dev-only Compose topology
-- Phase 2 foundation: project registry, project roles/memberships, audit records, Alembic migration และ OIDC RS256 bearer-token verification แบบ fail-closed
-- ยังไม่มีหน้า login/OIDC callback, user provisioning UI, tenant registry, task orchestration, worker execution, event ingestion หรือ production-ready deployment
+- Phase 2 foundation: tenant/workspace registry and memberships, tenant-scoped projects and project roles, audit records, Alembic backfill migration, and fail-closed OIDC RS256 bearer-token verification; locally tested, but PostgreSQL/Compose target validation remains outstanding
+- ยังไม่มีหน้า login/OIDC callback, user provisioning UI, task orchestration, worker execution, event ingestion หรือ production-ready deployment
 
 ## ทดลองรันในเครื่อง (development only)
 1. ติดตั้ง Docker Engine + Docker Compose plugin ใน Linux VM แยกบน Proxmox (ไม่ลง workload บน hypervisor host โดยตรง)

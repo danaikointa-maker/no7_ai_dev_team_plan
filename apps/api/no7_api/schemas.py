@@ -5,6 +5,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
+TenantRole = Literal["owner", "admin", "member"]
 ProjectRole = Literal["owner", "developer", "reviewer", "viewer"]
 
 
@@ -20,9 +21,84 @@ def _validate_repository_url(value: str | None) -> str | None:
     return value
 
 
+class TenantCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    name: str = Field(min_length=1, max_length=120)
+    description: str = Field(default="", max_length=4000)
+
+    @field_validator("name")
+    @classmethod
+    def normalize_name(cls, value: str) -> str:
+        value = value.strip()
+        if not value:
+            raise ValueError("tenant name cannot be blank")
+        return value
+
+
+class TenantUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    name: str | None = Field(default=None, min_length=1, max_length=120)
+    description: str | None = Field(default=None, max_length=4000)
+
+    @field_validator("name")
+    @classmethod
+    def normalize_name(cls, value: str | None) -> str | None:
+        if value is None:
+            raise ValueError("tenant name cannot be null")
+        value = value.strip()
+        if not value:
+            raise ValueError("tenant name cannot be blank")
+        return value
+
+    @field_validator("description")
+    @classmethod
+    def validate_description(cls, value: str | None) -> str:
+        if value is None:
+            raise ValueError("tenant description cannot be null")
+        return value
+
+    @model_validator(mode="after")
+    def require_a_change(self):
+        if not self.model_fields_set:
+            raise ValueError("at least one tenant field must be updated")
+        return self
+
+
+class TenantRead(BaseModel):
+    id: UUID
+    name: str
+    description: str
+    created_at: datetime
+    role: str
+
+
+class TenantMemberCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    user_id: UUID
+    role: Literal["admin", "member"] = "member"
+
+
+class TenantOwnershipTransfer(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    user_id: UUID
+
+
+class TenantMemberRead(BaseModel):
+    user_id: UUID
+    email: str
+    display_name: str | None
+    role: str
+    is_active: bool
+
+
 class ProjectCreate(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
+    tenant_id: UUID
     name: str = Field(min_length=1, max_length=120)
     description: str = Field(default="", max_length=4000)
     repository_url: str | None = Field(default=None, max_length=2048)
@@ -81,6 +157,7 @@ class ProjectRead(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
     id: UUID
+    tenant_id: UUID
     name: str
     description: str
     repository_url: str | None
