@@ -64,7 +64,8 @@ def test_readiness_closes_redis_client_after_ping_failure(monkeypatch) -> None:
 
     class FailingRedis:
         @staticmethod
-        def from_url(_url, **_kwargs):
+        def from_url(_url, **kwargs):
+            assert kwargs == {"socket_connect_timeout": 1.5, "socket_timeout": 1.5}
             return FailingClient()
 
     monkeypatch.setattr(main, "Redis", FailingRedis)
