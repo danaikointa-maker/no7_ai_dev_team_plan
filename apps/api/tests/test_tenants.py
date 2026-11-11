@@ -1,6 +1,6 @@
 import asyncio
 from contextlib import asynccontextmanager
-from uuid import UUID
+from uuid import UUID, uuid4
 
 from httpx import ASGITransport, AsyncClient
 from no7_api import main
@@ -311,5 +311,76 @@ def test_tenant_audit_log_is_scoped_paginated_and_role_limited() -> None:
             cross_tenant = await client.get(f"/api/v1/tenants/{other_id}/audit")
             assert cross_tenant.status_code == 404
             assert cross_tenant.json()["detail"] == "tenant_not_found"
+
+    asyncio.run(scenario())
+
+
+def test_tenant_member_role_changes_are_owner_only_and_audited() -> None:
+    async def scenario():
+        async with tenant_test_app() as (client, active_user, user_a, user_b, factory):
+            tenant = (await client.post("/api/v1/tenants", json={"name": "Roles"})).json()
+            tenant_id = tenant["id"]
+            assert (
+                await client.post(
+                    f"/api/v1/tenants/{tenant_id}/members",
+                    json={"user_id": str(user_b.id), "role": "member"},
+                )
+            ).status_code == 201
+
+            promoted = await client.patch(
+                f"/api/v1/tenants/{tenant_id}/members/{user_b.id}",
+                json={"role": "admin"},
+            )
+            assert promoted.status_code == 200
+            assert promoted.json()["role"] == "admin"
+            assert promoted.json()["user_id"] == str(user_b.id)
+
+            unchanged = await client.patch(
+                f"/api/v1/tenants/{tenant_id}/members/{user_b.id}",
+                json={"role": "admin"},
+            )
+            assert unchanged.status_code == 200
+
+            active_user["id"] = user_b.id
+            admin_attempt = await client.patch(
+                f"/api/v1/tenants/{tenant_id}/members/{user_a.id}",
+                json={"role": "member"},
+            )
+            assert admin_attempt.status_code == 403
+            assert admin_attempt.json()["detail"] == "tenant_role_insufficient"
+
+            active_user["id"] = user_a.id
+            owner_change = await client.patch(
+                f"/api/v1/tenants/{tenant_id}/members/{user_a.id}",
+                json={"role": "member"},
+            )
+            assert owner_change.status_code == 409
+            assert owner_change.json()["detail"] == "transfer_tenant_owner_before_role_change"
+
+            unknown = await client.patch(
+                f"/api/v1/tenants/{tenant_id}/members/{uuid4()}",
+                json={"role": "member"},
+            )
+            assert unknown.status_code == 404
+            assert unknown.json()["detail"] == "tenant_member_not_found"
+
+            invalid = await client.patch(
+                f"/api/v1/tenants/{tenant_id}/members/{user_b.id}",
+                json={"role": "owner"},
+            )
+            assert invalid.status_code == 422
+
+            async with factory() as session:
+                audits = (
+                    await session.scalars(
+                        select(AuditLog).where(AuditLog.action == "tenant.member_role_changed")
+                    )
+                ).all()
+                assert len(audits) == 1
+                assert audits[0].details == {
+                    "user_id": str(user_b.id),
+                    "previous_role": "member",
+                    "role": "admin",
+                }
 
     asyncio.run(scenario())
