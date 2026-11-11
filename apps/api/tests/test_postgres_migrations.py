@@ -307,6 +307,8 @@ def test_postgres_migration_backfills_tenant_scope() -> None:
             assert {
                 "ix_audit_logs_tenant_created",
                 "ix_audit_logs_project_created",
+                "ix_audit_logs_tenant_actor_created",
+                "ix_audit_logs_project_actor_created",
             } <= audit_indexes
 
             memberships = await connection.fetch(
@@ -365,4 +367,23 @@ def test_audit_composite_indexes_are_declared_on_the_model() -> None:
     assert {
         "ix_audit_logs_tenant_created",
         "ix_audit_logs_project_created",
+        "ix_audit_logs_tenant_actor_created",
+        "ix_audit_logs_project_actor_created",
     } <= declared
+    columns = {
+        index.name: [column.name for column in index.columns]
+        for index in AuditLog.__table__.indexes
+    }
+    # The actor filter reads one scope, one account, newest first: indexes must follow that order.
+    assert columns["ix_audit_logs_tenant_actor_created"] == [
+        "tenant_id",
+        "actor_user_id",
+        "created_at",
+        "id",
+    ]
+    assert columns["ix_audit_logs_project_actor_created"] == [
+        "project_id",
+        "actor_user_id",
+        "created_at",
+        "id",
+    ]
