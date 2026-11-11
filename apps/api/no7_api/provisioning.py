@@ -1,4 +1,4 @@
-from sqlalchemy import or_, select
+from sqlalchemy import func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -74,3 +74,37 @@ async def provision_user(
         raise ValueError("user provisioning conflicted with an existing account") from exc
     await session.refresh(user)
     return user
+
+
+async def set_user_active(
+    session: AsyncSession,
+    *,
+    oidc_subject: str,
+    is_active: bool,
+) -> tuple[User, bool]:
+    """Activate or deactivate a provisioned account; returns the user and whether it changed.
+
+    Deactivation is reversible: the row, its memberships and its audit history stay intact, so a
+    reactivated account returns with exactly the access it had. The last active super admin cannot
+    be deactivated, mirroring the last-owner guards on tenant and project membership.
+    """
+    subject = oidc_subject.strip()
+    if not subject:
+        raise ValueError("OIDC subject is required")
+    user = await session.scalar(select(User).where(User.oidc_subject == subject))
+    if user is None:
+        raise ValueError("no user is provisioned with that OIDC subject")
+    if user.is_active == is_active:
+        return user, False
+    if not is_active and user.global_role == "super_admin":
+        active_super_admins = await session.scalar(
+            select(func.count())
+            .select_from(User)
+            .where(User.global_role == "super_admin", User.is_active.is_(True))
+        )
+        if active_super_admins is not None and active_super_admins <= 1:
+            raise ValueError("cannot deactivate the last active super administrator")
+    user.is_active = is_active
+    await session.commit()
+    await session.refresh(user)
+    return user, True

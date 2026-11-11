@@ -2,7 +2,7 @@ import asyncio
 
 import pytest
 from no7_api.models import Base, User
-from no7_api.provisioning import provision_user
+from no7_api.provisioning import provision_user, set_user_active
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
@@ -106,5 +106,74 @@ def test_provisioning_rejects_malformed_emails_and_unsafe_display_names() -> Non
             assert user.display_name == "Padded Name"
 
         await engine.dispose()
+
+    asyncio.run(scenario())
+
+
+def test_operator_deactivation_is_reversible_and_protects_the_last_super_admin() -> None:
+    async def scenario():
+        engine = create_async_engine("sqlite+aiosqlite:///:memory:")
+        async with engine.begin() as connection:
+            await connection.run_sync(Base.metadata.create_all)
+        factory = async_sessionmaker(engine, expire_on_commit=False)
+        async with factory() as session:
+            operator = await provision_user(
+                session,
+                oidc_subject="ops-subject",
+                email="ops@example.test",
+                display_name="Approved operator",
+                global_role="super_admin",
+            )
+            member = await provision_user(
+                session,
+                oidc_subject="member-subject",
+                email="member@example.test",
+                display_name="Regular member",
+            )
+
+            with pytest.raises(ValueError, match="last active super administrator"):
+                await set_user_active(session, oidc_subject="ops-subject", is_active=False)
+
+            deactivated, changed = await set_user_active(
+                session, oidc_subject="member-subject", is_active=False
+            )
+            assert changed is True
+            assert deactivated.id == member.id
+            assert deactivated.is_active is False
+            unchanged, changed = await set_user_active(
+                session, oidc_subject="member-subject", is_active=False
+            )
+            assert changed is False
+            assert unchanged.is_active is False
+
+            reactivated, changed = await set_user_active(
+                session, oidc_subject="member-subject", is_active=True
+            )
+            assert changed is True
+            assert reactivated.is_active is True
+
+            with pytest.raises(ValueError, match="no user is provisioned"):
+                await set_user_active(session, oidc_subject="ghost-subject", is_active=False)
+            with pytest.raises(ValueError, match="OIDC subject is required"):
+                await set_user_active(session, oidc_subject="   ", is_active=False)
+
+            # Two active super admins means one may be deactivated.
+            await provision_user(
+                session,
+                oidc_subject="ops-two",
+                email="ops-two@example.test",
+                display_name="Second operator",
+                global_role="super_admin",
+            )
+            retired, changed = await set_user_active(
+                session, oidc_subject="ops-subject", is_active=False
+            )
+            assert changed is True
+            assert retired.is_active is False
+            assert operator.email == "ops@example.test"
+
+            stored = await session.scalar(select(User).where(User.email == "ops@example.test"))
+            assert stored is not None
+            assert stored.is_active is False
 
     asyncio.run(scenario())
