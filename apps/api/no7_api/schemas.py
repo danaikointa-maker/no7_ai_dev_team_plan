@@ -144,6 +144,19 @@ class AuditLogRead(BaseModel):
     created_at: datetime
 
 
+class PlatformTenantRead(BaseModel):
+    """Registry view for a super admin: the tenant plus how much is inside it."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: UUID
+    name: str
+    status: str
+    created_at: datetime
+    active_member_count: int
+    project_count: int
+
+
 class TenantMemberRead(BaseModel):
     user_id: UUID
     email: str

@@ -33,7 +33,6 @@ Proxmox target or Docker/Compose stays in the "Remaining" line of P2 below.
 
 Batch 2 (queued, same rules — small, tested, shippable alone):
 
-10. `GET /api/v1/platform/tenants` registry view for super admins (status plus member/project counts).
 11. Audit retention: write the owner decision first (who may prune, how long history is kept); do not add a
     delete path before that decision exists.
 -->
@@ -56,6 +55,7 @@ Batch 2 (queued, same rules — small, tested, shippable alone):
 - **Implemented:** audit rows record the `request_id` of the request that produced them, correlating the audit trail with the access log.
 - **Implemented:** `?action=` filtering on the tenant and project audit readouts, validated against a strict `domain.event` pattern.
 - **Implemented:** `GET /api/v1/projects/{id}` is readable by tenant owners/admins with `role: null`, matching the tenant project listing.
+- **Implemented:** super-admin `GET /api/v1/platform/tenants` registry view with member/project counts and a status filter.
 - **Implemented:** versioned onboarding report (`report_version: 1`) with a documented, test-guarded shape and a `--compact` single-line mode.
 - **Implemented:** project member listing is also available to tenant owners/admins, again without widening access for plain tenant members.
 - **Implemented:** project audit readout is also available to tenant owners/admins, without widening access for plain tenant members.
