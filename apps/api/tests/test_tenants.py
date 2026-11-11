@@ -754,3 +754,53 @@ def test_tenant_audit_log_can_be_filtered_by_actor() -> None:
                 assert rejected.status_code == 422
 
     asyncio.run(scenario())
+
+
+def test_tenant_audit_log_can_be_filtered_by_action_prefix() -> None:
+    async def scenario():
+        async with tenant_test_app() as (client, active_user, user_a, user_b, _factory):
+            tenant = (await client.post("/api/v1/tenants", json={"name": "Prefixed"})).json()
+            tenant_id = tenant["id"]
+            created = await client.post(
+                "/api/v1/projects", json={"tenant_id": tenant_id, "name": "Prefixed project"}
+            )
+            assert created.status_code == 201
+            assert (
+                await client.post(
+                    f"/api/v1/tenants/{tenant_id}/members",
+                    json={"user_id": str(user_b.id), "role": "member"},
+                )
+            ).status_code == 201
+
+            tenant_events = await client.get(
+                f"/api/v1/tenants/{tenant_id}/audit", params={"action_prefix": "tenant."}
+            )
+            assert [row["action"] for row in tenant_events.json()] == [
+                "tenant.member_added",
+                "tenant.created",
+            ]
+            assert {row["resource_type"] for row in tenant_events.json()} == {"tenant"}
+
+            project_events = await client.get(
+                f"/api/v1/tenants/{tenant_id}/audit", params={"action_prefix": "project."}
+            )
+            assert [row["action"] for row in project_events.json()] == ["project.created"]
+
+            unknown_domain = await client.get(
+                f"/api/v1/tenants/{tenant_id}/audit", params={"action_prefix": "worker."}
+            )
+            assert unknown_domain.json() == []
+
+            combined = await client.get(
+                f"/api/v1/tenants/{tenant_id}/audit",
+                params={"action_prefix": "tenant.", "action": "project.created"},
+            )
+            assert combined.json() == []
+
+            for invalid in ("tenant", "Tenant.", "tenant.*", ".", "tenant.."):
+                rejected = await client.get(
+                    f"/api/v1/tenants/{tenant_id}/audit", params={"action_prefix": invalid}
+                )
+                assert rejected.status_code == 422, invalid
+
+    asyncio.run(scenario())
