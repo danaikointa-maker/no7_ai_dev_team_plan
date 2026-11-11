@@ -34,6 +34,7 @@
 | Backup helper timeouts | `pg_dump`/`pg_restore` calls are bounded to 300 seconds; a timeout discards partial dumps and reports a recovery message for restores |
 | Unconfigured database access | The request-session dependency returns 503 before attempting to create a database engine |
 | API database connection bounds | SQLAlchemy engine configuration passes a 5-second connection timeout to asyncpg; pool pre-ping remains enabled |
+| CI enforcement | Python job runs Ruff lint **and** `ruff format --check` over `apps/api` and all scripts, `pip check`, pytest against an ephemeral PostgreSQL 16 service, Alembic offline SQL generation, and JSON/YAML parsing for the event schema, project-manifest schema, Compose file and workflow; dashboard job runs `npm ci`, `npm audit` and the production build. Jobs are bounded to 20 minutes and superseded runs are cancelled. |
 | `npm audit` | Passed: 0 vulnerabilities after Vite update |
 | PyYAML parse: team config, Compose, CI workflow | Passed |
 | JSON Schema validator with example event | Passed in unit tests |

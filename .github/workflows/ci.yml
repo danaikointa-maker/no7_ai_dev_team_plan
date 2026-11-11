@@ -7,9 +7,14 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   python:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     services:
       postgres:
         image: postgres:16-alpine
@@ -32,13 +37,17 @@ jobs:
       NO7_DATABASE_NAME: no7
       NO7_TEST_POSTGRES: "1"
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: '3.11'
           cache: pip
       - run: python -m pip install -r requirements-dev.lock
-      - run: ruff check apps/api scripts/provision_user.py scripts/db_maintenance.py
+      - name: Ruff lint
+        run: ruff check apps/api scripts/provision_user.py scripts/db_maintenance.py scripts/onboard_project.py
+      - name: Ruff format check
+        run: ruff format --check apps/api scripts/provision_user.py scripts/db_maintenance.py scripts/onboard_project.py
+      - run: pip check
       - name: Run Python tests
         run: PYTHONPATH=apps/api pytest --junitxml=/tmp/no7-pytest.xml
       - name: Surface Python test failures in check annotations
@@ -57,13 +66,15 @@ jobs:
           PY
       - run: PYTHONPATH=apps/api NO7_DATABASE_HOST=localhost NO7_DATABASE_USER=no7 NO7_DATABASE_PASSWORD=test-only NO7_DATABASE_NAME=no7 alembic upgrade head --sql > /tmp/no7-migrations.sql
       - run: python -m json.tool config/event-schema.json > /dev/null
+      - run: python -m json.tool config/project-manifest.schema.json > /dev/null
       - run: python -c "import yaml; yaml.safe_load(open('infra/compose.yaml'))"
 
   dashboard:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
         with:
           node-version: '22'
           cache: npm
