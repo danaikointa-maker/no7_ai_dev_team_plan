@@ -867,3 +867,46 @@ def test_tenant_members_can_be_filtered_by_role_and_account_state() -> None:
             ).status_code == 422
 
     asyncio.run(scenario())
+
+
+def test_tenant_audit_log_can_be_filtered_by_resource_id() -> None:
+    async def scenario():
+        async with tenant_test_app() as (client, active_user, user_a, user_b, _factory):
+            tenant = (await client.post("/api/v1/tenants", json={"name": "Rows"})).json()
+            tenant_id = tenant["id"]
+            project = await client.post(
+                "/api/v1/projects", json={"tenant_id": tenant_id, "name": "Row project"}
+            )
+            assert project.status_code == 201
+            project_id = project.json()["id"]
+
+            about_tenant = await client.get(
+                f"/api/v1/tenants/{tenant_id}/audit", params={"resource_id": tenant_id}
+            )
+            assert [row["action"] for row in about_tenant.json()] == ["tenant.created"]
+            assert {row["resource_id"] for row in about_tenant.json()} == {tenant_id}
+
+            about_project = await client.get(
+                f"/api/v1/tenants/{tenant_id}/audit", params={"resource_id": project_id}
+            )
+            assert [row["action"] for row in about_project.json()] == ["project.created"]
+
+            combined = await client.get(
+                f"/api/v1/tenants/{tenant_id}/audit",
+                params={"resource_id": project_id, "action": "tenant.created"},
+            )
+            assert combined.json() == []
+
+            unknown = await client.get(
+                f"/api/v1/tenants/{tenant_id}/audit",
+                params={"resource_id": "00000000-0000-0000-0000-000000000000"},
+            )
+            assert unknown.json() == []
+
+            for invalid in ("has space", "semi;colon", "x" * 300):
+                rejected = await client.get(
+                    f"/api/v1/tenants/{tenant_id}/audit", params={"resource_id": invalid}
+                )
+                assert rejected.status_code == 422, invalid
+
+    asyncio.run(scenario())
