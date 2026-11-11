@@ -924,3 +924,51 @@ def test_tenant_administrators_can_read_project_audit_without_membership() -> No
             assert (await client.get(f"/api/v1/projects/{project_id}/audit")).status_code == 200
 
     asyncio.run(scenario())
+
+
+def test_tenant_administrators_can_open_a_project_they_do_not_belong_to() -> None:
+    async def scenario():
+        async with project_test_app() as (
+            client,
+            active_user,
+            user_a,
+            user_b,
+            _factory,
+            tenant_id,
+        ):
+            created = await client.post(
+                "/api/v1/projects",
+                json={"tenant_id": str(tenant_id), "name": "Visible to admins"},
+            )
+            project_id = created.json()["id"]
+            await client.post(
+                f"/api/v1/tenants/{tenant_id}/members",
+                json={"user_id": str(user_b.id), "role": "admin"},
+            )
+
+            active_user["id"] = user_b.id
+            watched = await client.get(f"/api/v1/projects/{project_id}")
+            assert watched.status_code == 200
+            assert watched.json()["name"] == "Visible to admins"
+            assert watched.json()["role"] is None
+
+            # The listing and the detail read agree, which was not true before this change.
+            listed = await client.get(f"/api/v1/tenants/{tenant_id}/projects")
+            assert [row["id"] for row in listed.json()] == [project_id]
+
+            active_user["id"] = user_a.id
+            demoted = await client.patch(
+                f"/api/v1/tenants/{tenant_id}/members/{user_b.id}", json={"role": "member"}
+            )
+            assert demoted.status_code == 200
+            active_user["id"] = user_b.id
+            hidden = await client.get(f"/api/v1/projects/{project_id}")
+            assert hidden.status_code == 404
+            assert hidden.json()["detail"] == "project_not_found"
+
+            active_user["id"] = user_a.id
+            mine = await client.get(f"/api/v1/projects/{project_id}")
+            assert mine.status_code == 200
+            assert mine.json()["role"] == "owner"
+
+    asyncio.run(scenario())

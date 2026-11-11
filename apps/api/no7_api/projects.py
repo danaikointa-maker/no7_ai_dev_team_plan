@@ -86,7 +86,7 @@ async def _lock_project(session: AsyncSession, project_id: UUID) -> Project:
     return project
 
 
-def _project_read(project: Project, role: str) -> ProjectRead:
+def _project_read(project: Project, role: str | None) -> ProjectRead:
     return ProjectRead(
         id=project.id,
         tenant_id=project.tenant_id,
@@ -214,7 +214,14 @@ async def get_project(
         raise HTTPException(status_code=404, detail="project_not_found")
     role = await project_role(session, project_id, user)
     if role is None:
-        raise HTTPException(status_code=404, detail="project_not_found")
+        # Mirrors the tenant project listing: an administrator of the tenant can open a project they
+        # are not a member of, again with a null role. Anyone else gets the non-disclosing 404.
+        if await tenant_role(session, project.tenant_id, user) not in {
+            "owner",
+            "admin",
+            "super_admin",
+        }:
+            raise HTTPException(status_code=404, detail="project_not_found")
     return _project_read(project, role)
 
 
