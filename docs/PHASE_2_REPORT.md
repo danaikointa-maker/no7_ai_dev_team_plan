@@ -23,6 +23,11 @@
 - The audit readouts sanitize `details` again on the way out, so rows written before the write-side guard existed (or by an older deployment) cannot leak keys like `api_token`/`password` or return oversized strings; the same truncation limits apply on read.
 - Audit rows now carry the correlation id of the request that produced them in `details.request_id`, taken from a context variable set by the request middleware. The value is the same `X-Request-ID` returned in the response and written to the access log, so an operator can join an audit entry to its log line (and vice versa) without a schema change. Client-supplied ids are already constrained to `[A-Za-z0-9._-]{8,64}` before they are accepted.
 - The time window is closed with `?until=<ISO-8601>`, so an operator can request an exact period (e.g. an incident window). Both bounds require a timezone (422 `since_must_include_timezone` / `until_must_include_timezone`) and an inverted window answers 422 `invalid_audit_window` before any tenant/project lookup happens.
+- Audit details are also guarded by *value*, not just by key name: a `Bearer <token>`, a JWT or a
+  provider-style `sk_live_…` key pasted into any field (including list items and nested values) is replaced
+  with `[redacted:bearer]`/`[redacted:jwt]`/`[redacted:key]` before the string is truncated, so the audit
+  readout cannot serve a credential a caller stored by accident. Ordinary prose (`bearer of good news`) is
+  left alone.
 - All three audit readouts expose the same ten query parameters in the OpenAPI schema, and
   `tests/test_projects.py` compares each readout against `AUDIT_QUERY_PARAMETERS` in `audit.py`; a filter
   added to one endpoint and forgotten on the others now fails a test instead of drifting.
@@ -119,6 +124,7 @@
 | Documentation exposure | `docs_enabled` resolves `NO7_EXPOSE_DOCS` first, then disables docs for `production`/`prod`; the default app still serves `/openapi.json` and `/docs`, and an import under `NO7_ENVIRONMENT=production` returns 404 for `/docs`, `/redoc` and `/openapi.json` while `/api/v1/status` still answers |
 | Auth failure logging | Missing, invalid and unverified-email attempts each emit one warning with the reason code as structured `auth_failure`, and the bearer token text never appears in the records |
 | Audit read redaction | A legacy row holding `api_token`, a nested `password` and a 500-character string is returned without the sensitive keys, keeps the harmless nested value, and truncates the long string to 200 characters + suffix |
+| Audit value redaction | A `Bearer` token pasted into `note`, a JWT in `reason`, a JWT inside a list item and an `sk_live_…` key are all replaced with their markers, `bearer of good news` is untouched, and a token behind 300 characters is redacted before the 200-character truncation |
 | Last-owner guards and account state | A deactivated co-owner does not satisfy the project last-owner guard (demote and remove both 409) and does not count as a successor for operator deactivation; once that account is reactivated both actions succeed |
 | Project owner promotion | Promoting a deactivated account to project `owner` is refused with 409 `user_not_active` and its existing role is unchanged; demotions still work, and promotion succeeds after reactivation |
 | Ownership transfer target | Transferring tenant ownership to a deactivated account is refused with 409 `user_not_active` and the current owner keeps the role; after reactivation the same transfer succeeds |

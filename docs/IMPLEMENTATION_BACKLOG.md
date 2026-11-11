@@ -56,6 +56,7 @@ Batch 5 (running):
 - 22 shipped: all three audit readouts are pinned to one `AUDIT_QUERY_PARAMETERS` contract by an
   OpenAPI-schema test.
 - 23 shipped: the smoke check survives non-JSON/proxy answers and requires the dependency map.
+- 24 shipped: audit details redact credential-shaped values, not just sensitive key names.
 -->
 
 **Progress:** project registry, tenant/workspace boundary, membership RBAC and audit foundations are implemented and locally tested; Phase 2 exit criteria are not met.
