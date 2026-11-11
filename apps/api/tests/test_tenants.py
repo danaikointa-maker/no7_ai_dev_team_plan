@@ -325,6 +325,16 @@ def test_tenant_audit_log_is_scoped_paginated_and_role_limited() -> None:
                     f"/api/v1/tenants/{tenant_id}/audit", params={"request_id": "bad id"}
                 )
             ).status_code == 422
+            naive_window = await client.get(
+                f"/api/v1/tenants/{tenant_id}/audit", params={"since": "2026-01-01T00:00:00"}
+            )
+            assert naive_window.status_code == 422
+            assert naive_window.json()["detail"] == "since_must_include_timezone"
+            future_window = await client.get(
+                f"/api/v1/tenants/{tenant_id}/audit",
+                params={"since": "2999-01-01T00:00:00+00:00"},
+            )
+            assert future_window.json() == []
             added_only = await client.get(
                 f"/api/v1/tenants/{tenant_id}/audit", params={"action": "tenant.member_added"}
             )

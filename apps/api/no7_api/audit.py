@@ -1,8 +1,9 @@
 """Shared query parameters for the audit read endpoints."""
 
+from datetime import datetime
 from typing import Annotated
 
-from fastapi import Query
+from fastapi import HTTPException, Query
 
 # Audit actions look like "tenant.member_added" / "project.status_changed".
 AUDIT_ACTION_PATTERN = r"^[a-z][a-z0-9_]*\.[a-z0-9_]+$"
@@ -27,3 +28,23 @@ AuditRequestIdFilter = Annotated[
         description="Return only entries written by the request with this correlation id.",
     ),
 ]
+
+AuditSinceFilter = Annotated[
+    datetime | None,
+    Query(
+        description=(
+            "Only entries created at or after this ISO-8601 timestamp. A timezone is required "
+            "so the window cannot be shifted by the server's local clock."
+        ),
+    ),
+]
+
+
+def require_timezone(value: datetime | None, name: str = "since") -> datetime | None:
+    """Reject naive timestamps instead of letting the database guess a timezone."""
+    if value is not None and value.tzinfo is None:
+        raise HTTPException(
+            status_code=422,
+            detail=f"{name}_must_include_timezone",
+        )
+    return value

@@ -1,6 +1,7 @@
 import asyncio
 from contextlib import asynccontextmanager
-from uuid import uuid4
+from datetime import UTC, datetime, timedelta
+from uuid import UUID, uuid4
 
 from httpx import ASGITransport, AsyncClient
 from no7_api import auth, main
@@ -307,7 +308,7 @@ def test_project_audit_log_is_scoped_paginated_and_owner_only() -> None:
             active_user,
             user_a,
             user_b,
-            _factory,
+            factory,
             tenant_id,
         ):
             traced_create = await client.post(
@@ -398,6 +399,44 @@ def test_project_audit_log_is_scoped_paginated_and_owner_only() -> None:
                 f"/api/v1/projects/{project_id}/audit", params={"request_id": "short"}
             )
             assert malformed_request.status_code == 422
+
+            async with factory() as session:
+                # An audit row from 2020 must fall outside any recent window.
+                session.add(
+                    AuditLog(
+                        actor_user_id=user_a.id,
+                        tenant_id=tenant_id,
+                        project_id=UUID(project_id),
+                        action="project.created",
+                        resource_type="project",
+                        resource_id=str(project_id),
+                        details={"name": "Ancient"},
+                        created_at=datetime(2020, 1, 1, tzinfo=UTC),
+                    )
+                )
+                await session.commit()
+
+            recent = await client.get(
+                f"/api/v1/projects/{project_id}/audit",
+                params={"since": (datetime.now(UTC) - timedelta(days=1)).isoformat()},
+            )
+            assert all(row["details"].get("name") != "Ancient" for row in recent.json())
+            assert recent.json()
+            future = await client.get(
+                f"/api/v1/projects/{project_id}/audit",
+                params={"since": (datetime.now(UTC) + timedelta(days=1)).isoformat()},
+            )
+            assert future.json() == []
+            naive = await client.get(
+                f"/api/v1/projects/{project_id}/audit",
+                params={"since": "2026-01-01T00:00:00"},
+            )
+            assert naive.status_code == 422
+            assert naive.json()["detail"] == "since_must_include_timezone"
+            malformed = await client.get(
+                f"/api/v1/projects/{project_id}/audit", params={"since": "yesterday"}
+            )
+            assert malformed.status_code == 422
 
             invalid_actions = (
                 {"action": "project"},

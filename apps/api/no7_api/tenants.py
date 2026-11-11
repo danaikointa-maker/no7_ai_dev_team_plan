@@ -6,7 +6,12 @@ from sqlalchemy import func, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from no7_api.audit import AuditActionFilter, AuditRequestIdFilter
+from no7_api.audit import (
+    AuditActionFilter,
+    AuditRequestIdFilter,
+    AuditSinceFilter,
+    require_timezone,
+)
 from no7_api.auth import get_current_user
 from no7_api.database import get_db_session
 from no7_api.models import (
@@ -409,9 +414,11 @@ async def list_tenant_audit_log(
     user: Annotated[User, Depends(get_current_user)],
     action: AuditActionFilter = None,
     request_id: AuditRequestIdFilter = None,
+    since: AuditSinceFilter = None,
     limit: PageLimit = DEFAULT_PAGE_SIZE,
     offset: PageOffset = 0,
 ) -> list[AuditLogRead]:
+    since = require_timezone(since)
     if await session.get(Tenant, tenant_id) is None:
         raise HTTPException(status_code=404, detail="tenant_not_found")
     await require_tenant_role(session, tenant_id, user, {"owner", "admin", "super_admin"})
@@ -420,6 +427,8 @@ async def list_tenant_audit_log(
         statement = statement.where(AuditLog.action == action)
     if request_id is not None:
         statement = statement.where(AuditLog.details["request_id"].as_string() == request_id)
+    if since is not None:
+        statement = statement.where(AuditLog.created_at >= since)
     result = await session.scalars(
         statement.order_by(AuditLog.created_at.desc(), AuditLog.id).limit(limit).offset(offset)
     )
