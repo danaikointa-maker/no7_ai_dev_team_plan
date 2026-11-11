@@ -22,12 +22,13 @@
 | Check | Result |
 |---|---|
 | Ruff lint/format | Passed for API, tests, and the new tenant migration |
-| pytest | Passed: 59 tests, 1 skipped; SQLite async integration coverage with foreign-key enforcement includes OIDC verification, project/tenant isolation, RBAC, membership/audit, ownership protection, revocation/reactivation provisioning rules, and bounded collection/member-list pagination |
+| pytest | Passed: 64 tests, 1 skipped; SQLite async integration coverage with foreign-key enforcement includes OIDC verification, project/tenant isolation, RBAC, membership/audit, ownership protection, revocation/reactivation provisioning rules, and bounded collection/member-list pagination |
 | Alembic PostgreSQL offline migration generation | Passed for both migrations, including tenant backfill and composite constraints; generated SQL with disposable test-only environment values |
 | `npm ci --workspace @no7/dashboard` / `npm audit` | Passed; 0 reported vulnerabilities |
 | Dashboard TypeScript/Vite build | Passed |
 | YAML parse for Compose / CI and JSON Schema parse | Passed |
 | PostgreSQL port configuration | `NO7_DATABASE_PORT` is now a validated setting (1–65535, default 5432) used by the API engine, readiness probe and Alembic URL; tests cover the URL/readiness port and rejection of out-of-range values |
+| Auth boundary behaviour | HTTP-level tests exercise the real auth dependency: missing/Basic credentials, oversized tokens (verification never invoked), invalid tokens, JWKS outage, unverified email, unprovisioned subject and the accepted provisioned path |
 | Provisioning input validation | Malformed emails (missing/duplicate `@`, empty local or domain, empty domain labels, whitespace) and unsafe display names (over-length, control characters) are rejected before any row is written |
 | `git diff --check` | Passed before final staging |
 | PostgreSQL 16 integration migration/API test | Passed in GitHub Actions against an ephemeral PostgreSQL 16 service: upgrades/backfills legacy project, membership, and audit rows; exercises tenant/project isolation, member revocation, and global super-admin access without fabricating tenant membership; races project creation against tenant-member revocation and confirms access is not restored; races project-owner removals and tenant-owner transfers while confirming one active owner remains; checks foreign-key enforcement and downgrade. Local sandbox has no PostgreSQL/Docker, so the test skips locally. |
@@ -36,7 +37,7 @@
 
 ## Security properties and boundaries
 
-- If OIDC is missing or malformed, project APIs fail closed with 503; missing bearer token is 401, invalid token is 401, and unprovisioned/disabled subject is denied.
+- If OIDC is missing or malformed, project APIs fail closed with 503; missing/non-Bearer credentials are 401, invalid or oversized (>8192 characters, rejected before any JWKS work) tokens are 401, JWKS connectivity failure is 503, unverified email or an unprovisioned/disabled subject is 403.
 - All API responses (health, status, data and error responses) carry `Cache-Control: no-store` plus `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY` and `Referrer-Policy: no-referrer`, so a cached readiness or identity response cannot mask an outage.
 - Auth accepts RS256 only and HTTPS issuer/JWKS endpoints; configuration rejects URL userinfo (including empty userinfo markers), query/fragment, malformed ports, whitespace, and blank or padded audiences. Provider values are configuration, never checked into Git.
 - No password auth, browser login/callback/session, refresh token storage, automatic user registration or service-agent identity exists yet.

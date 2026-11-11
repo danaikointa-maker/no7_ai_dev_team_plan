@@ -31,6 +31,7 @@
 
 - **Implemented:** OIDC RS256 bearer-token verification (HTTPS issuer/JWKS, issuer/audience/expiry checks), provisioned-user lookup and fail-closed behavior when identity settings are absent.
 - **Implemented:** every API response sets no-store/no-sniff/frame/referrer security headers through shared middleware.
+- **Implemented:** auth boundary tests cover 401/403/503 paths and oversized bearer tokens are rejected before any JWKS lookup.
 - **Implemented:** provisioning validates and normalizes operator-supplied email/display name input instead of relying on database errors.
 - **Implemented:** PostgreSQL port is a first-class validated setting shared by the API engine, readiness probe and Alembic, so non-default ports no longer fall back silently to 5432.
 - **Implemented:** project, tenant, project-member and tenant-member list endpoints require bounded pagination (`limit` 1–200, default 100, plus `offset`) with stable ordering.
