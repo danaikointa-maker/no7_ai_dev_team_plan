@@ -48,3 +48,26 @@ def require_timezone(value: datetime | None, name: str = "since") -> datetime | 
             detail=f"{name}_must_include_timezone",
         )
     return value
+
+
+AuditUntilFilter = Annotated[
+    datetime | None,
+    Query(
+        description=(
+            "Only entries created at or before this ISO-8601 timestamp. A timezone is required for "
+            "the same reason as `since`."
+        ),
+    ),
+]
+
+
+def audit_window(
+    since: datetime | None,
+    until: datetime | None,
+) -> tuple[datetime | None, datetime | None]:
+    """Validate a half-open-looking window and reject inverted or naive bounds."""
+    since = require_timezone(since, "since")
+    until = require_timezone(until, "until")
+    if since is not None and until is not None and since > until:
+        raise HTTPException(status_code=422, detail="invalid_audit_window")
+    return since, until
