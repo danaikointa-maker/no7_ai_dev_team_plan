@@ -1,0 +1,177 @@
+import importlib.util
+import json
+import subprocess
+from pathlib import Path
+
+import pytest
+
+CLI_PATH = Path(__file__).resolve().parents[3] / "scripts" / "smoke_check.py"
+
+
+def load_smoke_check():
+    spec = importlib.util.spec_from_file_location("no7_smoke_check", CLI_PATH)
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def fake_fetch(responses):
+    def fetch(url: str):
+        path = url.split("://", 1)[1].split("/", 1)[1]
+        return responses[path]
+
+    return fetch
+
+
+READY = {
+    "status": "ready",
+    "service": "no7-api",
+    "dependencies": {"database": "available", "redis": "available"},
+}
+STATUS = {
+    "service": "no7-api",
+    "version": "0.1.0",
+    "environment": "development",
+    "identity_provider": "oidc_configured",
+    "agent_execution": "disabled",
+    "production_deployment": "disabled",
+}
+
+
+def test_healthy_service_passes_every_http_check() -> None:
+    module = load_smoke_check()
+    checks = module.check_http(
+        "http://api.test",
+        fetch=fake_fetch(
+            {
+                "health/live": (200, {"status": "alive", "service": "no7-api"}),
+                "health/ready": (200, READY),
+                "api/v1/status": (200, STATUS),
+            }
+        ),
+    )
+    assert {check["name"]: check["status"] for check in checks} == {
+        "health_live": "ok",
+        "health_ready": "ok",
+        "api_status": "ok",
+        "execution_disabled": "ok",
+    }
+
+
+def test_unready_dependency_and_missing_liveness_fail() -> None:
+    module = load_smoke_check()
+    checks = module.check_http(
+        "http://api.test",
+        fetch=fake_fetch(
+            {
+                "health/live": (503, {"status": "starting"}),
+                "health/ready": (
+                    503,
+                    {"status": "not_ready", "dependencies": {"database": "unavailable"}},
+                ),
+                "api/v1/status": (200, STATUS),
+            }
+        ),
+    )
+    by_name = {check["name"]: check for check in checks}
+    assert by_name["health_live"]["status"] == "failed"
+    assert by_name["health_ready"]["status"] == "failed"
+    assert "database" in by_name["health_ready"]["detail"]
+    assert by_name["api_status"]["status"] == "ok"
+
+
+def test_reenabled_execution_is_reported_as_a_failure() -> None:
+    module = load_smoke_check()
+    checks = module.check_http(
+        "http://api.test",
+        fetch=fake_fetch(
+            {
+                "health/live": (200, {"status": "alive"}),
+                "health/ready": (200, READY),
+                "api/v1/status": (200, {**STATUS, "agent_execution": "enabled"}),
+            }
+        ),
+    )
+    by_name = {check["name"]: check for check in checks}
+    assert by_name["execution_disabled"]["status"] == "failed"
+    assert "enabled" in by_name["execution_disabled"]["detail"]
+
+
+def test_migration_check_compares_database_to_head() -> None:
+    module = load_smoke_check()
+    assert module.check_migrations("20261110_06", "20261110_06")[0]["status"] == "ok"
+    behind = module.check_migrations("20261110_06", "20261110_05")[0]
+    assert behind["status"] == "failed"
+    assert "database=20261110_05" in behind["detail"]
+    assert module.check_migrations(None, "20261110_06")[0]["status"] == "failed"
+
+
+def test_database_revision_reads_alembic_output_and_surfaces_failures() -> None:
+    module = load_smoke_check()
+
+    def runner(command, **kwargs):
+        assert command[-2:] == ["alembic", "current"]
+        assert kwargs["timeout"] == module.COMMAND_TIMEOUT_SECONDS
+        return subprocess.CompletedProcess(command, 0, stdout="20261110_06 (head)\n", stderr="")
+
+    assert module.database_revision(runner) == "20261110_06"
+
+    def failing_runner(command, **kwargs):
+        return subprocess.CompletedProcess(command, 1, stdout="", stderr="could not connect")
+
+    with pytest.raises(RuntimeError, match="could not connect"):
+        module.database_revision(failing_runner)
+
+    def empty_runner(command, **kwargs):
+        return subprocess.CompletedProcess(command, 0, stdout="", stderr="")
+
+    with pytest.raises(RuntimeError, match="not migrated"):
+        module.database_revision(empty_runner)
+
+    def timing_out_runner(command, **kwargs):
+        raise subprocess.TimeoutExpired(cmd=command, timeout=30)
+
+    with pytest.raises(RuntimeError, match="timed out"):
+        module.database_revision(timing_out_runner)
+
+
+def test_main_reports_skipped_migrations_and_exit_codes(capsys, monkeypatch) -> None:
+    module = load_smoke_check()
+    healthy = fake_fetch(
+        {
+            "health/live": (200, {"status": "alive"}),
+            "health/ready": (200, READY),
+            "api/v1/status": (200, STATUS),
+        }
+    )
+    monkeypatch.setattr(module, "fetch_json", healthy)
+
+    assert module.main(["--base-url", "http://api.test"]) == 0
+    payload = json.loads(capsys.readouterr().out)
+    assert payload["ok"] is True
+    assert payload["checks"][-1] == {
+        "name": "migrations_at_head",
+        "status": "skipped",
+        "detail": "--check-migrations was not requested",
+    }
+
+    unready = fake_fetch(
+        {
+            "health/live": (200, {"status": "alive"}),
+            "health/ready": (503, {"dependencies": {"redis": "unavailable"}}),
+            "api/v1/status": (200, STATUS),
+        }
+    )
+    monkeypatch.setattr(module, "fetch_json", unready)
+    assert module.main(["--base-url", "http://api.test"]) == 1
+    payload = json.loads(capsys.readouterr().out)
+    assert payload["ok"] is False
+
+    monkeypatch.setattr(module, "fetch_json", healthy)
+    monkeypatch.setattr(module, "script_head", lambda: "20261110_06")
+    monkeypatch.setattr(module, "database_revision", lambda *args, **kwargs: "20261110_05")
+    assert module.main(["--base-url", "http://api.test", "--check-migrations"]) == 1
+    payload = json.loads(capsys.readouterr().out)
+    assert payload["checks"][-1]["name"] == "migrations_at_head"
+    assert payload["checks"][-1]["status"] == "failed"
