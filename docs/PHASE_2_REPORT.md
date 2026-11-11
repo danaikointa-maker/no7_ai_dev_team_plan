@@ -6,6 +6,7 @@
 
 ## Delivered
 
+- Migration `20261110_03` adds composite `audit_logs` indexes `(tenant_id, created_at, id)` and `(project_id, created_at, id)` matching the audit readouts, with a reversible downgrade.
 - PostgreSQL data model and Alembic migrations for `users`, `tenants`, `tenant_memberships`, `projects`, `project_memberships`, and `audit_logs`, including foreign keys, composite tenant/project/user constraints, unique constraints, role/status checks and indexes. The tenant migration backfills each existing project into a separate legacy tenant and carries forward its members.
 - Generic OIDC RS256 bearer-token verification configured by HTTPS issuer, audience and JWKS URL. Tokens require signature, issuer, audience, expiry, issued-at and subject checks; multi-audience `azp` is checked; user is resolved by exact OIDC `sub` and must already be provisioned/active.
 - Project API: create/list/get/update; add/list/remove members; roles owner/developer/reviewer/viewer; only owner/super-admin can change project details or membership; viewers do not get member email lists; inaccessible projects return 404; final active owner cannot be removed.
@@ -23,13 +24,14 @@
 | Check | Result |
 |---|---|
 | Ruff lint/format | Passed for API, tests, and the new tenant migration |
-| pytest | Passed: 78 tests, 1 skipped; SQLite async integration coverage with foreign-key enforcement includes OIDC verification, project/tenant isolation, RBAC, membership/audit, ownership protection, revocation/reactivation provisioning rules, and bounded collection/member-list pagination |
+| pytest | Passed: 79 tests, 1 skipped; SQLite async integration coverage with foreign-key enforcement includes OIDC verification, project/tenant isolation, RBAC, membership/audit, ownership protection, revocation/reactivation provisioning rules, and bounded collection/member-list pagination |
 | Alembic PostgreSQL offline migration generation | Passed for both migrations, including tenant backfill and composite constraints; generated SQL with disposable test-only environment values |
 | `npm ci --workspace @no7/dashboard` / `npm audit` | Passed; 0 reported vulnerabilities |
 | Dashboard TypeScript/Vite build | Passed |
 | YAML parse for Compose / CI and JSON Schema parse | Passed |
 | PostgreSQL port configuration | `NO7_DATABASE_PORT` is now a validated setting (1–65535, default 5432) used by the API engine, readiness probe and Alembic URL; tests cover the URL/readiness port and rejection of out-of-range values |
 | Onboarding manifest and inspection | Valid example manifest accepted; unsafe settings rejected (shell/deploy allow, non-HTTPS or credentialed repository URLs, absolute/drive/backslash/traversal paths, unknown fields, blank names, over-limit command lists); oversized, missing, non-mapping and symlinked manifests rejected; inspection detects ecosystems and leaves the repository tree unchanged |
+| Audit read indexes | Migration `20261110_03` generates both composite indexes in offline SQL, the downgrade drops them, and the model declaration is asserted by a test; the PostgreSQL CI service verifies the indexes exist after `upgrade head` |
 | Audit readout | Tenant owners see tenant and project audit rows with actor and details; plain members get 403, non-members and other tenants get 404; pagination bounds and invalid values return 422. Project audit returns only that project's rows for owners/super-admins, with 403 for project members below owner and 404 for other projects | Tenant owners see tenant and project audit rows with actor and details; plain members get 403, non-members and other tenants get 404; pagination bounds and invalid values return 422 |
 | Onboarding report/CLI | The read-only report and CLI emit validated manifest data plus detection results, reject a manifest source that resolves outside the repository, and fail with exit code 2 without writing anything |
 | Auth boundary behaviour | HTTP-level tests exercise the real auth dependency: missing/Basic credentials, oversized tokens (verification never invoked), invalid tokens, JWKS outage, unverified email, unprovisioned subject and the accepted provisioned path |
