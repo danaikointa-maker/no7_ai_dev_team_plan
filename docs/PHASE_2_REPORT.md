@@ -50,6 +50,12 @@
 - Tenant ownership cannot be transferred to a deactivated account: `POST /api/v1/tenants/{id}/transfer-owner` answers 409 `user_not_active`, because the transfer strips every existing owner and a target that cannot sign in would leave the tenant unmanageable. The owner role stays where it was until the target is reactivated.
 - Member readouts now separate the two states that were previously conflated: `is_active` reports the membership row and the new `account_active` reports the user account, so an operator can see a deactivated person whose old membership is still intact. Adding a deactivated account still fails with 404 `user_not_found`.
 - Deactivation refuses to orphan ownership: if the account is the last active owner of a tenant or project, `set_user_active` raises with up to five `tenant '…'`/`project '…'` names and asks for a transfer first, matching the last-owner rules enforced in the API.
+- `docs/SECURITY_NOTES.md` is the current-state security summary: a table of enforced controls (execution
+  stays off, OIDC verification, fail-closed behaviour, log hygiene, authorization, audit, redaction,
+  headers, input bounds, path safety, throttle, secret handling, docs exposure) with the file that
+  implements each one, followed by the gaps that must not be claimed as done. A test pins the numbers the
+  page quotes (`8192`, `64 KiB`, `32 KiB`, `20`/`60`) and the header values to the code constants, so the
+  summary fails CI instead of drifting.
 - `docs/COMPOSE_BRINGUP.md` writes down the single bring-up order for the target VM — `docker compose up`
   (the file itself gates the API on `migrate: service_completed_successfully`), an explicit idempotent
   `alembic upgrade head` plus `alembic_version` query, then `scripts/smoke_check.py --check-migrations` —

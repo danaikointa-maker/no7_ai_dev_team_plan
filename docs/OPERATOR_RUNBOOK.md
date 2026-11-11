@@ -170,6 +170,9 @@ against the target.
 
 ## 5. Known gaps (do not claim these are done)
 
+The enforced controls, their code locations and this same gap list are collected in
+[`SECURITY_NOTES.md`](SECURITY_NOTES.md); read it before describing the platform to anyone outside the team.
+
 - Real OIDC issuer and the browser login/session UI: the API verifies bearer tokens, but no IdP has been
   configured and there is no login page or session store.
 - Compose/PostgreSQL 16 and the backup/restore drill on the Proxmox VM. The bring-up order and the record to

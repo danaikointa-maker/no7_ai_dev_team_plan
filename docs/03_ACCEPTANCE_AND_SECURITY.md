@@ -1,5 +1,8 @@
 # Acceptance Criteria, Guardrails and Recommendations
 
+> These are the target criteria, not the current state. What the code enforces **today**, and what is
+> still missing, is in [`SECURITY_NOTES.md`](SECURITY_NOTES.md).
+
 ## Minimum acceptance cases
 - [ ] New project onboarding detects framework and builds an isolated manifest without modifying original.
 - [ ] Project A viewer cannot see Project B tasks/logs/events.

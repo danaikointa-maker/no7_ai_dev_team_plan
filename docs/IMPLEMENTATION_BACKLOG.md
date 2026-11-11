@@ -57,6 +57,8 @@ Batch 5 (running):
   OpenAPI-schema test.
 - 23 shipped: the smoke check survives non-JSON/proxy answers and requires the dependency map.
 - 24 shipped: audit details redact credential-shaped values, not just sensitive key names.
+- 25 shipped: `docs/SECURITY_NOTES.md` summarises the enforced controls and the open gaps, and a test
+  keeps the quoted limits equal to the code constants.
 -->
 
 **Progress:** project registry, tenant/workspace boundary, membership RBAC and audit foundations are implemented and locally tested; Phase 2 exit criteria are not met.
