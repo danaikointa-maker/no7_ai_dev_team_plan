@@ -32,8 +32,8 @@
 - **Implemented:** OIDC RS256 bearer-token verification (HTTPS issuer/JWKS, issuer/audience/expiry checks), provisioned-user lookup and fail-closed behavior when identity settings are absent.
 - **Implemented:** tenants, owner/admin/member roles, membership lifecycle and ownership transfer; tenant-scoped projects; project membership requires active tenant membership; removing a tenant member revokes active project memberships; audited tenant/project mutations; project and tenant API models/routes; backfill migration for existing projects.
 - **Tested locally:** API and access-control behavior with SQLite async integration tests, including tenant/project isolation, role changes, ownership protection, removal/revocation and non-implicit reactivation; Ruff; PostgreSQL Alembic offline SQL generation; `git diff --check`.
-- **Verified in CI:** PostgreSQL 16 service and integration test run the real Alembic backfill against legacy project/member/audit rows, verify tenant constraints, and downgrade to the previous revision; local execution skips when PostgreSQL is unavailable.
-- **Remaining:** select/configure the real OIDC issuer; build browser login/session and provisioning UI (operator CLI exists); run Compose and concurrency checks on the hybrid/Proxmox target; onboarding manifest/read-only repository inspection.
+- **Verified in CI:** PostgreSQL 16 service runs migration backfill/downgrade plus tenant/project API authorization and member-revocation checks; concurrent competing project-owner removals preserve one active owner. Local PostgreSQL-backed checks skip when the service is unavailable.
+- **Remaining:** select/configure the real OIDC issuer; build browser login/session and provisioning UI (operator CLI exists); validate Compose, backups, and target-specific concurrency/security on the hybrid/Proxmox VM; onboarding manifest/read-only repository inspection.
 - **Exit:** approved identity flow and onboarding leave source untouched; PostgreSQL migration/authorization tests pass on the target runtime; production exposure remains disabled until network/TLS controls are approved.
 
 ## P3 — Phase 3: orchestration MVP

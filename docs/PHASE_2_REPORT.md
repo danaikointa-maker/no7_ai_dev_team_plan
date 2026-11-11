@@ -27,8 +27,8 @@
 | Dashboard TypeScript/Vite build | Passed |
 | YAML parse for Compose / CI and JSON Schema parse | Passed |
 | `git diff --check` | Passed before final staging |
-| PostgreSQL 16 integration migration/backfill test | Passed in GitHub Actions against an ephemeral PostgreSQL 16 service: upgrades legacy project, membership, and audit rows; verifies backfilled tenant scope and foreign-key enforcement; downgrades to the previous revision. Local sandbox has no PostgreSQL/Docker, so the test skips locally. |
-| Proxmox Compose live migration and DB concurrency checks | Not run: Docker/PostgreSQL unavailable in sandbox; target VM still requires operator-side validation |
+| PostgreSQL 16 integration migration/API test | Passed in GitHub Actions against an ephemeral PostgreSQL 16 service: upgrades and backfills legacy project, membership, and audit rows; verifies tenant/project API isolation and member revocation; races project-owner removals and confirms one active owner remains; checks foreign-key enforcement and downgrade. Local sandbox has no PostgreSQL/Docker, so the test skips locally. |
+| Proxmox Compose deployment, backups, and target-specific checks | Not run: Docker/PostgreSQL unavailable in sandbox; target VM still requires operator-side validation |
 | Real OIDC provider, browser sign-in, Proxmox VM and Windows bridge | Not run: no provider/host details or credentials were supplied |
 
 ## Security properties and boundaries
@@ -37,7 +37,7 @@
 - Auth accepts RS256 only and HTTPS issuer/JWKS endpoints; provider values are configuration, never checked into Git.
 - No password auth, browser login/callback/session, refresh token storage, automatic user registration or service-agent identity exists yet.
 - User provisioning is an out-of-band operator action. Keep database credentials in the Proxmox VM secret store; use `--super-admin` only for a specifically approved operator and record provisioning in the VM/operator audit process.
-- Tenant/workspace is now an implemented API/database boundary, but is not yet validated on PostgreSQL or the target VM. Tenant invitations, external identity groups/SCIM, audit retention, and broader platform-level tenant protections remain future work; do not describe the whole platform as production-ready or fully isolated beyond these API paths.
+- Tenant/workspace is an implemented API/database boundary and is exercised on an ephemeral PostgreSQL 16 CI service, but has not been validated on the Proxmox target VM. Tenant invitations, external identity groups/SCIM, audit retention, and broader platform-level tenant protections remain future work; do not describe the whole platform as production-ready or fully isolated beyond these API paths.
 - Repository URLs are metadata only; no SSRF-capable fetch, git clone, local path mount or worker bridge is implemented.
 - Compose has no TLS/reverse proxy and only binds app ports to guest loopback. Do not expose it to LAN/WAN before deployment security design.
 
@@ -47,7 +47,7 @@
 2. Run the Compose stack and Alembic migration against PostgreSQL 16 on the dedicated Proxmox VM; verify health, rollback, backup and restore.
 3. Implement the browser OIDC sign-in/callback/session flow only after provider and redirect-origin requirements are approved; keep dashboard API calls same-origin.
 4. Define tenant invitations/provisioning, audit retention, global-admin procedures, and role lifecycle; review these API boundaries with PostgreSQL Row-Level Security as a possible defense-in-depth layer.
-5. Add PostgreSQL concurrency tests (including simultaneous last-owner removal), auth rate limits and security review before connecting Windows/VS Code.
+5. Extend PostgreSQL concurrency coverage to tenant-owner transfer/member revocation, then add auth rate limits and security review before connecting Windows/VS Code.
 6. Add read-only repository inspection and onboarding manifest after the user selects an approved pilot repository/path.
 
 **Next safe loop:** validate migrations/Compose on the Proxmox Linux VM; then configure the approved IdP and test a provisioned user end-to-end. Keep shell/agent execution and production deployment disabled until subsequent phases pass their gates.
