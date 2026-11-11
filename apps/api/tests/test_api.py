@@ -46,6 +46,28 @@ def test_database_session_fails_before_engine_creation_when_unconfigured(monkeyp
     assert error.value.detail == "database_not_configured"
 
 
+def test_database_engine_uses_bounded_asyncpg_connect_timeout(monkeypatch) -> None:
+    database.get_engine.cache_clear()
+    captured = {}
+    fake_engine = object()
+    monkeypatch.setattr(database, "database_url", lambda: "postgresql+asyncpg://db/no7")
+
+    def create_engine(url, **kwargs):
+        captured["url"] = url
+        captured.update(kwargs)
+        return fake_engine
+
+    monkeypatch.setattr(database, "create_async_engine", create_engine)
+
+    try:
+        assert database.get_engine() is fake_engine
+    finally:
+        database.get_engine.cache_clear()
+
+    assert captured["connect_args"] == {"timeout": 5.0}
+    assert captured["pool_pre_ping"] is True
+
+
 def test_liveness_does_not_claim_workers_are_active() -> None:
     code, body = request("/health/live")
     assert code == 200
