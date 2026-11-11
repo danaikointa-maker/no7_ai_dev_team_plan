@@ -230,6 +230,39 @@ def test_unreachable_api_is_one_failed_check_not_a_traceback(capsys, monkeypatch
     assert "connection refused" in payload["checks"][0]["detail"]
 
 
+def test_malformed_payloads_fail_without_crashing() -> None:
+    """A proxy or the wrong port can answer 200 with HTML or a list; the check must stay honest."""
+    module = load_smoke_check()
+
+    html = fake_fetch(
+        {
+            "health/live": (200, "<html>proxy error</html>"),
+            "health/ready": (200, "<html>proxy error</html>"),
+            "api/v1/status": (200, ["unexpected", "list"]),
+        }
+    )
+    by_name = {check["name"]: check for check in module.check_http("http://api.test", fetch=html)}
+    assert {name: check["status"] for name, check in by_name.items()} == {
+        "health_live": "failed",
+        "health_ready": "failed",
+        "api_status": "failed",
+        "execution_disabled": "failed",
+    }
+    assert "dependencies=0" in by_name["health_ready"]["detail"]
+
+    no_map = fake_fetch(
+        {
+            "health/live": (200, {"status": "alive"}),
+            "health/ready": (200, {"status": "ready", "dependencies": ["database"]}),
+            "api/v1/status": (200, STATUS),
+        }
+    )
+    checks = {c["name"]: c for c in module.check_http("http://api.test", fetch=no_map)}
+    # a readiness body without a dependency map cannot be verified, so it is not a pass
+    assert checks["health_ready"]["status"] == "failed"
+    assert checks["health_live"]["status"] == "ok"
+
+
 def test_api_image_ships_what_the_documented_bringup_runs():
     """`docs/COMPOSE_BRINGUP.md` runs the smoke check inside the api image; keep that possible."""
     repo_root = CLI_PATH.parents[1]

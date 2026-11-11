@@ -93,6 +93,11 @@ def check_security_headers(
     return [_check("security_headers", status == 200 and not missing and not mismatched, detail)]
 
 
+def _mapping(payload: Any) -> dict[str, Any]:
+    """A proxy or a wrong port can answer 200 with HTML; treat anything but a mapping as empty."""
+    return payload if isinstance(payload, dict) else {}
+
+
 def _check(name: str, ok: bool, detail: str) -> dict[str, str]:
     return {"name": name, "status": "ok" if ok else "failed", "detail": detail}
 
@@ -102,7 +107,8 @@ def check_http(base_url: str, fetch: Fetcher | None = None) -> list[dict[str, st
     base = base_url.rstrip("/")
     results: list[dict[str, str]] = []
 
-    status, payload = fetch(f"{base}/health/live")
+    status, raw = fetch(f"{base}/health/live")
+    payload = _mapping(raw)
     results.append(
         _check(
             "health_live",
@@ -111,18 +117,22 @@ def check_http(base_url: str, fetch: Fetcher | None = None) -> list[dict[str, st
         )
     )
 
-    status, payload = fetch(f"{base}/health/ready")
-    dependencies = payload.get("dependencies") or {}
+    status, raw = fetch(f"{base}/health/ready")
+    payload = _mapping(raw)
+    declared = payload.get("dependencies")
+    dependencies = declared if isinstance(declared, dict) else {}
     unavailable = sorted(name for name, value in dependencies.items() if value != "available")
+    # A readiness body without the dependency map cannot be verified, so it is not a pass.
     results.append(
         _check(
             "health_ready",
-            status == 200 and not unavailable,
-            f"http {status} unavailable={unavailable or 'none'}",
+            status == 200 and bool(dependencies) and not unavailable,
+            f"http {status} dependencies={len(dependencies)} unavailable={unavailable or 'none'}",
         )
     )
 
-    status, payload = fetch(f"{base}/api/v1/status")
+    status, raw = fetch(f"{base}/api/v1/status")
+    payload = _mapping(raw)
     results.append(
         _check(
             "api_status",
