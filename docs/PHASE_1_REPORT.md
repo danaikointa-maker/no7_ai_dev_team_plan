@@ -31,7 +31,7 @@
 | PyYAML parse: team config, Compose, CI workflow | Passed |
 | JSON Schema validator with example event | Passed in unit tests |
 | `git diff --check` | Passed |
-| Backup/restore helper unit tests | Passed with mocked Compose commands; checks atomic backup, mode 0600, overwrite refusal, archive validation and restore confirmation |
+| Backup/restore helper unit tests | Passed with mocked Compose commands; checks pre-publication archive validation, atomic backup, mode 0600, overwrite refusal, restore safeguards, and CLI defaults/confirmation wiring |
 | Actual PostgreSQL backup/restore drill | Not run: Docker and Compose are not installed in the available Debian sandbox |
 | Docker Compose config/build/up/health | Not run: Docker and Compose are not installed in the available Debian sandbox |
 | Browser E2E / Windows / Proxmox deployment | Not run: target hosts are not accessible from this sandbox |
