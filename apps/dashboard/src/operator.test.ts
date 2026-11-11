@@ -4,6 +4,7 @@ import { test } from 'node:test'
 import {
   bearerHeaders,
   detailFrom,
+  identityFrom,
   projectRows,
   registryQuery,
   registryRows,
@@ -101,4 +102,30 @@ test('registryQuery asks for one bounded page and only documented statuses', () 
   assert.equal(registryQuery(null, 5000), '?limit=200')
   assert.equal(registryQuery(null, 12.7), '?limit=12')
   assert.equal(registryQuery(null, Number.NaN), '?limit=100')
+})
+
+test('identityFrom only reports the fields the API documents', () => {
+  const me = {
+    id: 'u1',
+    email: 'ops@example.test',
+    display_name: 'Ops',
+    global_role: 'super_admin',
+    is_active: true,
+  }
+  assert.deepEqual(identityFrom(me), {
+    email: 'ops@example.test',
+    role: 'super_admin',
+    active: true,
+  })
+
+  // An inactive account is reported as inactive, not hidden.
+  assert.equal(identityFrom({ ...me, is_active: false })?.active, false)
+
+  // Anything that is not the documented shape yields nothing at all.
+  assert.equal(identityFrom(null), null)
+  assert.equal(identityFrom('<html>proxy</html>'), null)
+  assert.equal(identityFrom({ global_role: 'super_admin', is_active: true }), null)
+  assert.equal(identityFrom({ email: 'ops@example.test', is_active: true }), null)
+  assert.equal(identityFrom({ email: 42, global_role: 'super_admin' }), null)
+  assert.equal(identityFrom({ email: '', global_role: 'super_admin' }), null)
 })

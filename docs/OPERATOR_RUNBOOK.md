@@ -195,6 +195,9 @@ The dashboard has the same view: paste a super-admin bearer token into **Operato
 - When the call is refused, the panel also shows the `request` id from the response's `X-Request-ID`, so the
   same refusal can be found in the API log (see “Why was a request refused?” above) instead of guessing by
   timestamp. The id is only displayed when it matches the API's own id pattern.
+- After a successful load the panel shows **which token is loaded** (`GET /api/v1/me`: email, global role and
+  whether the account is active). It comes from the API, not from decoding the token in the browser, so a
+  swapped or deactivated account is visible before it causes a confusing 403.
 - A **status** selector narrows the registry to `active` or `suspended` by adding `?status=` to the same
   call (the API accepts only those two; anything else is a 422 there and is never sent from the page). The
   selector takes effect on the next “ใช้ token นี้” / “โหลดใหม่” — changing it does not fire a request by itself.

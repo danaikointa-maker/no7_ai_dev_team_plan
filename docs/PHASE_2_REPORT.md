@@ -208,6 +208,9 @@
   can be found in the server log instead of guessed from a timestamp. Rows show name, status, active members, projects
   and creation date exactly as returned; nothing is fabricated when the call fails. This is **not** a login
   UI and adds no session store.
+- After a successful registry load the panel asks `GET /api/v1/me` and shows that token's email, global
+  role and active flag — the API's answer, never a token decoded in the browser — and only when the
+  response has the documented shape.
 - A status selector narrows the registry call with `?status=active|suspended` and a bounded `limit` clamped
   to the API's own 1–200 range; the page never fires a request just because the selector changed, and no
   other status value is ever sent.
