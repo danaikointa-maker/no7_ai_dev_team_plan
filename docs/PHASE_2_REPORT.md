@@ -13,7 +13,7 @@
 - Tenant API supports create/list/get/update, tenant member management and explicit owner transfer. Tenant roles are owner/admin/member; owners and global super-admins can transfer ownership, tenant admins cannot grant peer admin, and an active owner cannot be removed before transfer.
 - Project membership requires active tenant membership. Removing a tenant member deactivates their active project memberships and audits the number revoked; re-adding them does not restore project access automatically. Project writes lock the tenant row to serialize against revocation, including project creation; this favors authorization correctness over write concurrency within a single tenant. Tenant/project boundaries are enforced in service queries and composite database foreign keys.
 - Repository URL input accepts HTTPS only and rejects credentials, query and fragment; URL is stored only and is never fetched/cloned.
-- Operator-only provisioning CLI creates regular accounts by default; `--super-admin` is explicit. It requires configured HTTPS OIDC and DB and never accepts or prints bearer tokens.
+- Operator-only provisioning CLI creates regular accounts by default; `--super-admin` is explicit. It requires configured HTTPS OIDC and DB, preserves the exact OIDC `sub` (rejecting surrounding whitespace), and never accepts or prints bearer tokens.
 - Compose now applies Alembic migration before API startup; optional OIDC settings are environment-only. Dashboard displays whether OIDC verification is configured.
 
 ## Validation executed

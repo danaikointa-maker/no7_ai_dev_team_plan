@@ -13,7 +13,9 @@ async def provision_user(
     display_name: str | None = None,
     global_role: str = "user",
 ) -> User:
-    subject = oidc_subject.strip()
+    if oidc_subject != oidc_subject.strip():
+        raise ValueError("OIDC subject must not have leading or trailing whitespace")
+    subject = oidc_subject
     address = email.strip().lower()
     if not subject or len(subject) > 255:
         raise ValueError("OIDC subject must be 1–255 characters")

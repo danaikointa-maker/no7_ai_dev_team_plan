@@ -13,9 +13,17 @@ def test_operator_provisioning_is_unique_and_role_limited() -> None:
             await connection.run_sync(Base.metadata.create_all)
         factory = async_sessionmaker(engine, expire_on_commit=False)
         async with factory() as session:
+            with pytest.raises(ValueError, match="leading or trailing whitespace"):
+                await provision_user(
+                    session,
+                    oidc_subject="  trusted-subject  ",
+                    email="owner@example.test",
+                    display_name="Padded subject",
+                )
+
             user = await provision_user(
                 session,
-                oidc_subject="  trusted-subject  ",
+                oidc_subject="trusted-subject",
                 email="  OWNER@EXAMPLE.TEST  ",
                 display_name="Approved operator",
             )
