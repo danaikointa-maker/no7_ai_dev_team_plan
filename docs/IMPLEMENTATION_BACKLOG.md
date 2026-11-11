@@ -23,7 +23,7 @@
 | P1-04 | สร้าง event contract validator จาก JSON Schema | P1-01 | **Implemented**; valid sample and unknown-field rejection tested |
 | P1-05 | สร้าง API skeleton, health/readiness, versioned OpenAPI และ safe status | P1-01 | **Implemented**; readiness fails closed and seven local tests pass; production auth/logging remain future work |
 | P1-06 | Compose dev-only Postgres/Redis/API/dashboard (ถ้า target รองรับ) | P0, P1-01 | **Drafted, not verified**; loopback-only app ports, no DB/Redis host ports, health checks/volumes; Docker unavailable here |
-| P1-07 | Add env example, setup guide, backup/restore baseline | P1-01 | **Partially implemented**: env/setup docs exist; backup/restore drill awaits Docker-enabled target |
+| P1-07 | Add env example, setup guide, backup/restore baseline | P1-01 | **Partially implemented**: env/setup docs and guarded dev-only PostgreSQL backup/restore helper exist; actual restore drill awaits Docker-enabled target |
 
 ## P2 — Phase 2: API, identity, project registry
 

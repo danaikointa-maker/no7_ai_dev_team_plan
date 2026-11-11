@@ -1,0 +1,138 @@
+from __future__ import annotations
+
+import os
+import subprocess
+import tempfile
+from collections.abc import Callable
+from datetime import UTC, datetime
+from pathlib import Path
+
+REPO_ROOT = Path(__file__).resolve().parents[3]
+COMPOSE_FILE = REPO_ROOT / "infra" / "compose.yaml"
+ENV_FILE = REPO_ROOT / ".env"
+DEFAULT_BACKUP_DIR = REPO_ROOT / "backups"
+DATABASE_NAME = "no7"
+
+CommandRunner = Callable[..., subprocess.CompletedProcess]
+
+
+def _compose_exec(*command: str) -> list[str]:
+    return [
+        "docker",
+        "compose",
+        "--project-directory",
+        str(REPO_ROOT),
+        "--env-file",
+        str(ENV_FILE),
+        "-f",
+        str(COMPOSE_FILE),
+        "exec",
+        "-T",
+        "postgres",
+        *command,
+    ]
+
+
+def default_backup_path(now: datetime | None = None) -> Path:
+    timestamp = (now or datetime.now(UTC)).astimezone(UTC).strftime("%Y%m%dT%H%M%SZ")
+    return DEFAULT_BACKUP_DIR / f"no7-{timestamp}.dump"
+
+
+def create_backup(
+    destination: Path | None = None,
+    *,
+    runner: CommandRunner = subprocess.run,
+) -> Path:
+    """Write a mode-0600 custom-format dump via the development Compose Postgres service."""
+    output_path = destination or default_backup_path()
+    output_path = output_path.expanduser().absolute()
+    if output_path.exists():
+        raise FileExistsError(f"Refusing to overwrite existing backup: {output_path}")
+
+    output_path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+    descriptor, temp_name = tempfile.mkstemp(
+        prefix=f".{output_path.name}.", suffix=".partial", dir=output_path.parent
+    )
+    temp_path = Path(temp_name)
+    try:
+        with os.fdopen(descriptor, "wb") as dump_file:
+            result = runner(
+                _compose_exec(
+                    "pg_dump",
+                    "--format=custom",
+                    "--no-owner",
+                    "--no-privileges",
+                    "--username=no7",
+                    f"--dbname={DATABASE_NAME}",
+                ),
+                stdout=dump_file,
+                stderr=subprocess.PIPE,
+                check=False,
+            )
+            dump_file.flush()
+            os.fsync(dump_file.fileno())
+        if result.returncode != 0:
+            raise RuntimeError("pg_dump failed; incomplete backup was discarded")
+        if temp_path.stat().st_size == 0:
+            raise RuntimeError("pg_dump produced an empty backup")
+        os.chmod(temp_path, 0o600)
+        # Linking is an atomic no-clobber publish; os.replace could overwrite a file
+        # created by another process after the initial existence check.
+        os.link(temp_path, output_path)
+        temp_path.unlink()
+        return output_path
+    finally:
+        temp_path.unlink(missing_ok=True)
+
+
+def restore_backup(
+    source: Path,
+    *,
+    apply: bool = False,
+    confirm_database: str | None = None,
+    runner: CommandRunner = subprocess.run,
+) -> bool:
+    """Validate a dump, then optionally restore it destructively into the dev database.
+
+    A restore is a no-op validation unless both ``apply`` and the exact database name are
+    supplied. This helper targets only the repository's development Compose database.
+    """
+    backup_path = source.expanduser().absolute()
+    if backup_path.is_symlink() or not backup_path.is_file():
+        raise ValueError("backup path must be an existing regular file, not a symlink")
+    if apply and confirm_database != DATABASE_NAME:
+        raise ValueError(f"destructive restore requires --confirm-database {DATABASE_NAME}")
+
+    with backup_path.open("rb") as dump_file:
+        validation = runner(
+            _compose_exec("pg_restore", "--list"),
+            stdin=dump_file,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.PIPE,
+            check=False,
+        )
+    if validation.returncode != 0:
+        raise ValueError("backup validation failed; database was not changed")
+    if not apply:
+        return False
+
+    with backup_path.open("rb") as dump_file:
+        result = runner(
+            _compose_exec(
+                "pg_restore",
+                "--clean",
+                "--if-exists",
+                "--exit-on-error",
+                "--no-owner",
+                "--no-privileges",
+                "--username=no7",
+                f"--dbname={DATABASE_NAME}",
+            ),
+            stdin=dump_file,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            check=False,
+        )
+    if result.returncode != 0:
+        raise RuntimeError("pg_restore failed; inspect the database before retrying")
+    return True
