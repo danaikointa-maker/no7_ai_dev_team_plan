@@ -18,6 +18,18 @@ The default destination is `backups/no7-<UTC timestamp>.dump`. Supply `--output 
 
 The utility does not encrypt backups. Keep them on a protected local disk for development; do not put them in Git, email, or an unapproved cloud folder. Production-like backups require a separately approved encryption, retention, off-site storage, and access-control design.
 
+## Verify an existing dump
+
+```bash
+PYTHONPATH=apps/api .venv/bin/python scripts/db_maintenance.py verify backups/no7-<timestamp>.dump
+```
+
+`verify` is the cheap check to run before trusting a dump (for example before a restore drill or before
+copying it to an archive). It refuses symlinks and non-regular files, refuses an empty file, refuses a file
+that is not a `PGDMP` custom-format archive, refuses a dump readable by group or others (mode must be `0600`),
+and only then runs `pg_restore --list` inside the container. The local checks run first, so a truncated or
+over-shared file fails without starting a container. It never modifies either the dump or the database.
+
 ## Validate and restore
 
 Validation is non-destructive and is the default:

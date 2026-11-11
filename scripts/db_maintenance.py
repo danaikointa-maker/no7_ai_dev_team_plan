@@ -5,7 +5,7 @@ import argparse
 import sys
 from pathlib import Path
 
-from no7_api.db_maintenance import create_backup, restore_backup
+from no7_api.db_maintenance import create_backup, restore_backup, verify_backup
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -18,6 +18,11 @@ def build_parser() -> argparse.ArgumentParser:
         type=Path,
         help="destination (default: backups/no7-<UTC timestamp>.dump)",
     )
+
+    verify = commands.add_parser(
+        "verify", help="check an existing dump: regular file, mode 600, non-empty, valid archive"
+    )
+    verify.add_argument("backup", type=Path, help="custom-format dump to check")
 
     restore = commands.add_parser("restore", help="validate or restore a dump")
     restore.add_argument("backup", type=Path, help="custom-format dump to validate/restore")
@@ -40,6 +45,11 @@ def main(argv: list[str] | None = None) -> int:
             path = create_backup(args.output)
             print(f"Development database backup created: {path}")
             print("This file may contain personal/project data; keep it private and out of Git.")
+            return 0
+
+        if args.command == "verify":
+            path = verify_backup(args.backup)
+            print(f"Backup verified: {path}")
             return 0
 
         restored = restore_backup(
