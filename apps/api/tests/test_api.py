@@ -314,3 +314,43 @@ def test_system_status_reports_real_configuration_and_disables_unsafe_capabiliti
     assert body["identity_provider"] == "not_configured"
     assert body["agent_execution"] == "disabled"
     assert body["production_deployment"] == "disabled"
+
+
+def test_api_responses_disable_caching_and_unsafe_content_sniffing() -> None:
+    expected = {
+        "cache-control": "no-store",
+        "x-content-type-options": "nosniff",
+        "x-frame-options": "DENY",
+        "referrer-policy": "no-referrer",
+    }
+
+    async def scenario():
+        async with AsyncClient(
+            transport=ASGITransport(app=main.app),
+            base_url="http://test",
+        ) as client:
+            for path in (
+                "/health/live",
+                "/health/ready",
+                "/api/v1/status",
+                "/api/v1/projects",
+            ):
+                response = await client.get(path)
+                for header, value in expected.items():
+                    assert response.headers[header] == value, (path, header)
+
+    asyncio.run(scenario())
+
+
+def test_security_headers_are_present_on_error_responses() -> None:
+    async def scenario():
+        async with AsyncClient(
+            transport=ASGITransport(app=main.app),
+            base_url="http://test",
+        ) as client:
+            response = await client.get("/does-not-exist")
+            assert response.status_code == 404
+            assert response.headers["cache-control"] == "no-store"
+            assert response.headers["x-content-type-options"] == "nosniff"
+
+    asyncio.run(scenario())
