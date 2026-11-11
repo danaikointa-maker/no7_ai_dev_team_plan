@@ -96,3 +96,23 @@ def test_oversized_body_rejection_still_reports_a_request_id() -> None:
 def test_request_id_header_lookup_is_case_insensitive(header: str) -> None:
     response = request("/health/live", headers={header: "case-insensitive-id"})
     assert response.headers["x-request-id"] == "case-insensitive-id"
+
+
+def test_access_log_neutralizes_control_characters_in_the_path(access_log) -> None:
+    response = request("/health/%0aFAKE%20log%20line")
+
+    assert response.status_code == 404
+    record = [row for row in access_log.records if row.name == "no7_api.request"][-1]
+    assert "\n" not in record.path
+    assert "\n" not in record.getMessage()
+    assert record.path.startswith("/health/?FAKE")
+    assert "x-request-id" in response.headers
+
+
+def test_access_log_truncates_pathological_paths(access_log) -> None:
+    response = request("/health/" + "a" * 400)
+
+    assert response.status_code == 404
+    record = [row for row in access_log.records if row.name == "no7_api.request"][-1]
+    assert record.path.endswith("...[truncated]")
+    assert len(record.path) == 200 + len("...[truncated]")
