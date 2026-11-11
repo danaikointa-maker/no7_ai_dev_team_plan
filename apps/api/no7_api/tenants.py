@@ -148,6 +148,8 @@ async def list_tenant_members(
     tenant_id: UUID,
     session: Annotated[AsyncSession, Depends(get_db_session)],
     user: Annotated[User, Depends(get_current_user)],
+    limit: PageLimit = DEFAULT_PAGE_SIZE,
+    offset: PageOffset = 0,
 ) -> list[TenantMemberRead]:
     if await session.get(Tenant, tenant_id) is None:
         raise HTTPException(status_code=404, detail="tenant_not_found")
@@ -155,7 +157,9 @@ async def list_tenant_members(
     result = await session.scalars(
         select(TenantMembership)
         .where(TenantMembership.tenant_id == tenant_id)
-        .order_by(TenantMembership.created_at)
+        .order_by(TenantMembership.created_at, TenantMembership.id)
+        .limit(limit)
+        .offset(offset)
     )
     return [await _member_read(session, membership) for membership in result.all()]
 
