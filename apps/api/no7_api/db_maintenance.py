@@ -196,6 +196,10 @@ def restore_backup(
                     "--clean",
                     "--if-exists",
                     "--exit-on-error",
+                    # One transaction: a failure halfway through must leave the database as it
+                    # was, not dropped-and-half-restored. The migrations use no CONCURRENTLY index
+                    # builds, which is the only thing that would make this impossible.
+                    "--single-transaction",
                     "--no-owner",
                     "--no-privileges",
                     "--username=no7",

@@ -62,6 +62,7 @@ Batch 5 (running):
 - 26 shipped: oversized audit details keep `request_id` through the size fallback.
 - 27 shipped: the dashboard readiness panel re-checks every 30 s, shows the last check time and cannot
   overlap two request pairs.
+- 28 shipped: the destructive restore is one transaction (`--single-transaction`).
 -->
 
 **Progress:** project registry, tenant/workspace boundary, membership RBAC and audit foundations are implemented and locally tested; Phase 2 exit criteria are not met.

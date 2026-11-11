@@ -243,6 +243,31 @@ def _succeeding_runner(calls: list):
     return runner
 
 
+def test_apply_restore_is_one_transaction_so_a_failure_cannot_leave_half_a_database(
+    tmp_path: Path,
+) -> None:
+    dump = _dump(tmp_path / "backup.dump")
+    calls: list = []
+
+    assert restore_backup(
+        dump, apply=True, confirm_database="no7", runner=_succeeding_runner(calls)
+    )
+    restore_command = calls[1]
+    assert "pg_restore" in restore_command
+    assert "--clean" in restore_command
+    assert "--exit-on-error" in restore_command
+    assert "--single-transaction" in restore_command
+
+
+def test_validation_only_restore_never_asks_for_a_transaction(tmp_path: Path) -> None:
+    dump = _dump(tmp_path / "backup.dump")
+    calls: list = []
+
+    assert restore_backup(dump, runner=_succeeding_runner(calls)) is False
+    assert len(calls) == 1
+    assert "--single-transaction" not in calls[0]
+
+
 def test_verify_accepts_a_private_custom_archive(tmp_path: Path) -> None:
     path = _dump(tmp_path / "no7.dump")
     calls: list = []

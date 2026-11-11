@@ -163,7 +163,10 @@ PYTHONPATH=apps/api .venv/bin/python scripts/db_maintenance.py restore backups/n
 ```
 
 `verify` rejects symlinks, non-regular files, empty files, files that do not start with the `PGDMP`
-custom-format magic, and dumps readable by group or others, before it starts a container. `/backups/` is
+custom-format magic, and dumps readable by group or others, before it starts a container. The apply step
+runs `pg_restore` with `--clean --if-exists --exit-on-error --single-transaction`, so a failure halfway
+through rolls the whole restore back instead of leaving the dev database dropped and half-restored — the
+migrations build no `CONCURRENTLY` indexes, which is what would make one transaction impossible. `/backups/` is
 git-ignored because dumps contain personal and audit data.
 
 **Not yet verified:** an actual backup followed by a restore and an application health check on the
