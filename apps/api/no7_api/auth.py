@@ -16,6 +16,8 @@ from no7_api.models import User
 from no7_api.settings import Settings, get_settings
 
 bearer_scheme = HTTPBearer(auto_error=False)
+# Bound the credential before any base64/JWKS work; real tokens are far smaller.
+MAX_BEARER_TOKEN_LENGTH = 8192
 
 
 def oidc_is_configured(settings: Settings | None = None) -> bool:
@@ -91,6 +93,13 @@ async def get_current_user(
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="bearer_token_required",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+
+    if len(credentials.credentials) > MAX_BEARER_TOKEN_LENGTH:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="invalid_identity_token",
             headers={"WWW-Authenticate": "Bearer"},
         )
 
