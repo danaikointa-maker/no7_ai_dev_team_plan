@@ -64,6 +64,7 @@ Batch 5 (running):
   overlap two request pairs.
 - 28 shipped: the destructive restore is one transaction (`--single-transaction`).
 - 29 shipped: readiness failures are logged server-side by exception class; the public body stays coarse.
+- 30 shipped: the team config (the file that pins `execution.*` to `deny`) is validated at startup.
 -->
 
 **Progress:** project registry, tenant/workspace boundary, membership RBAC and audit foundations are implemented and locally tested; Phase 2 exit criteria are not met.

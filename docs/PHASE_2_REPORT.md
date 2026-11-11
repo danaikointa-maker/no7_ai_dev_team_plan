@@ -85,6 +85,10 @@
 - Operator-only provisioning CLI creates regular accounts by default; `--super-admin` is explicit. It requires configured HTTPS OIDC and DB, preserves the exact OIDC `sub` (rejecting surrounding whitespace), and never accepts or prints bearer tokens. Email input is normalized and validated (single `@`, non-empty local/domain, no empty domain labels, no whitespace); display names are trimmed, limited to the 160-character column width and rejected if they contain control characters.
 - An empty `NO7_EXPOSE_DOCS=` (how env files and shells usually express "unset") is treated as absent instead of failing settings validation, so leaving the example value blank cannot stop the API from starting.
 - `/docs`, `/redoc` and `/openapi.json` are disabled automatically when `NO7_ENVIRONMENT` is `production`/`prod` (comparison is trimmed and case-insensitive), so an internet-facing deployment does not advertise its schema by default. `NO7_EXPOSE_DOCS=true|false` overrides either way for staging or an explicitly approved public schema.
+- The team config that carries `execution.shell_default: deny` and `execution.production_deploy: deny`
+  is now validated at startup: a file that flips either switch, or is not valid YAML, stops the API
+  instead of being referenced and ignored; a missing file is logged (`team_config_not_found`) and does
+  not block a start that only has environment settings.
 - Compose now applies Alembic migration before API startup; optional OIDC settings are environment-only. Dashboard displays whether OIDC verification is configured.
 - The api image also carries `scripts/smoke_check.py`, `alembic.ini` and `infra/migrations`, so the documented
   in-container check (`docs/COMPOSE_BRINGUP.md` §3) has everything it needs without publishing the database

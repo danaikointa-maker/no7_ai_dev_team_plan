@@ -13,6 +13,7 @@ repository in this build.
 
 | Control | What it does | Where |
 | --- | --- | --- |
+| Safety file is validated at startup | `NO7_CONFIG_PATH` is parsed and validated before the API serves anything, so a config that no longer says `execution.shell_default: deny` or `production_deploy: deny` (or that is not valid YAML) stops startup instead of being ignored; a missing file is logged, not fatal | `apps/api/no7_api/main.py`, `apps/api/no7_api/contracts.py` |
 | Execution stays off | `/api/v1/status` always reports `agent_execution` and `production_deployment` as `disabled`; the manifest schema pins `execution.shell_default` and `execution.production_deploy` to the constant `deny` | `apps/api/no7_api/main.py`, `config/project-manifest.schema.json` |
 | Commands are data only | `execution.test_commands` is validated and echoed in the onboarding report; a test fails if any runtime module or CLI ever reads that field | `apps/api/tests/test_onboarding.py` |
 | OIDC verification | Bearer tokens are verified as RS256 with issuer, audience and expiry checks; the issuer and JWKS URL must be HTTPS; a token longer than 8192 characters is rejected before any JWKS lookup | `apps/api/no7_api/auth.py` |

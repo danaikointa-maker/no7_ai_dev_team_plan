@@ -1,5 +1,6 @@
 import logging
 from contextlib import asynccontextmanager
+from pathlib import Path
 from typing import Annotated, Any
 
 import asyncpg
@@ -9,6 +10,7 @@ from redis.asyncio import Redis
 
 from no7_api import __version__
 from no7_api.auth import get_current_user, oidc_is_configured
+from no7_api.contracts import load_team_config
 from no7_api.models import User
 from no7_api.platform import router as platform_router
 from no7_api.projects import router as projects_router
@@ -19,8 +21,28 @@ from no7_api.settings import get_settings
 from no7_api.tenants import router as tenants_router
 
 
+def validate_team_config_at_startup(settings: Any | None = None) -> None:
+    """Parse and validate the team config before the API serves anything.
+
+    ``NO7_CONFIG_PATH`` points at the file that states ``execution.shell_default: deny`` and
+    ``execution.production_deploy: deny``. Referencing it without validating it would let a broken
+    or edited safety file pass unnoticed, so a parse or contract failure stops startup instead. A
+    missing file is logged, not fatal: the default path is always set, and the API must still be
+    startable where only the environment is supplied.
+    """
+    resolved = settings if settings is not None else get_settings()
+    path = Path(resolved.config_path)
+    try:
+        load_team_config(path)
+    except FileNotFoundError:
+        readiness_logger.warning("team_config_not_found path=%s", path)
+    except ValueError as error:
+        raise RuntimeError(f"team config is invalid: {error}") from error
+
+
 @asynccontextmanager
 async def lifespan(_: FastAPI):
+    validate_team_config_at_startup()
     yield
 
 

@@ -1,4 +1,5 @@
 import asyncio
+from pathlib import Path
 
 import pytest
 from fastapi import HTTPException
@@ -146,6 +147,36 @@ def test_readiness_returns_ready_only_when_all_dependencies_pass(monkeypatch) ->
     assert code == 200
     assert body["status"] == "ready"
     assert body["dependencies"] == {"database": "available", "redis": "available"}
+
+
+def test_startup_validates_the_team_config_that_pins_execution_off(tmp_path, monkeypatch) -> None:
+    repo_config = Path(__file__).resolve().parents[3] / "config" / "team.example.yaml"
+    # the checked-in file is the one the Compose stack points at, so it must stay valid
+    main.validate_team_config_at_startup(Settings(config_path=str(repo_config)))
+
+    relaxed = tmp_path / "team.yaml"
+    relaxed.write_text(
+        repo_config.read_text(encoding="utf-8").replace(
+            "shell_default: deny", "shell_default: allow"
+        ),
+        encoding="utf-8",
+    )
+    with pytest.raises(RuntimeError, match="team config is invalid: execution.shell_default"):
+        main.validate_team_config_at_startup(Settings(config_path=str(relaxed)))
+
+    broken = tmp_path / "broken.yaml"
+    broken.write_text("version: [unclosed", encoding="utf-8")
+    with pytest.raises(RuntimeError, match="team config is invalid"):
+        main.validate_team_config_at_startup(Settings(config_path=str(broken)))
+
+
+def test_missing_team_config_is_logged_not_fatal(tmp_path, caplog) -> None:
+    missing = tmp_path / "absent.yaml"
+
+    with caplog.at_level("WARNING", logger="no7_api.readiness"):
+        main.validate_team_config_at_startup(Settings(config_path=str(missing)))
+
+    assert any("team_config_not_found" in record.getMessage() for record in caplog.records)
 
 
 def test_readiness_logs_the_failure_reason_without_leaking_it(monkeypatch, caplog) -> None:
