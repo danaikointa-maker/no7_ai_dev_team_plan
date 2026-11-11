@@ -226,6 +226,7 @@ def test_unreachable_api_is_one_failed_check_not_a_traceback(capsys, monkeypatch
     assert [check["name"] for check in payload["checks"]] == [
         "http_reachable",
         "fail_closed_me",  # skipped, because --check-fail-closed was not requested
+        "dashboard_page",  # skipped, because --check-dashboard was not requested
         "migrations_at_head",
     ]
     assert "connection refused" in payload["checks"][0]["detail"]
@@ -373,3 +374,55 @@ def test_fail_closed_skips_when_no_database_reaches_the_auth_step() -> None:
     checks = module.check_fail_closed("http://api.test", fetch=probe_fetch(unconfigured, []))
     assert [check["status"] for check in checks] == ["skipped"] * 4
     assert "authentication was not exercised" in checks[0]["detail"]
+
+
+DASHBOARD_HTML = (
+    '<!doctype html><html><body><div id="root"></div>'
+    '<script type="module" src="/src/main.tsx"></script></body></html>'
+)
+
+
+def dashboard_fetch_page(html: str, status: int = 200):
+    def fetch(url: str):
+        assert url.endswith("/"), url
+        return status, html
+
+    return fetch
+
+
+def test_dashboard_check_requires_a_page_and_a_working_api_proxy() -> None:
+    module = load_smoke_check()
+    checks = module.check_dashboard(
+        "http://dash.test",
+        fetch_page=dashboard_fetch_page(DASHBOARD_HTML),
+        fetch=fake_fetch({"health/live": (200, {"status": "alive"})}),
+    )
+    assert {check["name"]: check["status"] for check in checks} == {
+        "dashboard_page": "ok",
+        "dashboard_api_proxy": "ok",
+    }
+
+
+def test_dashboard_check_reports_a_wrong_route_and_a_broken_proxy() -> None:
+    module = load_smoke_check()
+
+    # The wrong port answers something else: no mount point, no module script.
+    wrong_port = module.check_dashboard(
+        "http://dash.test",
+        fetch_page=dashboard_fetch_page("<html><body>Not Found</body></html>", status=404),
+        fetch=fake_fetch({"health/live": (200, {"status": "alive"})}),
+    )
+    by_name = {check["name"]: check for check in wrong_port}
+    assert by_name["dashboard_page"]["status"] == "failed"
+    assert "http 404" in by_name["dashboard_page"]["detail"]
+
+    # The page is fine, but the dashboard cannot reach the API through its own proxy.
+    broken_proxy = module.check_dashboard(
+        "http://dash.test",
+        fetch_page=dashboard_fetch_page(DASHBOARD_HTML),
+        fetch=fake_fetch({"health/live": (500, {"error": "ECONNREFUSED"})}),
+    )
+    by_name = {check["name"]: check for check in broken_proxy}
+    assert by_name["dashboard_page"]["status"] == "ok"
+    assert by_name["dashboard_api_proxy"]["status"] == "failed"
+    assert "http 500" in by_name["dashboard_api_proxy"]["detail"]

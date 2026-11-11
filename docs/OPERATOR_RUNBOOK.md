@@ -40,6 +40,10 @@ switched off gets caught. No write route is probed, so the check can never creat
 `503 database_not_configured` the rows are `skipped` (`authentication was not exercised`) instead of `ok`,
 because that request never reached the auth step.
 
+`--check-dashboard --dashboard-url http://127.0.0.1:5173` adds two rows for the dashboard container:
+`dashboard_page` (the page is served with a mount point and a module script) and `dashboard_api_proxy`
+(`/health/live` answered *through* the dashboard, so a wrong `VITE_API_PROXY_TARGET` is caught).
+
 It prints one JSON summary and exits `1` when any check fails. It asserts `/health/live` is alive,
 `/health/ready` reports **every** dependency as `available`, `/api/v1/status` identifies the service and
 still reports `agent_execution`/`production_deployment` as `disabled` (a re-enabled switch is a failure),

@@ -5,7 +5,7 @@ Prints one JSON summary and exits non-zero when anything is wrong. It never writ
 never authenticates and never fabricates a result: a check that cannot run is reported as `skipped`,
 not as `ok`.
 
-Two groups of checks:
+These checks, all optional except the HTTP and header groups:
 
 * HTTP — `/health/live`, `/health/ready` and `/api/v1/status`. `/health/ready` must report every
   dependency as `available`; a `503` is a failure even if the process is alive.
@@ -14,8 +14,11 @@ Two groups of checks:
 * Fail-closed — protected `GET` routes must refuse an unauthenticated or nonsense-token request with
   a known reason code. This catches a deployment where authentication was switched off or a proxy
   started answering for the API; it is optional (`--check-fail-closed`) and never writes.
-* Alembic — the database revision reported by `alembic current` must equal the script head.
-  This needs a reachable database, so it is optional (`--check-migrations`).
+* Alembic — the database revision reported by `alembic current` must equal the script head. This
+  needs a reachable database, so it is optional (`--check-migrations`).
+* Dashboard — the dashboard must serve its own page *and* pass `/health/live` through its API proxy.
+  A wrong `VITE_API_PROXY_TARGET` (the usual reason a bring-up "looks" fine but shows no data) fails
+  here; it is optional (`--check-dashboard`).
 
 Only the Python standard library and the runtime dependencies are used.
 """
@@ -267,6 +270,54 @@ def check_fail_closed(base_url: str, fetch: Fetcher | None = None) -> list[dict[
     return results
 
 
+DASHBOARD_HTML_MARKERS = ('id="root"', 'type="module"')
+
+
+def fetch_text(url: str, timeout: float = HTTP_TIMEOUT_SECONDS) -> tuple[int, str]:
+    """GET a URL as text. HTTP error statuses are returned, not raised."""
+    request = urllib.request.Request(url, headers={"Accept": "text/html,application/json"})
+    try:
+        with urllib.request.urlopen(request, timeout=timeout) as response:
+            return response.status, response.read().decode("utf-8", errors="replace")
+    except urllib.error.HTTPError as error:
+        return error.code, error.read().decode("utf-8", errors="replace")
+
+
+def check_dashboard(
+    dashboard_url: str,
+    fetch_page: Callable[[str], tuple[int, str]] | None = None,
+    fetch: Fetcher | None = None,
+) -> list[dict[str, str]]:
+    """The dashboard is a second container: prove it serves its page and can still reach the API."""
+    fetch_page = fetch_page or fetch_text
+    fetch = fetch or fetch_json
+    base = dashboard_url.rstrip("/")
+
+    status, html = fetch_page(f"{base}/")
+    missing = [marker for marker in DASHBOARD_HTML_MARKERS if marker not in html]
+    # A proxy error page, an empty answer or the wrong port lands here: no mount point, no script.
+    results = [
+        _check(
+            "dashboard_page",
+            status == 200 and not missing,
+            f"http {status} missing={missing or 'none'} bytes={len(html)}",
+        )
+    ]
+
+    # `/health` is proxied to the API by the dashboard's dev server config: the only check that
+    # proves the browser reaches the backend (a wrong proxy target fails here, not in the UI).
+    proxied_status, raw = fetch(f"{base}/health/live")
+    payload = _mapping(raw)
+    results.append(
+        _check(
+            "dashboard_api_proxy",
+            proxied_status == 200 and payload.get("status") == "alive",
+            f"http {proxied_status} status={payload.get('status')!r}",
+        )
+    )
+    return results
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
@@ -283,6 +334,16 @@ def build_parser() -> argparse.ArgumentParser:
         "--check-fail-closed",
         action="store_true",
         help="also require protected GET routes to refuse unauthenticated or bogus-token calls",
+    )
+    parser.add_argument(
+        "--check-dashboard",
+        action="store_true",
+        help="also require the dashboard to serve its page and proxy /health/live to the API",
+    )
+    parser.add_argument(
+        "--dashboard-url",
+        default="http://127.0.0.1:5173",
+        help="dashboard base URL used by --check-dashboard (default: http://127.0.0.1:5173)",
     )
     return parser
 
@@ -310,6 +371,25 @@ def main(argv: list[str] | None = None) -> int:
                 "name": "fail_closed_me",
                 "status": "skipped",
                 "detail": "--check-fail-closed was not requested",
+            }
+        )
+    if args.check_dashboard:
+        try:
+            checks.extend(check_dashboard(args.dashboard_url))
+        except OSError as error:
+            checks.append(
+                {
+                    "name": "dashboard_page",
+                    "status": "failed",
+                    "detail": f"{type(error).__name__}: {error}",
+                }
+            )
+    else:
+        checks.append(
+            {
+                "name": "dashboard_page",
+                "status": "skipped",
+                "detail": "--check-dashboard was not requested",
             }
         )
     if args.check_migrations:
