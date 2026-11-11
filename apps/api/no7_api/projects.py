@@ -54,6 +54,24 @@ def _require_writable(project: Project) -> None:
         raise HTTPException(status_code=409, detail="project_archived")
 
 
+async def _active_project_owner_count(
+    session: AsyncSession, tenant_id: UUID, project_id: UUID
+) -> int | None:
+    """Count owners who could actually sign in; a deactivated owner protects nobody."""
+    return await session.scalar(
+        select(func.count())
+        .select_from(ProjectMembership)
+        .join(User, User.id == ProjectMembership.user_id)
+        .where(
+            ProjectMembership.tenant_id == tenant_id,
+            ProjectMembership.project_id == project_id,
+            ProjectMembership.role == "owner",
+            ProjectMembership.is_active.is_(True),
+            User.is_active.is_(True),
+        )
+    )
+
+
 async def _lock_project(session: AsyncSession, project_id: UUID) -> Project:
     result = await session.execute(
         select(Project).where(Project.id == project_id).with_for_update()
@@ -367,16 +385,7 @@ async def remove_project_member(
     if membership is None:
         raise HTTPException(status_code=404, detail="project_member_not_found")
     if membership.role == "owner":
-        owner_count = await session.scalar(
-            select(func.count())
-            .select_from(ProjectMembership)
-            .where(
-                ProjectMembership.tenant_id == project.tenant_id,
-                ProjectMembership.project_id == project_id,
-                ProjectMembership.role == "owner",
-                ProjectMembership.is_active.is_(True),
-            )
-        )
+        owner_count = await _active_project_owner_count(session, project.tenant_id, project_id)
         if owner_count is not None and owner_count <= 1:
             raise HTTPException(status_code=409, detail="project_requires_an_active_owner")
     membership.is_active = False
@@ -413,16 +422,7 @@ async def update_project_member_role(
     if payload.role == "owner" and not member.is_active:
         raise HTTPException(status_code=409, detail="user_not_active")
     if membership.role == "owner" and payload.role != "owner":
-        owner_count = await session.scalar(
-            select(func.count())
-            .select_from(ProjectMembership)
-            .where(
-                ProjectMembership.tenant_id == project.tenant_id,
-                ProjectMembership.project_id == project_id,
-                ProjectMembership.role == "owner",
-                ProjectMembership.is_active.is_(True),
-            )
-        )
+        owner_count = await _active_project_owner_count(session, project.tenant_id, project_id)
         if owner_count is not None and owner_count <= 1:
             raise HTTPException(status_code=409, detail="project_requires_an_active_owner")
     if membership.role != payload.role:

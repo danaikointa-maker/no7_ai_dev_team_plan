@@ -28,6 +28,7 @@
 - Project membership requires active tenant membership. Removing a tenant member deactivates their active project memberships and audits the number revoked; re-adding them does not restore project access automatically. Project writes lock the tenant row to serialize against revocation, including project creation; this favors authorization correctness over write concurrency within a single tenant. Tenant/project boundaries are enforced in service queries and composite database foreign keys.
 - Repository URL input accepts HTTPS only and rejects credentials, query and fragment; URL is stored only and is never fetched/cloned.
 - Project, tenant, project-member and tenant-member collections are paginated: `limit` (default 100, maximum 200) and `offset` are validated, ordering is stable on a unique tiebreak field, and unbounded scans are not possible; out-of-range values are rejected with 422.
+- The last-owner guards now count only owners whose account is active: demoting or removing the last signable project owner answers 409 `project_requires_an_active_owner` even when a deactivated account still holds an owner membership, and the operator deactivation guard treats a deactivated co-owner as no successor (`cannot deactivate a user who is the last active owner of ...`).
 - The same rule applies to project roles: `PATCH /api/v1/projects/{id}/members/{member_id}` answers 409 `user_not_active` when the requested role is `owner` and the account is deactivated, so a project cannot end up with only an owner who cannot sign in. Demotions and non-owner roles stay assignable so a retired account can still be wound down.
 - Tenant ownership cannot be transferred to a deactivated account: `POST /api/v1/tenants/{id}/transfer-owner` answers 409 `user_not_active`, because the transfer strips every existing owner and a target that cannot sign in would leave the tenant unmanageable. The owner role stays where it was until the target is reactivated.
 - Member readouts now separate the two states that were previously conflated: `is_active` reports the membership row and the new `account_active` reports the user account, so an operator can see a deactivated person whose old membership is still intact. Adding a deactivated account still fails with 404 `user_not_found`.
@@ -43,7 +44,7 @@
 | Check | Result |
 |---|---|
 | Ruff lint/format | Passed for API, tests, and the new tenant migration |
-| pytest | Passed: 118 tests, 1 skipped; SQLite async integration coverage with foreign-key enforcement includes OIDC verification, project/tenant isolation, RBAC, membership/audit, ownership protection, revocation/reactivation provisioning rules, and bounded collection/member-list pagination |
+| pytest | Passed: 120 tests, 1 skipped; SQLite async integration coverage with foreign-key enforcement includes OIDC verification, project/tenant isolation, RBAC, membership/audit, ownership protection, revocation/reactivation provisioning rules, and bounded collection/member-list pagination |
 | Alembic PostgreSQL offline migration generation | Passed for both migrations, including tenant backfill and composite constraints; generated SQL with disposable test-only environment values |
 | `npm ci --workspace @no7/dashboard` / `npm audit` | Passed; 0 reported vulnerabilities |
 | Dashboard TypeScript/Vite build | Passed |
@@ -59,6 +60,7 @@
 | Audit request filter | `?request_id=` returns only the rows written by that request, rejects malformed ids with 422, returns an empty list for unknown ids, and intersects with `?action=` |
 | Audit action filter | `?action=` narrows both tenant and project audit readouts, rejects malformed actions with 422, and composes with pagination without widening visibility |
 | Documentation exposure | `docs_enabled` resolves `NO7_EXPOSE_DOCS` first, then disables docs for `production`/`prod`; the default app still serves `/openapi.json` and `/docs`, and an import under `NO7_ENVIRONMENT=production` returns 404 for `/docs`, `/redoc` and `/openapi.json` while `/api/v1/status` still answers |
+| Last-owner guards and account state | A deactivated co-owner does not satisfy the project last-owner guard (demote and remove both 409) and does not count as a successor for operator deactivation; once that account is reactivated both actions succeed |
 | Project owner promotion | Promoting a deactivated account to project `owner` is refused with 409 `user_not_active` and its existing role is unchanged; demotions still work, and promotion succeeds after reactivation |
 | Ownership transfer target | Transferring tenant ownership to a deactivated account is refused with 409 `user_not_active` and the current owner keeps the role; after reactivation the same transfer succeeds |
 | Member account state | Tenant and project member readouts expose `account_active` alongside `is_active`; a deactivated account shows `account_active: false` with its membership still active and cannot be re-added |
