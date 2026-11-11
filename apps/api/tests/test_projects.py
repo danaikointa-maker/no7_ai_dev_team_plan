@@ -1101,3 +1101,47 @@ def test_project_members_can_be_filtered_by_role_and_account_state() -> None:
             assert combined.json() == []
 
     asyncio.run(scenario())
+
+
+def test_tenant_administrators_can_read_project_members_without_membership() -> None:
+    async def scenario():
+        async with project_test_app() as (
+            client,
+            active_user,
+            user_a,
+            user_b,
+            _factory,
+            tenant_id,
+        ):
+            created = await client.post(
+                "/api/v1/projects", json={"tenant_id": str(tenant_id), "name": "Members view"}
+            )
+            project_id = created.json()["id"]
+            await client.post(
+                f"/api/v1/tenants/{tenant_id}/members",
+                json={"user_id": str(user_b.id), "role": "admin"},
+            )
+
+            active_user["id"] = user_b.id
+            watched = await client.get(f"/api/v1/projects/{project_id}/members")
+            assert watched.status_code == 200
+            assert [(row["email"], row["role"]) for row in watched.json()] == [
+                ("a@example.test", "owner")
+            ]
+
+            only_owners = await client.get(
+                f"/api/v1/projects/{project_id}/members", params={"role": "owner"}
+            )
+            assert [row["user_id"] for row in only_owners.json()] == [str(user_a.id)]
+
+            active_user["id"] = user_a.id
+            demoted = await client.patch(
+                f"/api/v1/tenants/{tenant_id}/members/{user_b.id}", json={"role": "member"}
+            )
+            assert demoted.status_code == 200
+            active_user["id"] = user_b.id
+            hidden = await client.get(f"/api/v1/projects/{project_id}/members")
+            assert hidden.status_code == 404
+            assert hidden.json()["detail"] == "project_not_found"
+
+    asyncio.run(scenario())

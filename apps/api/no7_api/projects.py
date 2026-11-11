@@ -294,9 +294,21 @@ async def list_project_members(
     limit: PageLimit = DEFAULT_PAGE_SIZE,
     offset: PageOffset = 0,
 ) -> list[ProjectMemberRead]:
-    if await session.get(Project, project_id) is None:
+    project = await session.get(Project, project_id)
+    if project is None:
         raise HTTPException(status_code=404, detail="project_not_found")
-    await require_project_role(session, project_id, user, {"owner", "super_admin"})
+    actor_role = await project_role(session, project_id, user)
+    if actor_role not in {"owner", "super_admin"}:
+        if actor_role is not None:
+            raise HTTPException(status_code=403, detail="project_role_insufficient")
+        # Tenant administrators already audit this project and read its detail, so they may also see
+        # who is on it. Everyone else keeps the non-disclosing 404.
+        if await tenant_role(session, project.tenant_id, user) not in {
+            "owner",
+            "admin",
+            "super_admin",
+        }:
+            raise HTTPException(status_code=404, detail="project_not_found")
     statement = (
         select(User, ProjectMembership.role, ProjectMembership.is_active)
         .join(ProjectMembership, ProjectMembership.user_id == User.id)
