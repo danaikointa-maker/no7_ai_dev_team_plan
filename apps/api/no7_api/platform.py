@@ -16,6 +16,7 @@ from no7_api.audit import (
     AuditActionPrefixFilter,
     AuditActorFilter,
     AuditRequestIdFilter,
+    AuditResourceIdFilter,
     AuditResourceTypeFilter,
     AuditSinceFilter,
     AuditUntilFilter,
@@ -40,6 +41,7 @@ async def list_platform_audit_log(
     action_prefix: AuditActionPrefixFilter = None,
     request_id: AuditRequestIdFilter = None,
     resource_type: AuditResourceTypeFilter = None,
+    resource_id: AuditResourceIdFilter = None,
     actor_user_id: AuditActorFilter = None,
     since: AuditSinceFilter = None,
     until: AuditUntilFilter = None,
@@ -61,6 +63,8 @@ async def list_platform_audit_log(
         statement = statement.where(AuditLog.details["request_id"].as_string() == request_id)
     if resource_type is not None:
         statement = statement.where(AuditLog.resource_type == resource_type)
+    if resource_id is not None:
+        statement = statement.where(AuditLog.resource_id == resource_id)
     if actor_user_id is not None:
         statement = statement.where(AuditLog.actor_user_id == actor_user_id)
     if since is not None:

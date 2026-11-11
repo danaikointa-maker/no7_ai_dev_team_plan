@@ -93,6 +93,7 @@ All three accept the same filters and pagination:
 - `?action_prefix=project.` — a whole domain (lowercase `domain.` prefix; anything else is `422`).
 - `?request_id=<id>` — correlate with one access-log line.
 - `?resource_type=tenant|project|account`.
+- `?resource_id=<id>` — one tenant, project or account row.
 - `?actor_user_id=<uuid>` — one account's actions.
 - `?since=<ISO-8601 with timezone>`, `?until=<ISO-8601 with timezone>` — naive timestamps are `422`.
 - `?limit=` 1–200 (default 100), `?offset=` ≥ 0.

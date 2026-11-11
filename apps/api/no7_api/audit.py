@@ -47,6 +47,19 @@ AuditRequestIdFilter = Annotated[
     ),
 ]
 
+# Resource ids are stored as text (UUID strings today), so they are pattern-checked as text.
+AUDIT_RESOURCE_ID_PATTERN = r"^[A-Za-z0-9._:-]{1,255}$"
+
+AuditResourceIdFilter = Annotated[
+    str | None,
+    Query(
+        alias="resource_id",
+        max_length=255,
+        pattern=AUDIT_RESOURCE_ID_PATTERN,
+        description="Return only entries about this exact tenant, project or account id.",
+    ),
+]
+
 AuditSinceFilter = Annotated[
     datetime | None,
     Query(
