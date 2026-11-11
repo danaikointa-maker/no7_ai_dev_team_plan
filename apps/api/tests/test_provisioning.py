@@ -1,7 +1,7 @@
 import asyncio
 
 import pytest
-from no7_api.models import Base, User
+from no7_api.models import Base, Project, ProjectMembership, Tenant, TenantMembership, User
 from no7_api.provisioning import provision_user, set_user_active
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
@@ -175,5 +175,71 @@ def test_operator_deactivation_is_reversible_and_protects_the_last_super_admin()
             stored = await session.scalar(select(User).where(User.email == "ops@example.test"))
             assert stored is not None
             assert stored.is_active is False
+
+    asyncio.run(scenario())
+
+
+def test_deactivation_refuses_to_orphan_tenants_and_projects() -> None:
+    async def scenario():
+        engine = create_async_engine("sqlite+aiosqlite:///:memory:")
+        async with engine.begin() as connection:
+            await connection.run_sync(Base.metadata.create_all)
+        factory = async_sessionmaker(engine, expire_on_commit=False)
+        async with factory() as session:
+            owner = await provision_user(
+                session,
+                oidc_subject="owner-subject",
+                email="owner@example.test",
+                display_name="Owner",
+            )
+            successor = await provision_user(
+                session,
+                oidc_subject="successor-subject",
+                email="successor@example.test",
+                display_name="Successor",
+            )
+            tenant = Tenant(name="Guarded tenant", created_by=owner.id)
+            session.add(tenant)
+            await session.flush()
+            session.add(TenantMembership(tenant_id=tenant.id, user_id=owner.id, role="owner"))
+            await session.flush()
+            project = Project(tenant_id=tenant.id, name="Guarded project", created_by=owner.id)
+            session.add(project)
+            await session.flush()
+            session.add(
+                ProjectMembership(
+                    tenant_id=tenant.id,
+                    project_id=project.id,
+                    user_id=owner.id,
+                    role="owner",
+                )
+            )
+            await session.commit()
+
+            with pytest.raises(ValueError, match="last active owner") as raised:
+                await set_user_active(session, oidc_subject="owner-subject", is_active=False)
+            message = str(raised.value)
+            assert "tenant 'Guarded tenant'" in message
+            assert "project 'Guarded project'" in message
+            assert "transfer ownership first" in message
+
+            session.add(TenantMembership(tenant_id=tenant.id, user_id=successor.id, role="owner"))
+            await session.flush()
+            session.add(
+                ProjectMembership(
+                    tenant_id=tenant.id,
+                    project_id=project.id,
+                    user_id=successor.id,
+                    role="owner",
+                )
+            )
+            await session.commit()
+
+            retired, changed = await set_user_active(
+                session, oidc_subject="owner-subject", is_active=False
+            )
+            assert changed is True
+            assert retired.is_active is False
+        await engine.dispose()
 
     asyncio.run(scenario())
