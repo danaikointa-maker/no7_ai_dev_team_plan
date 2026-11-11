@@ -26,6 +26,11 @@ def build_parser() -> argparse.ArgumentParser:
         type=Path,
         help="manifest path (default: <repository>/.no7/project.yaml)",
     )
+    parser.add_argument(
+        "--compact",
+        action="store_true",
+        help="print the report as a single JSON line for operator scripts",
+    )
     return parser
 
 
@@ -36,7 +41,10 @@ def main(argv: list[str] | None = None) -> int:
     except ValueError as error:
         print(f"Onboarding inspection failed: {error}", file=sys.stderr)
         return 2
-    print(json.dumps(report, indent=2, sort_keys=True))
+    if args.compact:
+        print(json.dumps(report, sort_keys=True, separators=(",", ":")))
+    else:
+        print(json.dumps(report, indent=2, sort_keys=True))
     print("Read-only report: nothing was written, cloned, or executed.", file=sys.stderr)
     return 0
 

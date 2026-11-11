@@ -36,6 +36,7 @@ The report contains:
 {
   "manifest": null,
   "read_only": true,
+  "report_version": 1,
   "repository": {
     "ecosystems": ["node", "python"],
     "has_git_metadata": true,
@@ -43,6 +44,11 @@ The report contains:
   }
 }
 ```
+
+The shape is a contract for operator scripts: the top level is exactly `report_version`, `read_only`,
+`repository` and `manifest`, and `repository` is exactly `ecosystems`, `has_git_metadata` and
+`has_project_manifest`. Changing either set means bumping `report_version`; a test asserts both key sets so
+the change cannot happen by accident. Add `--compact` to print the same report as one JSON line.
 
 Inspection only checks whether well-known build files exist (`pyproject.toml`, `requirements.txt`,
 `setup.py`, `package.json`, `go.mod`, `Cargo.toml`). It does not read source files, secret files,
