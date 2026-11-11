@@ -405,3 +405,90 @@ def test_tenant_member_role_changes_are_owner_only_and_audited() -> None:
                 }
 
     asyncio.run(scenario())
+
+
+def test_suspended_tenant_hides_members_but_super_admin_can_restore_it() -> None:
+    async def scenario():
+        async with tenant_test_app() as (client, active_user, user_a, _user_b, factory):
+            tenant = (await client.post("/api/v1/tenants", json={"name": "Suspending"})).json()
+            tenant_id = tenant["id"]
+            assert tenant["status"] == "active"
+            project = (
+                await client.post(
+                    "/api/v1/projects",
+                    json={"tenant_id": tenant_id, "name": "Suspending project"},
+                )
+            ).json()
+
+            super_admin = User(
+                oidc_subject="tenant-issuer|ops",
+                email="ops@example.test",
+                global_role="super_admin",
+            )
+            async with factory() as session:
+                session.add(super_admin)
+                await session.commit()
+                await session.refresh(super_admin)
+
+            status_path = f"/api/v1/tenants/{tenant_id}/status"
+            owner_attempt = await client.patch(status_path, json={"status": "suspended"})
+            assert owner_attempt.status_code == 403
+            assert owner_attempt.json()["detail"] == "tenant_role_insufficient"
+
+            active_user["id"] = super_admin.id
+            suspended = await client.patch(status_path, json={"status": "suspended"})
+            assert suspended.status_code == 200
+            assert suspended.json()["status"] == "suspended"
+            repeat = await client.patch(status_path, json={"status": "suspended"})
+            assert repeat.status_code == 409
+            assert repeat.json()["detail"] == "tenant_already_suspended"
+            invalid = await client.patch(status_path, json={"status": "frozen"})
+            assert invalid.status_code == 422
+            assert (await client.get(f"/api/v1/tenants/{tenant_id}")).json()["status"] == (
+                "suspended"
+            )
+
+            # Members of a suspended tenant lose visibility entirely.
+            active_user["id"] = user_a.id
+            hidden = await client.get(f"/api/v1/tenants/{tenant_id}")
+            assert hidden.status_code == 404
+            assert hidden.json()["detail"] == "tenant_not_found"
+            assert (await client.get("/api/v1/tenants")).json() == []
+            assert (await client.get("/api/v1/projects")).json() == []
+            hidden_project = await client.get(f"/api/v1/projects/{project['id']}")
+            assert hidden_project.status_code == 404
+            blocked_create = await client.post(
+                "/api/v1/projects",
+                json={"tenant_id": tenant_id, "name": "Not allowed"},
+            )
+            assert blocked_create.status_code == 404
+            blocked_members = await client.get(f"/api/v1/tenants/{tenant_id}/members")
+            assert blocked_members.status_code == 404
+
+            # Restoring re-exposes exactly what was there before.
+            active_user["id"] = super_admin.id
+            restored = await client.patch(status_path, json={"status": "active"})
+            assert restored.status_code == 200
+            assert restored.json()["status"] == "active"
+            active_user["id"] = user_a.id
+            assert (await client.get(f"/api/v1/tenants/{tenant_id}")).status_code == 200
+            assert [row["id"] for row in (await client.get("/api/v1/projects")).json()] == [
+                project["id"]
+            ]
+
+            async with factory() as session:
+                audits = (
+                    await session.scalars(
+                        select(AuditLog).where(AuditLog.action == "tenant.status_changed")
+                    )
+                ).all()
+                assert len(audits) == 2
+                transitions = []
+                for audit in audits:
+                    details = dict(audit.details)
+                    assert details.pop("request_id")
+                    transitions.append(details)
+                assert {"previous_status": "active", "status": "suspended"} in transitions
+                assert {"previous_status": "suspended", "status": "active"} in transitions
+
+    asyncio.run(scenario())

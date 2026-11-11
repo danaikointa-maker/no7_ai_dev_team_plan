@@ -155,10 +155,12 @@ async def list_projects(
             (TenantMembership.tenant_id == Project.tenant_id)
             & (TenantMembership.user_id == user.id),
         )
+        .join(Tenant, Tenant.id == Project.tenant_id)
         .where(
             ProjectMembership.user_id == user.id,
             ProjectMembership.is_active.is_(True),
             TenantMembership.is_active.is_(True),
+            Tenant.status == "active",
         )
         .order_by(Project.created_at.desc(), Project.id)
         .limit(limit)

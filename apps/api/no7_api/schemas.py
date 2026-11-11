@@ -66,10 +66,17 @@ class TenantUpdate(BaseModel):
         return self
 
 
+class TenantStatusUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    status: Literal["active", "suspended"]
+
+
 class TenantRead(BaseModel):
     id: UUID
     name: str
     description: str
+    status: str
     created_at: datetime
     role: str
 
