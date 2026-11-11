@@ -52,6 +52,15 @@
 - **ผลกระทบ:** ต้องทดสอบ sandbox escape/permissions, cancellation, cleanup, rollback และ evidence mapping; บน Windows ต้องใช้ isolated explicit mounts.
 - **คำถามก่อนรับรอง:** worker host (Windows/Proxmox/Linux), sandbox technology ที่ติดตั้งได้ และ command policy ที่ project อนุญาต.
 
+## ADR-006: Audit retention และการลบประวัติ
+
+- **สถานะ:** Proposed — ต้องให้เจ้าของระบบอนุมัติก่อนจึงจะเขียนโค้ดลบข้อมูลได้
+- **บริบท:** audit trail เก็บทุก mutation และตอนนี้มี readout สามระดับ (tenant/project/platform) กับ index สำหรับการกรองแล้ว แต่ยังไม่มีกลไกลบหรือเก็บถาวร (retention) ทำให้ตารางโตขึ้นเรื่อย ๆ และยังไม่มีคำตอบว่าใครมีสิทธิ์ลบประวัติ
+- **ข้อเสนอ:** ยังไม่เพิ่ม delete/prune path จนกว่าจะได้คำตอบเหล่านี้ครบ: (1) เก็บ audit นานเท่าใดและนับจากอะไร (created_at), (2) ใครอนุมัติการลบ (super admin เท่านั้น หรือต้องมีผู้อนุมัติสองคน), (3) จะเก็บสำเนาก่อนลบ (export/archive ที่ลงนามหรือ checksum) หรือไม่ และเก็บที่ใด, (4) จะรายงานผลลัพธ์การลบอย่างไรให้ตรวจสอบย้อนกลับได้ (ต้องมี audit row ของการลบเองหรือไม่), (5) ข้อผูกพันทางกฎหมาย/สัญญาเรื่องระยะเก็บข้อมูล
+- **ทางเลือก:** ลบแถวเก่าตรง ๆ ตามอายุ; export แล้วลบ; ไม่ลบเลยและขยาย storage; partition ตามเดือนแล้ว drop partition
+- **เหตุผล:** การลบประวัติเป็น irreversible action ที่กระทบข้อพิสูจน์ด้านความปลอดภัย ถ้าเลือกผิดจะสูญเสียหลักฐานถาวร จึงต้องเป็นการตัดสินใจของผู้ดูแล ไม่ใช่ค่าที่เดาในโค้ด
+- **ผลกระทบ:** เมื่อได้คำตอบแล้ว งานที่จะตามมาคือ migration สำหรับ partition/archive, คำสั่ง CLI ที่ dry-run ก่อน, audit row ของการลบเอง, และเทสต์ที่ยืนยันว่าแถวที่ยังอยู่ในช่วง retention ไม่ถูกแตะ
+
 ## Cross-cutting invariants
 
 1. Backend เป็น source of truth; animation เป็น visualization เท่านั้น.

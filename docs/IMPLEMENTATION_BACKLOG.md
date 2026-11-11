@@ -33,8 +33,12 @@ Proxmox target or Docker/Compose stays in the "Remaining" line of P2 below.
 
 Batch 2 (queued, same rules — small, tested, shippable alone):
 
-11. Audit retention: write the owner decision first (who may prune, how long history is kept); do not add a
-    delete path before that decision exists.
+Batch 3 (queued, same rules):
+
+12. Dashboard: surface the platform tenant registry read-only, with the same "unverified = not ready" wording.
+13. Audit: expose the account rows in the operator runbook examples once a super-admin token flow exists.
+14. Onboarding: extend the manifest schema (test commands as data only) and keep `report_version` in sync.
+15. Compose smoke script that asserts `/health/ready` and a migration head match, runnable only where Docker exists.
 -->
 
 **Progress:** project registry, tenant/workspace boundary, membership RBAC and audit foundations are implemented and locally tested; Phase 2 exit criteria are not met.
@@ -55,6 +59,7 @@ Batch 2 (queued, same rules — small, tested, shippable alone):
 - **Implemented:** audit rows record the `request_id` of the request that produced them, correlating the audit trail with the access log.
 - **Implemented:** `?action=` filtering on the tenant and project audit readouts, validated against a strict `domain.event` pattern.
 - **Implemented:** `GET /api/v1/projects/{id}` is readable by tenant owners/admins with `role: null`, matching the tenant project listing.
+- **Decision recorded:** ADR-006 (audit retention) is Proposed, listing the questions the owner must answer before any delete path is written.
 - **Implemented:** super-admin `GET /api/v1/platform/tenants` registry view with member/project counts and a status filter.
 - **Implemented:** versioned onboarding report (`report_version: 1`) with a documented, test-guarded shape and a `--compact` single-line mode.
 - **Implemented:** project member listing is also available to tenant owners/admins, again without widening access for plain tenant members.
