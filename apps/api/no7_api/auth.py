@@ -4,7 +4,7 @@ from typing import Annotated, Any
 from urllib.parse import urlsplit
 
 import jwt
-from fastapi import Depends, HTTPException, status
+from fastapi import Depends, HTTPException, Request, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from jwt import PyJWKClient
 from jwt.exceptions import PyJWKClientConnectionError
@@ -13,11 +13,14 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from no7_api.database import get_db_session
 from no7_api.models import User
+from no7_api.rate_limit import FailureLimiter
 from no7_api.settings import Settings, get_settings
 
 bearer_scheme = HTTPBearer(auto_error=False)
 # Bound the credential before any base64/JWKS work; real tokens are far smaller.
 MAX_BEARER_TOKEN_LENGTH = 8192
+# Single-process failure throttle; see no7_api.rate_limit for the distributed limitation.
+AUTH_FAILURE_LIMITER = FailureLimiter()
 
 
 def oidc_is_configured(settings: Settings | None = None) -> bool:
@@ -79,7 +82,12 @@ async def verify_oidc_token(token: str, settings: Settings) -> dict[str, Any]:
     return await asyncio.to_thread(_decode_token, token, settings)
 
 
+def _client_key(request: Request) -> str:
+    return request.client.host if request.client and request.client.host else "unknown"
+
+
 async def get_current_user(
+    request: Request,
     credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer_scheme)],
     session: Annotated[AsyncSession, Depends(get_db_session)],
 ) -> User:
@@ -96,7 +104,17 @@ async def get_current_user(
             headers={"WWW-Authenticate": "Bearer"},
         )
 
+    client_key = _client_key(request)
+    retry_after = AUTH_FAILURE_LIMITER.retry_after(client_key)
+    if retry_after is not None:
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail="too_many_authentication_failures",
+            headers={"Retry-After": str(max(1, int(retry_after + 0.999)))},
+        )
+
     if len(credentials.credentials) > MAX_BEARER_TOKEN_LENGTH:
+        AUTH_FAILURE_LIMITER.record_failure(client_key)
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="invalid_identity_token",
@@ -111,6 +129,7 @@ async def get_current_user(
             detail="identity_provider_unavailable",
         ) from exc
     except jwt.PyJWTError as exc:
+        AUTH_FAILURE_LIMITER.record_failure(client_key)
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="invalid_identity_token",
@@ -135,4 +154,5 @@ async def get_current_user(
     user = result.scalar_one_or_none()
     if user is None or not user.is_active:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="user_not_provisioned")
+    AUTH_FAILURE_LIMITER.record_success(client_key)
     return user
