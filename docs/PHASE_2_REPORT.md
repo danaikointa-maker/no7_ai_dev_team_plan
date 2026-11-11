@@ -28,6 +28,8 @@
 - Deactivation refuses to orphan ownership: if the account is the last active owner of a tenant or project, `set_user_active` raises with up to five `tenant '…'`/`project '…'` names and asks for a transfer first, matching the last-owner rules enforced in the API.
 - Operators can retire an account without touching the database: `scripts/provision_user.py --subject <sub> --deactivate` (and `--reactivate`). Deactivation is reversible and keeps memberships, projects and audit history, while `get_current_user` already rejects an inactive account with 403 `user_not_provisioned`. The last active super administrator cannot be deactivated, mirroring the tenant/project last-owner guards, and repeating the same mode reports `changed: false` instead of failing.
 - Operator-only provisioning CLI creates regular accounts by default; `--super-admin` is explicit. It requires configured HTTPS OIDC and DB, preserves the exact OIDC `sub` (rejecting surrounding whitespace), and never accepts or prints bearer tokens. Email input is normalized and validated (single `@`, non-empty local/domain, no empty domain labels, no whitespace); display names are trimmed, limited to the 160-character column width and rejected if they contain control characters.
+- An empty `NO7_EXPOSE_DOCS=` (how env files and shells usually express "unset") is treated as absent instead of failing settings validation, so leaving the example value blank cannot stop the API from starting.
+- `/docs`, `/redoc` and `/openapi.json` are disabled automatically when `NO7_ENVIRONMENT` is `production`/`prod` (comparison is trimmed and case-insensitive), so an internet-facing deployment does not advertise its schema by default. `NO7_EXPOSE_DOCS=true|false` overrides either way for staging or an explicitly approved public schema.
 - Compose now applies Alembic migration before API startup; optional OIDC settings are environment-only. Dashboard displays whether OIDC verification is configured.
 
 ## Validation executed
@@ -35,7 +37,7 @@
 | Check | Result |
 |---|---|
 | Ruff lint/format | Passed for API, tests, and the new tenant migration |
-| pytest | Passed: 112 tests, 1 skipped; SQLite async integration coverage with foreign-key enforcement includes OIDC verification, project/tenant isolation, RBAC, membership/audit, ownership protection, revocation/reactivation provisioning rules, and bounded collection/member-list pagination |
+| pytest | Passed: 115 tests, 1 skipped; SQLite async integration coverage with foreign-key enforcement includes OIDC verification, project/tenant isolation, RBAC, membership/audit, ownership protection, revocation/reactivation provisioning rules, and bounded collection/member-list pagination |
 | Alembic PostgreSQL offline migration generation | Passed for both migrations, including tenant backfill and composite constraints; generated SQL with disposable test-only environment values |
 | `npm ci --workspace @no7/dashboard` / `npm audit` | Passed; 0 reported vulnerabilities |
 | Dashboard TypeScript/Vite build | Passed |
@@ -47,6 +49,7 @@
 | Onboarding report/CLI | The read-only report and CLI emit validated manifest data plus detection results, reject a manifest source that resolves outside the repository, and fail with exit code 2 without writing anything |
 | Audit request correlation | Every audit row records the request id that caused it; a client-supplied `X-Request-ID` is reused in both the response header and the stored details, and a generated id is used when the client sends none |
 | Audit action filter | `?action=` narrows both tenant and project audit readouts, rejects malformed actions with 422, and composes with pagination without widening visibility |
+| Documentation exposure | `docs_enabled` resolves `NO7_EXPOSE_DOCS` first, then disables docs for `production`/`prod`; the default app still serves `/openapi.json` and `/docs`, and an import under `NO7_ENVIRONMENT=production` returns 404 for `/docs`, `/redoc` and `/openapi.json` while `/api/v1/status` still answers |
 | Deactivation ownership guard | Deactivating the last active owner of a tenant or project fails with the affected names and a transfer-first instruction; once another active owner exists the deactivation succeeds |
 | Account deactivation | `set_user_active` deactivates/reactivates by OIDC subject, is idempotent, refuses the last active super admin, and leaves memberships/history untouched; the CLI exposes `--deactivate` and `--reactivate` and requires email/display name only when creating |
 | Access-log value safety | Path and method are stripped of control characters and truncated at 200 characters, so encoded newlines and 400-character paths cannot forge or flood log lines |

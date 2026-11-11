@@ -22,11 +22,32 @@ async def lifespan(_: FastAPI):
     yield
 
 
+PRODUCTION_ENVIRONMENTS = frozenset({"production", "prod"})
+
+
+def docs_enabled(settings: Any | None = None) -> bool:
+    """Interactive docs and the OpenAPI schema are discoverable; keep them off in production.
+
+    ``NO7_EXPOSE_DOCS`` wins when set, so an operator can force either state; otherwise docs are
+    disabled whenever ``NO7_ENVIRONMENT`` names production.
+    """
+    resolved = settings if settings is not None else get_settings()
+    if resolved.expose_docs is not None:
+        return resolved.expose_docs
+    return resolved.environment.strip().lower() not in PRODUCTION_ENVIRONMENTS
+
+
+_DOCS_URL = "/docs" if docs_enabled() else None
+
+
 app = FastAPI(
     title="No7 AI Dev Team API",
     version=__version__,
     description="Safe foundation API. Agent execution and production actions are disabled.",
     lifespan=lifespan,
+    docs_url=_DOCS_URL,
+    redoc_url="/redoc" if _DOCS_URL else None,
+    openapi_url="/openapi.json" if _DOCS_URL else None,
 )
 app.include_router(projects_router)
 app.include_router(tenants_router)
