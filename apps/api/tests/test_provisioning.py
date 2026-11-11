@@ -1,8 +1,9 @@
 import asyncio
 
 import pytest
-from no7_api.models import Base
+from no7_api.models import Base, User
 from no7_api.provisioning import provision_user
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 
@@ -46,6 +47,64 @@ def test_operator_provisioning_is_unique_and_role_limited() -> None:
                     display_name="Invalid role",
                     global_role="root",
                 )
+        await engine.dispose()
+
+    asyncio.run(scenario())
+
+
+def test_provisioning_rejects_malformed_emails_and_unsafe_display_names() -> None:
+    async def scenario():
+        engine = create_async_engine("sqlite+aiosqlite:///:memory:")
+        async with engine.begin() as connection:
+            await connection.run_sync(Base.metadata.create_all)
+        factory = async_sessionmaker(engine, expire_on_commit=False)
+        async with factory() as session:
+            for email in (
+                "",
+                "no-at-sign.example",
+                "@example.test",
+                "user@",
+                "user@@example.test",
+                "user@.example.test",
+                "user@example.test.",
+                "user@example..test",
+                "user name@example.test",
+            ):
+                with pytest.raises(ValueError, match="email address is invalid"):
+                    await provision_user(
+                        session,
+                        oidc_subject="subject-invalid-email",
+                        email=email,
+                        display_name="Invalid email",
+                    )
+
+            with pytest.raises(ValueError, match="at most 160 characters"):
+                await provision_user(
+                    session,
+                    oidc_subject="subject-long-name",
+                    email="long@example.test",
+                    display_name="n" * 161,
+                )
+
+            with pytest.raises(ValueError, match="control characters"):
+                await provision_user(
+                    session,
+                    oidc_subject="subject-control-name",
+                    email="control@example.test",
+                    display_name="Bad\tname",
+                )
+
+            assert (await session.scalars(select(User))).all() == []
+
+            user = await provision_user(
+                session,
+                oidc_subject="subject-valid",
+                email="valid@example.test",
+                display_name="  Padded Name  ",
+            )
+            assert user.email == "valid@example.test"
+            assert user.display_name == "Padded Name"
+
         await engine.dispose()
 
     asyncio.run(scenario())
