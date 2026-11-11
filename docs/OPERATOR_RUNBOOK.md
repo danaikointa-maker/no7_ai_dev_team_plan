@@ -84,6 +84,23 @@ curl -fsS -H "Authorization: Bearer $TOKEN" \
   "$NO7_API/api/v1/platform/audit?action_prefix=account.&limit=20"
 ```
 
+### Registry view for a super admin
+
+```bash
+curl -fsS -H "Authorization: Bearer $TOKEN" \
+  "$NO7_API/api/v1/platform/tenants?status=suspended"
+```
+
+Returns each tenant with `active_member_count` and `project_count`, so the operator can see what a
+suspended tenant would bring back before restoring it. `403 super_admin_required` for everyone else.
+
+### Member listings
+
+`GET /api/v1/tenants/{id}/members` and `GET /api/v1/projects/{id}/members` both accept `?role=` and
+`?account_active=true|false` on top of `limit`/`offset`. Use `?account_active=false` to find accounts that
+were deactivated but still hold a membership row. Project member listings are also readable by tenant
+owners/admins, not only project owners.
+
 ## 4. Backups (development stack only)
 
 ```bash
@@ -118,3 +135,5 @@ against the target.
   process needs a shared limiter before it is meaningful.
 - Production exposure remains disabled: `/docs`, `/redoc` and `/openapi.json` are off when
   `NO7_ENVIRONMENT` is production unless `NO7_EXPOSE_DOCS` overrides it.
+- Audit retention: there is no delete/prune path, on purpose. ADR-006 lists the questions the owner has to
+  answer before any code is written.
