@@ -4,10 +4,30 @@ from sqlalchemy import func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from no7_api.models import Project, ProjectMembership, Tenant, TenantMembership, User
+from no7_api.models import AuditLog, Project, ProjectMembership, Tenant, TenantMembership, User
+from no7_api.redaction import attach_request_id, sanitize_audit_details
 
 MAX_DISPLAY_NAME_LENGTH = 160
 OWNER_GUARD_SAMPLE = 5
+
+
+def _account_audit(
+    actor_user_id: UUID | None,
+    action: str,
+    user: User,
+    details: dict | None = None,
+) -> AuditLog:
+    """Account-level audit row: no tenant, no project, possibly no signed-in actor."""
+    payload = {"email": user.email, "global_role": user.global_role, **(details or {})}
+    return AuditLog(
+        actor_user_id=actor_user_id,
+        tenant_id=None,
+        project_id=None,
+        action=action,
+        resource_type="account",
+        resource_id=str(user.id),
+        details=sanitize_audit_details(attach_request_id(payload)),
+    )
 
 
 def _validated_email(value: str) -> str:
@@ -43,6 +63,7 @@ async def provision_user(
     email: str,
     display_name: str | None = None,
     global_role: str = "user",
+    actor_user_id: UUID | None = None,
 ) -> User:
     if oidc_subject != oidc_subject.strip():
         raise ValueError("OIDC subject must not have leading or trailing whitespace")
@@ -71,12 +92,32 @@ async def provision_user(
     )
     session.add(user)
     try:
+        await session.flush()
+        session.add(
+            _account_audit(
+                actor_user_id,
+                "account.provisioned",
+                user,
+                {"display_name": user.display_name},
+            )
+        )
         await session.commit()
     except IntegrityError as exc:
         await session.rollback()
         raise ValueError("user provisioning conflicted with an existing account") from exc
     await session.refresh(user)
     return user
+
+
+async def resolve_actor_user_id(session: AsyncSession, oidc_subject: str) -> UUID:
+    """Resolve an operator's `--actor-subject` to the account that will own the audit row."""
+    subject = oidc_subject.strip()
+    if not subject:
+        raise ValueError("actor subject is required")
+    user = await session.scalar(select(User).where(User.oidc_subject == subject))
+    if user is None:
+        raise ValueError("actor subject is not a provisioned account")
+    return user.id
 
 
 async def list_users(
@@ -105,6 +146,7 @@ async def set_user_active(
     *,
     oidc_subject: str,
     is_active: bool,
+    actor_user_id: UUID | None = None,
 ) -> tuple[User, bool]:
     """Activate or deactivate a provisioned account; returns the user and whether it changed.
 
@@ -133,6 +175,13 @@ async def set_user_active(
         if active_super_admins is not None and active_super_admins <= 1:
             raise ValueError("cannot deactivate the last active super administrator")
     user.is_active = is_active
+    session.add(
+        _account_audit(
+            actor_user_id,
+            "account.reactivated" if is_active else "account.deactivated",
+            user,
+        )
+    )
     await session.commit()
     await session.refresh(user)
     return user, True

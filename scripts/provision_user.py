@@ -7,7 +7,12 @@ import json
 
 from no7_api.auth import oidc_is_configured
 from no7_api.database import database_is_configured, get_engine, get_session_factory
-from no7_api.provisioning import list_users, provision_user, set_user_active
+from no7_api.provisioning import (
+    list_users,
+    provision_user,
+    resolve_actor_user_id,
+    set_user_active,
+)
 from no7_api.settings import get_settings
 
 
@@ -45,6 +50,13 @@ def parse_args() -> argparse.Namespace:
         help="Operator-friendly name; required when provisioning a new account",
     )
     parser.add_argument(
+        "--actor-subject",
+        help=(
+            "OIDC subject of the operator performing this change; attributed in the account audit "
+            "row. Without it the row records no actor."
+        ),
+    )
+    parser.add_argument(
         "--super-admin",
         action="store_true",
         help="Grant global super-admin access; use only for an explicitly approved operator",
@@ -69,6 +81,7 @@ def parse_args() -> argparse.Namespace:
                 ("--email", args.email),
                 ("--display-name", args.display_name),
                 ("--super-admin", args.super_admin),
+                ("--actor-subject", args.actor_subject),
                 ("--deactivate", args.deactivate),
                 ("--reactivate", args.reactivate),
             )
@@ -86,6 +99,15 @@ def parse_args() -> argparse.Namespace:
     if not args.deactivate and not args.reactivate and not (args.email and args.display_name):
         parser.error("--email and --display-name are required to provision a new account")
     return args
+
+
+async def _actor(session, actor_subject: str | None):
+    if not actor_subject:
+        return None
+    try:
+        return await resolve_actor_user_id(session, actor_subject)
+    except ValueError as exc:
+        raise SystemExit(str(exc)) from exc
 
 
 async def run() -> None:
@@ -119,10 +141,12 @@ async def run() -> None:
 
     if args.deactivate or args.reactivate:
         async with get_session_factory()() as session:
+            actor_user_id = await _actor(session, args.actor_subject)
             user, changed = await set_user_active(
                 session,
                 oidc_subject=args.subject,
                 is_active=args.reactivate,
+                actor_user_id=actor_user_id,
             )
         payload = {
             "id": str(user.id),
@@ -133,12 +157,14 @@ async def run() -> None:
         }
     else:
         async with get_session_factory()() as session:
+            actor_user_id = await _actor(session, args.actor_subject)
             user = await provision_user(
                 session,
                 oidc_subject=args.subject,
                 email=args.email,
                 display_name=args.display_name,
                 global_role="super_admin" if args.super_admin else "user",
+                actor_user_id=actor_user_id,
             )
         payload = {
             "id": str(user.id),
