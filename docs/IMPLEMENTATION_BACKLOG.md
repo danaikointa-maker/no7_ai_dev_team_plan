@@ -69,8 +69,9 @@ Batch 5 outcome (items 20-33, all merged; every item kept the system working and
 - 34 this close-out: the queue above is complete and the next items need something from outside the repo.
 
 Batch 5 follow-ups landed after the close-out: 35 gave the dashboard its first tests (`node --test` on the
-registry helpers), 36 added the in-memory operator token panel that reads the tenant registry, and 37 reuses
-that token for the membership-scoped Projects panel.
+registry helpers), 36 added the in-memory operator token panel that reads the tenant registry, 37 reuses
+that token for the membership-scoped Projects panel, and 38 added `--check-fail-closed` to the smoke check
+so the target bring-up records that authentication actually refuses, not just that the process is alive.
 
 Batch 6 needs an owner input or the target machine, in this order:
 

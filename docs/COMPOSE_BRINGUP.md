@@ -90,8 +90,14 @@ Run it **inside the API container**: that is the only place with both a reachabl
 
 ```bash
 docker compose -f infra/compose.yaml --env-file .env exec -T api \
-  python scripts/smoke_check.py --base-url http://127.0.0.1:8000 --check-migrations
+  python scripts/smoke_check.py --base-url http://127.0.0.1:8000 --check-migrations \
+  --check-fail-closed
 ```
+
+`--check-fail-closed` is the step that proves authentication is actually on in this deployment: it calls four
+protected `GET` routes without a usable token and records the refusal code each one returned. Record that
+output next to the readiness output — "the API answered 401/503 `identity_provider_not_configured` on all
+four" is the evidence, "the dashboard looked fine" is not.
 
 `apps/api/Dockerfile` copies `scripts/smoke_check.py`, `alembic.ini` and `infra/migrations` into the image, so
 the six checks run unchanged there: `health_live`, `health_ready` (every dependency `available`),

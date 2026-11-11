@@ -225,6 +225,7 @@ def test_unreachable_api_is_one_failed_check_not_a_traceback(capsys, monkeypatch
     assert payload["ok"] is False
     assert [check["name"] for check in payload["checks"]] == [
         "http_reachable",
+        "fail_closed_me",  # skipped, because --check-fail-closed was not requested
         "migrations_at_head",
     ]
     assert "connection refused" in payload["checks"][0]["detail"]
@@ -283,3 +284,92 @@ def test_api_image_ships_what_the_documented_bringup_runs():
     guide = (repo_root / "docs" / "COMPOSE_BRINGUP.md").read_text(encoding="utf-8")
     command = "python scripts/smoke_check.py --base-url http://127.0.0.1:8000"
     assert f"{command} --check-migrations" in guide
+
+
+def probe_fetch(responses, seen):
+    def fetch(url: str, **kwargs):
+        path = url.split("://", 1)[1].split("/", 1)[1]
+        seen.append((path, kwargs.get("headers")))
+        return responses[path]
+
+    return fetch
+
+
+CLOSED = {
+    "api/v1/me": (401, {"detail": "bearer_token_required"}),
+    "api/v1/platform/tenants": (503, {"detail": "identity_provider_not_configured"}),
+    "api/v1/tenants": (503, {"detail": "identity_provider_not_configured"}),
+    "api/v1/projects": (401, {"detail": "invalid_identity_token"}),
+}
+
+
+def test_fail_closed_passes_when_every_protected_route_refuses() -> None:
+    module = load_smoke_check()
+    seen: list = []
+    checks = module.check_fail_closed("http://api.test", fetch=probe_fetch(CLOSED, seen))
+
+    assert {check["name"]: check["status"] for check in checks} == {
+        "fail_closed_me": "ok",
+        "fail_closed_platform_tenants": "ok",
+        "fail_closed_tenants": "ok",
+        "fail_closed_bogus_token": "ok",
+    }
+    # Only the bogus-token probe sends Authorization, and it is a constant, never a real token.
+    sent = [(path, headers) for path, headers in seen if headers]
+    assert sent == [("api/v1/projects", {"Authorization": f"Bearer {module.BOGUS_TOKEN}"})]
+
+
+def test_fail_closed_reports_an_open_route_as_failed() -> None:
+    module = load_smoke_check()
+    open_registry = {**CLOSED, "api/v1/platform/tenants": (200, [])}
+    checks = module.check_fail_closed("http://api.test", fetch=probe_fetch(open_registry, []))
+    by_name = {check["name"]: check for check in checks}
+    assert by_name["fail_closed_platform_tenants"]["status"] == "failed"
+    assert "http 200" in by_name["fail_closed_platform_tenants"]["detail"]
+    assert by_name["fail_closed_me"]["status"] == "ok"
+
+
+def test_fail_closed_rejects_unknown_reason_codes_and_wrong_statuses() -> None:
+    module = load_smoke_check()
+    odd = {
+        **CLOSED,
+        "api/v1/me": (401, {"detail": "unauthorized"}),
+        "api/v1/tenants": (405, {"detail": "bearer_token_required"}),
+    }
+    checks = module.check_fail_closed("http://api.test", fetch=probe_fetch(odd, []))
+    by_name = {check["name"]: check for check in checks}
+    assert by_name["fail_closed_me"]["status"] == "failed"
+    assert "unauthorized" in by_name["fail_closed_me"]["detail"]
+    assert by_name["fail_closed_tenants"]["status"] == "failed"
+
+
+def test_main_marks_fail_closed_skipped_unless_requested(capsys, monkeypatch) -> None:
+    module = load_smoke_check()
+    healthy = fake_fetch(
+        {
+            "health/live": (200, {"status": "alive"}),
+            "health/ready": (200, READY),
+            "api/v1/status": (200, STATUS),
+        }
+    )
+    monkeypatch.setattr(module, "fetch_json", healthy)
+    monkeypatch.setattr(module, "fetch_headers", header_fetch(GOOD_HEADERS))
+
+    assert module.main(["--base-url", "http://api.test"]) == 0
+    payload = json.loads(capsys.readouterr().out)
+    skipped = [check for check in payload["checks"] if check["name"] == "fail_closed_me"]
+    assert skipped == [
+        {
+            "name": "fail_closed_me",
+            "status": "skipped",
+            "detail": "--check-fail-closed was not requested",
+        }
+    ]
+
+
+def test_fail_closed_skips_when_no_database_reaches_the_auth_step() -> None:
+    module = load_smoke_check()
+    unconfigured = {path: (503, {"detail": "database_not_configured"}) for path in CLOSED}
+    checks = module.check_fail_closed("http://api.test", fetch=probe_fetch(unconfigured, []))
+    assert [check["status"] for check in checks] == ["skipped"] * 4
+    assert "authentication was not exercised" in checks[0]["detail"]
