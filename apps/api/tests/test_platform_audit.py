@@ -5,9 +5,9 @@ from httpx import ASGITransport, AsyncClient
 from no7_api import main
 from no7_api.auth import get_current_user
 from no7_api.database import get_db_session
-from no7_api.models import AuditLog, Base, User
+from no7_api.models import AuditLog, Base, TenantMembership, User
 from no7_api.provisioning import provision_user, set_user_active
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 
@@ -160,5 +160,61 @@ def test_platform_audit_rows_are_re_sanitized_on_read() -> None:
             legacy = next(row for row in rows if row["resource_id"] == "legacy")
             assert "api_token" not in legacy["details"]
             assert len(legacy["details"]["note"]) < 400
+
+    asyncio.run(scenario())
+
+
+def test_platform_tenant_registry_reports_size_and_status_for_super_admins() -> None:
+    async def scenario():
+        async with platform_test_app() as (client, active_user, _operator, factory):
+            first = await client.post("/api/v1/tenants", json={"name": "Alpha"})
+            assert first.status_code == 201
+            first_id = first.json()["id"]
+            second = await client.post("/api/v1/tenants", json={"name": "Beta"})
+            assert second.status_code == 201
+
+            async with factory() as session:
+                members = await session.scalar(select(func.count()).select_from(TenantMembership))
+                assert members == 2  # one owner membership per tenant
+
+            project = await client.post(
+                "/api/v1/projects", json={"tenant_id": first_id, "name": "Alpha project"}
+            )
+            assert project.status_code == 201
+
+            registry = await client.get("/api/v1/platform/tenants")
+            assert registry.status_code == 200
+            by_name = {row["name"]: row for row in registry.json()}
+            assert set(by_name) == {"Alpha", "Beta"}
+            assert by_name["Alpha"]["active_member_count"] == 1
+            assert by_name["Alpha"]["project_count"] == 1
+            assert by_name["Alpha"]["status"] == "active"
+            assert by_name["Beta"]["project_count"] == 0
+
+            suspended = await client.patch(
+                f"/api/v1/tenants/{first_id}/status", json={"status": "suspended"}
+            )
+            assert suspended.status_code == 200
+
+            only_suspended = await client.get(
+                "/api/v1/platform/tenants", params={"status": "suspended"}
+            )
+            assert [row["name"] for row in only_suspended.json()] == ["Alpha"]
+            assert only_suspended.json()[0]["project_count"] == 1
+
+            only_active = await client.get("/api/v1/platform/tenants", params={"status": "active"})
+            assert [row["name"] for row in only_active.json()] == ["Beta"]
+
+            assert (
+                await client.get("/api/v1/platform/tenants", params={"status": "retired"})
+            ).status_code == 422
+            assert (
+                await client.get("/api/v1/platform/tenants", params={"limit": 201})
+            ).status_code == 422
+
+            active_user["subject"] = "platform|member"
+            forbidden = await client.get("/api/v1/platform/tenants")
+            assert forbidden.status_code == 403
+            assert forbidden.json()["detail"] == "super_admin_required"
 
     asyncio.run(scenario())
