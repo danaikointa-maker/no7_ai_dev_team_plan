@@ -11,6 +11,9 @@ Two groups of checks:
   dependency as `available`; a `503` is a failure even if the process is alive.
 * Headers — the security headers the API sets on every response (`no-store`, `nosniff`, `DENY`,
   `no-referrer`) must still be there, so a proxy that strips them is caught here.
+* Fail-closed — protected `GET` routes must refuse an unauthenticated or nonsense-token request with
+  a known reason code. This catches a deployment where authentication was switched off or a proxy
+  started answering for the API; it is optional (`--check-fail-closed`) and never writes.
 * Alembic — the database revision reported by `alembic current` must equal the script head.
   This needs a reachable database, so it is optional (`--check-migrations`).
 
@@ -36,9 +39,14 @@ Fetcher = Callable[[str], tuple[int, Any]]
 HeaderFetcher = Callable[[str], tuple[int, dict[str, str]]]
 
 
-def fetch_json(url: str, timeout: float = HTTP_TIMEOUT_SECONDS) -> tuple[int, Any]:
+def fetch_json(
+    url: str,
+    timeout: float = HTTP_TIMEOUT_SECONDS,
+    headers: dict[str, str] | None = None,
+) -> tuple[int, Any]:
     """GET a JSON document. HTTP error statuses are returned, not raised."""
-    request = urllib.request.Request(url, headers={"Accept": "application/json"})
+    request_headers = {"Accept": "application/json", **(headers or {})}
+    request = urllib.request.Request(url, headers=request_headers)
     try:
         with urllib.request.urlopen(request, timeout=timeout) as response:
             return response.status, json.loads(response.read().decode("utf-8") or "{}")
@@ -200,6 +208,65 @@ def check_migrations(
     ]
 
 
+# Reason codes the API may answer a refused request with. Anything else — especially a 2xx — means
+# the route is not actually protected on this deployment.
+REFUSAL_CODES = frozenset(
+    {
+        "bearer_token_required",
+        "identity_provider_not_configured",
+        "invalid_identity_token",
+        "too_many_authentication_failures",
+        "user_not_provisioned",
+    }
+)
+REFUSAL_STATUSES = frozenset({401, 403, 429, 503})
+
+BOGUS_TOKEN = "smoke-check-not-a-jwt"
+
+
+def check_fail_closed(base_url: str, fetch: Fetcher | None = None) -> list[dict[str, str]]:
+    """Protected routes must refuse an unauthenticated caller, and say why.
+
+    Only `GET` routes are probed: a write probe would create data if authentication were broken,
+    which is exactly the failure this check is meant to report safely.
+    """
+    fetch = fetch or fetch_json
+    base = base_url.rstrip("/")
+    probes = [
+        ("fail_closed_me", f"{base}/api/v1/me", None),
+        ("fail_closed_platform_tenants", f"{base}/api/v1/platform/tenants", None),
+        ("fail_closed_tenants", f"{base}/api/v1/tenants", None),
+        ("fail_closed_bogus_token", f"{base}/api/v1/projects", f"Bearer {BOGUS_TOKEN}"),
+    ]
+    results: list[dict[str, str]] = []
+    for name, url, authorization in probes:
+        headers = {"Authorization": authorization} if authorization else None
+        status, raw = fetch(url, headers=headers) if headers else fetch(url)
+        payload = _mapping(raw)
+        code = payload.get("detail")
+        if code == "database_not_configured":
+            # The route never reached the auth step, so the probe proves nothing either way.
+            # Reported as skipped, never as ok; `health_ready` already fails in this state.
+            results.append(
+                {
+                    "name": name,
+                    "status": "skipped",
+                    "detail": "database_not_configured: authentication was not exercised",
+                }
+            )
+            continue
+        refused = status in REFUSAL_STATUSES and code in REFUSAL_CODES
+        results.append(
+            _check(
+                name,
+                refused,
+                f"http {status} code={code!r} "
+                f"(expected one of {sorted(REFUSAL_CODES)} with http {sorted(REFUSAL_STATUSES)})",
+            )
+        )
+    return results
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
@@ -212,6 +279,11 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="also require the database revision to equal the Alembic head (needs a database)",
     )
+    parser.add_argument(
+        "--check-fail-closed",
+        action="store_true",
+        help="also require protected GET routes to refuse unauthenticated or bogus-token calls",
+    )
     return parser
 
 
@@ -221,6 +293,25 @@ def main(argv: list[str] | None = None) -> int:
         checks = check_http(args.base_url) + check_security_headers(args.base_url)
     except OSError as error:  # nothing answered: one honest failure, not a traceback
         checks = [_check("http_reachable", False, f"{type(error).__name__}: {error}")]
+    if args.check_fail_closed:
+        try:
+            checks.extend(check_fail_closed(args.base_url))
+        except OSError as error:
+            checks.append(
+                {
+                    "name": "fail_closed_me",
+                    "status": "failed",
+                    "detail": f"{type(error).__name__}: {error}",
+                }
+            )
+    else:
+        checks.append(
+            {
+                "name": "fail_closed_me",
+                "status": "skipped",
+                "detail": "--check-fail-closed was not requested",
+            }
+        )
     if args.check_migrations:
         try:
             checks.extend(check_migrations(script_head(), database_revision()))
