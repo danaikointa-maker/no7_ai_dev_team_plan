@@ -63,6 +63,7 @@ Batch 5 (running):
 - 27 shipped: the dashboard readiness panel re-checks every 30 s, shows the last check time and cannot
   overlap two request pairs.
 - 28 shipped: the destructive restore is one transaction (`--single-transaction`).
+- 29 shipped: readiness failures are logged server-side by exception class; the public body stays coarse.
 -->
 
 **Progress:** project registry, tenant/workspace boundary, membership RBAC and audit foundations are implemented and locally tested; Phase 2 exit criteria are not met.
