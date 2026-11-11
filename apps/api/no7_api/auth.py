@@ -1,4 +1,5 @@
 import asyncio
+import logging
 from functools import lru_cache
 from typing import Annotated, Any
 from urllib.parse import urlsplit
@@ -15,6 +16,8 @@ from no7_api.database import get_db_session
 from no7_api.models import User
 from no7_api.rate_limit import FailureLimiter
 from no7_api.settings import Settings, get_settings
+
+auth_logger = logging.getLogger("no7_api.auth")
 
 bearer_scheme = HTTPBearer(auto_error=False)
 # Bound the credential before any base64/JWKS work; real tokens are far smaller.
@@ -86,6 +89,25 @@ def _client_key(request: Request) -> str:
     return request.client.host if request.client and request.client.host else "unknown"
 
 
+def _auth_failure(
+    status_code: int,
+    code: str,
+    headers: dict[str, str] | None = None,
+) -> HTTPException:
+    """Log why authentication/authorization failed, then hand back the exception to raise.
+
+    Only the stable reason code is logged: never the bearer token, the subject or other claims, so
+    the log stays safe to ship and still explains a stream of 401/403 responses.
+    """
+    auth_logger.warning(
+        "authentication_failed code=%s status=%s",
+        code,
+        status_code,
+        extra={"auth_failure": code, "status": status_code},
+    )
+    return HTTPException(status_code=status_code, detail=code, headers=headers)
+
+
 async def get_current_user(
     request: Request,
     credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer_scheme)],
@@ -93,66 +115,58 @@ async def get_current_user(
 ) -> User:
     settings = get_settings()
     if not oidc_is_configured(settings):
-        raise HTTPException(
-            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail="identity_provider_not_configured",
-        )
+        raise _auth_failure(status.HTTP_503_SERVICE_UNAVAILABLE, "identity_provider_not_configured")
     if credentials is None or credentials.scheme.lower() != "bearer":
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="bearer_token_required",
+        raise _auth_failure(
+            status.HTTP_401_UNAUTHORIZED,
+            "bearer_token_required",
             headers={"WWW-Authenticate": "Bearer"},
         )
 
     client_key = _client_key(request)
     retry_after = AUTH_FAILURE_LIMITER.retry_after(client_key)
     if retry_after is not None:
-        raise HTTPException(
-            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
-            detail="too_many_authentication_failures",
+        raise _auth_failure(
+            status.HTTP_429_TOO_MANY_REQUESTS,
+            "too_many_authentication_failures",
             headers={"Retry-After": str(max(1, int(retry_after + 0.999)))},
         )
 
     if len(credentials.credentials) > MAX_BEARER_TOKEN_LENGTH:
         AUTH_FAILURE_LIMITER.record_failure(client_key)
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="invalid_identity_token",
+        raise _auth_failure(
+            status.HTTP_401_UNAUTHORIZED,
+            "invalid_identity_token",
             headers={"WWW-Authenticate": "Bearer"},
         )
 
     try:
         claims = await verify_oidc_token(credentials.credentials, settings)
     except PyJWKClientConnectionError as exc:
-        raise HTTPException(
-            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail="identity_provider_unavailable",
+        raise _auth_failure(
+            status.HTTP_503_SERVICE_UNAVAILABLE, "identity_provider_unavailable"
         ) from exc
     except jwt.PyJWTError as exc:
         AUTH_FAILURE_LIMITER.record_failure(client_key)
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="invalid_identity_token",
+        raise _auth_failure(
+            status.HTTP_401_UNAUTHORIZED,
+            "invalid_identity_token",
             headers={"WWW-Authenticate": "Bearer"},
         ) from exc
     except Exception as exc:
-        raise HTTPException(
-            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail="identity_provider_unavailable",
+        raise _auth_failure(
+            status.HTTP_503_SERVICE_UNAVAILABLE, "identity_provider_unavailable"
         ) from exc
 
     subject = claims.get("sub")
     if not isinstance(subject, str) or not subject:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="invalid_identity_subject",
-        )
+        raise _auth_failure(status.HTTP_401_UNAUTHORIZED, "invalid_identity_subject")
     if claims.get("email_verified") is False:
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="verified_email_required")
+        raise _auth_failure(status.HTTP_403_FORBIDDEN, "verified_email_required")
 
     result = await session.execute(select(User).where(User.oidc_subject == subject))
     user = result.scalar_one_or_none()
     if user is None or not user.is_active:
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="user_not_provisioned")
+        raise _auth_failure(status.HTTP_403_FORBIDDEN, "user_not_provisioned")
     AUTH_FAILURE_LIMITER.record_success(client_key)
     return user
