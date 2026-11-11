@@ -317,12 +317,13 @@ def test_database_readiness_reports_close_failure_as_unavailable(monkeypatch) ->
 
 
 def test_readiness_reports_redis_client_construction_failure_as_unavailable(monkeypatch) -> None:
-    monkeypatch.setattr(main, "get_settings", lambda: Settings(redis_url="invalid redis url"))
+    # The scheme is validated by Settings now, so a construction failure is simulated at the client.
+    monkeypatch.setattr(main, "get_settings", lambda: Settings(redis_url="redis://cache:6379/0"))
 
     class InvalidRedis:
         @staticmethod
         def from_url(_url, **_kwargs):
-            raise ValueError("invalid Redis URL")
+            raise ValueError("could not parse Redis URL")
 
     monkeypatch.setattr(main, "Redis", InvalidRedis)
 
@@ -493,6 +494,18 @@ def test_default_app_serves_the_schema_and_docs() -> None:
             assert docs.status_code == 200
 
     asyncio.run(scenario())
+
+
+def test_redis_url_is_validated_at_startup_not_at_readiness() -> None:
+    from pydantic import ValidationError
+
+    assert Settings(redis_url=" rediss://cache:6380/0 ").redis_url == "rediss://cache:6380/0"
+    assert Settings(redis_url="   ").redis_url is None
+    assert Settings(redis_url=None).redis_url is None
+
+    for typo in ("htp://cache:6379", "cache:6379", "http://cache:6379"):
+        with pytest.raises(ValidationError, match="redis://"):
+            Settings(redis_url=typo)
 
 
 def test_blank_expose_docs_setting_is_treated_as_unset() -> None:

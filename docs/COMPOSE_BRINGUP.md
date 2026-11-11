@@ -158,6 +158,7 @@ this stack stays "documented, not run".
 | Symptom | Likely cause | Next step |
 | --- | --- | --- |
 | `Set NO7_POSTGRES_PASSWORD in .env` | No `.env`, or the variable is empty | §Preconditions: create and edit `.env` |
+| `NO7_REDIS_URL must start with redis:// or rediss://` at start | The Redis URL has a typo or another scheme | Fix the value in `.env`; the process refuses to start rather than failing readiness later |
 | `migrate` exits non-zero, `api` never starts | Migration failure; `api` waits on `service_completed_successfully` on purpose | Read `logs migrate`; fix the migration or the connection settings, never bypass the gate |
 | `api` restarts, `/health/ready` returns `503` with `database: unavailable` | Wrong host/port/password, or PostgreSQL still starting | `logs postgres`, then re-run `up -d`; `/health/live` staying `alive` during this is expected |
 | Readiness shows `redis: unavailable` | Redis container unhealthy | `logs redis`; the stack does not fall back to in-process state |

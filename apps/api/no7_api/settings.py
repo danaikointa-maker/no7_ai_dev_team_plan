@@ -22,6 +22,20 @@ class Settings(BaseSettings):
     oidc_jwks_url: str | None = None
     config_path: str = "config/team.example.yaml"
 
+    @field_validator("redis_url", mode="before")
+    @classmethod
+    def redis_url_scheme(cls, value: Any) -> Any:
+        # A typo such as `htp://redis:6379` would otherwise surface only as an unexplained
+        # readiness failure long after the process started.
+        if not isinstance(value, str):
+            return value
+        trimmed = value.strip()
+        if not trimmed:
+            return None
+        if not trimmed.lower().startswith(("redis://", "rediss://")):
+            raise ValueError("NO7_REDIS_URL must start with redis:// or rediss://")
+        return trimmed
+
     @field_validator("expose_docs", mode="before")
     @classmethod
     def blank_means_default(cls, value: Any) -> Any:
