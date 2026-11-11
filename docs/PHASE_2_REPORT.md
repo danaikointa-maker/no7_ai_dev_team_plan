@@ -23,6 +23,7 @@
 - The audit readouts sanitize `details` again on the way out, so rows written before the write-side guard existed (or by an older deployment) cannot leak keys like `api_token`/`password` or return oversized strings; the same truncation limits apply on read.
 - Audit rows now carry the correlation id of the request that produced them in `details.request_id`, taken from a context variable set by the request middleware. The value is the same `X-Request-ID` returned in the response and written to the access log, so an operator can join an audit entry to its log line (and vice versa) without a schema change. Client-supplied ids are already constrained to `[A-Za-z0-9._-]{8,64}` before they are accepted.
 - The time window is closed with `?until=<ISO-8601>`, so an operator can request an exact period (e.g. an incident window). Both bounds require a timezone (422 `since_must_include_timezone` / `until_must_include_timezone`) and an inverted window answers 422 `invalid_audit_window` before any tenant/project lookup happens.
+- Both audit readouts accept `?actor_user_id=<uuid>` (invalid values 422), so an operator can follow one account across a trail without pulling the whole page. It composes with `action`, `request_id`, `resource_type`, the `since`/`until` window and pagination.
 - Both audit readouts accept `?resource_type=tenant|project` (invalid values 422), which lets a tenant owner separate tenant-level membership events from project events in the same trail; the project readout only ever contains `project` rows, so the other value returns an empty list.
 - Both audit readouts accept `?since=<ISO-8601>` to start from a point in time, which the composite `(tenant_id, created_at, id)`/`(project_id, created_at, id)` indexes can serve as a range scan. A timezone is mandatory: a naive timestamp answers 422 `since_must_include_timezone` instead of letting the database guess the server's local clock.
 - Both audit readouts accept `?request_id=<id>` (validated against the same `[A-Za-z0-9._-]{8,64}` pattern as inbound correlation ids, 422 otherwise), so an operator can ask "what did this request change?" by querying `details.request_id`; it composes with `?action=` and pagination, and keeps the tenant/project scope checks. The predicate compiles to `->>` on PostgreSQL and `json_extract` on SQLite.
@@ -49,7 +50,7 @@
 | Check | Result |
 |---|---|
 | Ruff lint/format | Passed for API, tests, and the new tenant migration |
-| pytest | Passed: 125 tests, 1 skipped; SQLite async integration coverage with foreign-key enforcement includes OIDC verification, project/tenant isolation, RBAC, membership/audit, ownership protection, revocation/reactivation provisioning rules, and bounded collection/member-list pagination |
+| pytest | Passed: 126 tests, 1 skipped; SQLite async integration coverage with foreign-key enforcement includes OIDC verification, project/tenant isolation, RBAC, membership/audit, ownership protection, revocation/reactivation provisioning rules, and bounded collection/member-list pagination |
 | Alembic PostgreSQL offline migration generation | Passed for both migrations, including tenant backfill and composite constraints; generated SQL with disposable test-only environment values |
 | `npm ci --workspace @no7/dashboard` / `npm audit` | Passed; 0 reported vulnerabilities |
 | Dashboard TypeScript/Vite build | Passed |
@@ -63,6 +64,7 @@
 | Project detail for tenant admins | A tenant admin opens a project they do not belong to with `role: null` and the same id the listing returns; after demotion the same call is 404 `project_not_found`; the owner still sees `role: owner` |
 | Project audit for tenant admins | A tenant admin with no project membership reads the project audit successfully, a plain tenant member gets 404 `project_not_found` (no disclosure), and the project owner keeps access |
 | Tenant project listing | A tenant owner sees both their own project (`role: owner`) and a project created by an admin (`role: null`), `?status=archived` narrows the list, and a demoted member gets 403 `tenant_role_insufficient` |
+| Audit actor filter | `?actor_user_id=` returns only the admin's `project.created` row, the owner's two rows, an empty list when combined with an action that account never performed, and 422 for a non-UUID value |
 | Audit resource-type filter | `?resource_type=` returns only tenant or only project rows on the tenant readout, the project readout returns nothing for `tenant`, and an unknown value is 422 |
 | Audit time window bounds | `until=` restricts to older rows (the 2020 row is the only match in a past-only window), an inverted window is 422 `invalid_audit_window`, and a naive `until` is 422 `until_must_include_timezone` |
 | Audit time window | `?since=` excludes older rows (a 2020 row disappears from a one-day window), a future window returns nothing, a naive timestamp is 422 `since_must_include_timezone` and a non-ISO value is 422 |

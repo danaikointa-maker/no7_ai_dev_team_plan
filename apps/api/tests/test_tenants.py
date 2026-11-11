@@ -699,3 +699,58 @@ def test_tenant_admins_can_enumerate_every_project_in_their_tenant() -> None:
             assert forbidden.json()["detail"] == "tenant_role_insufficient"
 
     asyncio.run(scenario())
+
+
+def test_tenant_audit_log_can_be_filtered_by_actor() -> None:
+    async def scenario():
+        async with tenant_test_app() as (client, active_user, user_a, user_b, _factory):
+            tenant = (await client.post("/api/v1/tenants", json={"name": "Actor trail"})).json()
+            tenant_id = tenant["id"]
+            await client.post(
+                f"/api/v1/tenants/{tenant_id}/members",
+                json={"user_id": str(user_b.id), "role": "admin"},
+            )
+
+            active_user["id"] = user_b.id
+            created = await client.post(
+                "/api/v1/projects",
+                json={"tenant_id": tenant_id, "name": "Admin project"},
+            )
+            assert created.status_code == 201
+
+            active_user["id"] = user_a.id
+            whole_trail = await client.get(f"/api/v1/tenants/{tenant_id}/audit")
+            assert {row["actor_user_id"] for row in whole_trail.json()} == {
+                str(user_a.id),
+                str(user_b.id),
+            }
+
+            by_admin = await client.get(
+                f"/api/v1/tenants/{tenant_id}/audit",
+                params={"actor_user_id": str(user_b.id)},
+            )
+            assert [row["action"] for row in by_admin.json()] == ["project.created"]
+            assert by_admin.json()[0]["actor_user_id"] == str(user_b.id)
+
+            by_owner = await client.get(
+                f"/api/v1/tenants/{tenant_id}/audit",
+                params={"actor_user_id": str(user_a.id)},
+            )
+            assert [row["action"] for row in by_owner.json()] == [
+                "tenant.member_added",
+                "tenant.created",
+            ]
+
+            combined = await client.get(
+                f"/api/v1/tenants/{tenant_id}/audit",
+                params={"actor_user_id": str(user_b.id), "action": "tenant.created"},
+            )
+            assert combined.json() == []
+
+            for invalid in ("not-a-uuid", ""):
+                rejected = await client.get(
+                    f"/api/v1/tenants/{tenant_id}/audit", params={"actor_user_id": invalid}
+                )
+                assert rejected.status_code == 422
+
+    asyncio.run(scenario())

@@ -8,6 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from no7_api.audit import (
     AuditActionFilter,
+    AuditActorFilter,
     AuditRequestIdFilter,
     AuditResourceTypeFilter,
     AuditSinceFilter,
@@ -473,6 +474,7 @@ async def list_tenant_audit_log(
     action: AuditActionFilter = None,
     request_id: AuditRequestIdFilter = None,
     resource_type: AuditResourceTypeFilter = None,
+    actor_user_id: AuditActorFilter = None,
     since: AuditSinceFilter = None,
     until: AuditUntilFilter = None,
     limit: PageLimit = DEFAULT_PAGE_SIZE,
@@ -489,6 +491,8 @@ async def list_tenant_audit_log(
         statement = statement.where(AuditLog.details["request_id"].as_string() == request_id)
     if resource_type is not None:
         statement = statement.where(AuditLog.resource_type == resource_type)
+    if actor_user_id is not None:
+        statement = statement.where(AuditLog.actor_user_id == actor_user_id)
     if since is not None:
         statement = statement.where(AuditLog.created_at >= since)
     if until is not None:

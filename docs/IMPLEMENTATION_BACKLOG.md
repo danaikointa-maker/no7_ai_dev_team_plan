@@ -48,6 +48,7 @@
 - **Implemented:** project audit readout is also available to tenant owners/admins, without widening access for plain tenant members.
 - **Implemented:** `GET /api/v1/tenants/{tenant_id}/projects` for tenant owners/admins, exposing projects they are not a member of with `role: null`.
 - **Implemented:** `?resource_type=tenant|project` filtering on the audit readouts.
+- **Implemented:** `?actor_user_id=` filtering on the audit readouts, so one account can be followed across a trail.
 - **Implemented:** authentication/authorization failures are logged with a reason code only (no token, subject or claims).
 - **Implemented:** audit readouts re-sanitize `details`, covering rows persisted before the write-side redaction guard existed.
 - **Implemented:** last-owner guards (API demotion/removal and operator deactivation) count only owners whose account is active, so a deactivated co-owner cannot mask an orphaned tenant or project.

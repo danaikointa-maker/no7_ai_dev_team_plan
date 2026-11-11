@@ -2,6 +2,7 @@
 
 from datetime import datetime
 from typing import Annotated, Literal
+from uuid import UUID
 
 from fastapi import HTTPException, Query
 
@@ -40,6 +41,15 @@ AuditSinceFilter = Annotated[
             "Only entries created at or after this ISO-8601 timestamp. A timezone is required "
             "so the window cannot be shifted by the server's local clock."
         ),
+    ),
+]
+
+
+AuditActorFilter = Annotated[
+    UUID | None,
+    Query(
+        alias="actor_user_id",
+        description="Return only entries whose actor is this user id.",
     ),
 ]
 
