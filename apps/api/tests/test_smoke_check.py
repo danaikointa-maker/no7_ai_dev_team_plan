@@ -175,3 +175,25 @@ def test_main_reports_skipped_migrations_and_exit_codes(capsys, monkeypatch) -> 
     payload = json.loads(capsys.readouterr().out)
     assert payload["checks"][-1]["name"] == "migrations_at_head"
     assert payload["checks"][-1]["status"] == "failed"
+
+
+def test_api_image_ships_what_the_documented_bringup_runs():
+    """`docs/COMPOSE_BRINGUP.md` runs the smoke check inside the api image; keep that possible."""
+    repo_root = CLI_PATH.parents[1]
+    dockerfile = (repo_root / "apps" / "api" / "Dockerfile").read_text(encoding="utf-8")
+    copied = [line.strip() for line in dockerfile.splitlines() if line.startswith("COPY ")]
+
+    assert "COPY scripts/smoke_check.py ./scripts/smoke_check.py" in copied
+    # the check resolves its repository root as the parent of `scripts/`, and reads these from it
+    assert "COPY alembic.ini ./alembic.ini" in copied
+    assert "COPY infra/migrations ./infra/migrations" in copied
+    assert (repo_root / "alembic.ini").is_file()
+    assert (repo_root / "infra" / "migrations" / "versions").is_dir()
+
+    module = load_smoke_check()
+    assert module.REPO_ROOT == repo_root == CLI_PATH.parents[1]
+    assert module.ALEMBIC_INI == repo_root / "alembic.ini"
+
+    guide = (repo_root / "docs" / "COMPOSE_BRINGUP.md").read_text(encoding="utf-8")
+    command = "python scripts/smoke_check.py --base-url http://127.0.0.1:8000"
+    assert f"{command} --check-migrations" in guide

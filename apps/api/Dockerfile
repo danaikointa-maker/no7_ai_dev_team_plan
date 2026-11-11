@@ -12,6 +12,7 @@ COPY config ./config
 COPY alembic.ini ./alembic.ini
 COPY infra/migrations ./infra/migrations
 COPY scripts/provision_user.py ./scripts/provision_user.py
+COPY scripts/smoke_check.py ./scripts/smoke_check.py
 
 EXPOSE 8000
 USER 10001:10001

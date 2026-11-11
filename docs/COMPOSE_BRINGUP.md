@@ -1,0 +1,165 @@
+# Compose bring-up order (target VM only)
+
+This page is the copy-paste sequence for starting the development stack on the approved Linux VM:
+
+1. `docker compose up` (builds, waits for PostgreSQL/Redis health, runs the migration gate),
+2. `alembic upgrade head` (explicit, idempotent confirmation that the schema is at head),
+3. `scripts/smoke_check.py --check-migrations` (run inside the api container: proves readiness and that the
+   schema is at head, with the container's own database settings).
+
+**Status: not executed anywhere yet.** The development sandbox this repository was built in has no Docker
+daemon, no Compose plugin and no PostgreSQL 16 server, so neither the stack nor this sequence has ever been
+run, and the api image was never built either — including the copy of `scripts/smoke_check.py` that §3
+depends on. CI exercises PostgreSQL 16 as a service container and runs Alembic against it, which is *not* the
+same evidence. Treat every "expected" line below as a prediction until the operator records the real output —
+see [§6](#6-record-the-evidence). Do not tick the "Compose + PostgreSQL 16 on the Proxmox VM" row of the exit
+checklist ([`PHASE_2_REPORT.md`](PHASE_2_REPORT.md#phase-2-exit-checklist)) before that record exists.
+
+Run everything from the repository root on the VM. Nothing here belongs on the Proxmox host itself.
+
+## Preconditions
+
+- Linux VM with Docker Engine 24+ and the Compose v2 plugin (`docker compose version` must print `v2.x`;
+  the standalone `docker-compose` binary is not supported).
+- About 2 vCPU, 4 GB RAM and 20 GB free disk for images plus the two named volumes.
+- The checkout is at a reviewed commit. Record it first:
+
+  ```bash
+  git rev-parse HEAD          # copy this into the evidence record in §6
+  git status --short          # must be empty: never bring up an unknown tree
+  ```
+
+- Local environment file, created from the template and edited before the first `up`:
+
+  ```bash
+  cp .env.example .env
+  ${EDITOR:-vi} .env          # set NO7_POSTGRES_PASSWORD to a fresh value; keep it out of Git
+  chmod 600 .env
+  ```
+
+  `infra/compose.yaml` interpolates `${NO7_POSTGRES_PASSWORD:?...}`; with the variable unset Compose aborts
+  with `Set NO7_POSTGRES_PASSWORD in .env` instead of starting a database with a blank password. That
+  failure is expected and correct. Leave the three `NO7_OIDC_*` values blank until an issuer is approved:
+  database and Redis still report `available`, while `/api/v1/status` keeps saying
+  `identity_provider: not_configured`.
+
+- Ports: `api` binds `127.0.0.1:8000` and `dashboard` binds `127.0.0.1:5173`, both to guest loopback only.
+  Reach them through an SSH tunnel (`ssh -L 8000:127.0.0.1:8000 -L 5173:127.0.0.1:5173 <vm>`). Do not edit
+  the port bindings to `0.0.0.0` — there is no TLS or reverse proxy in front of this stack.
+
+## 1. Bring the stack up
+
+```bash
+docker compose -f infra/compose.yaml --env-file .env up -d --build
+docker compose -f infra/compose.yaml --env-file .env ps
+```
+
+Expected: `postgres` and `redis` report `healthy`, `migrate` reports `Exited (0)`, and `api` plus
+`dashboard` report `Up (healthy)`. The migration log tail should name the head revision and then stop:
+
+```bash
+docker compose -f infra/compose.yaml --env-file .env logs --tail=20 migrate
+```
+
+The order is enforced by the file itself, not by the operator: `migrate` waits for
+`postgres: service_healthy`, and `api` waits for `migrate: service_completed_successfully` plus healthy
+PostgreSQL and Redis. That is why a single `up -d --build` is correct and why `--no-deps`, `up api` alone,
+or editing `depends_on` while debugging are all wrong: they let the API start on an empty schema.
+
+## 2. Confirm the schema is at head
+
+The gate above already ran `alembic upgrade head`. Confirm it from two independent places — inside the app
+image, and in the database itself:
+
+```bash
+docker compose -f infra/compose.yaml --env-file .env run --rm migrate
+docker compose -f infra/compose.yaml --env-file .env exec -T postgres \
+  psql -U no7 -d no7 -c 'select version_num from alembic_version;'
+```
+
+Expected: the `run` prints nothing new (or `Running upgrade ... -> 20261110_06_optional_audit_actor` on a
+fresh volume), and the query returns exactly one row equal to the script head in
+`infra/migrations/versions/` — currently `20261110_06`. Re-running `alembic upgrade head` is idempotent; it
+is the safe way to re-check after pulling new migrations. A second row, an empty table, or a revision you
+cannot find in `infra/migrations/versions/` stops the bring-up: do not run the smoke check "to see".
+
+## 3. Run the smoke check
+
+Run it **inside the API container**: that is the only place with both a reachable database and the right
+`NO7_DATABASE_*` values, because `infra/compose.yaml` deliberately publishes no PostgreSQL port.
+
+```bash
+docker compose -f infra/compose.yaml --env-file .env exec -T api \
+  python scripts/smoke_check.py --base-url http://127.0.0.1:8000 --check-migrations
+```
+
+`apps/api/Dockerfile` copies `scripts/smoke_check.py`, `alembic.ini` and `infra/migrations` into the image, so
+the five checks run unchanged there: `health_live`, `health_ready` (every dependency `available`),
+`api_status` (service identified, `agent_execution` and `production_deployment` still `disabled`),
+`execution_disabled` and `migrations_at_head`. Expected output is one JSON document (`sort_keys`, two-space
+indent) with `"ok": true`. The command exits `1` on any failure and is safe inside `set -e`.
+
+From the host, with a tunnel, the same script runs without `--check-migrations`:
+
+```bash
+PYTHONPATH=apps/api python3 scripts/smoke_check.py --base-url http://127.0.0.1:8000
+```
+
+That reaches the published API port and reports `migrations_at_head` as `skipped`, never as `ok`; the
+revision is then covered only by the §2 query. Record which variant ran (§6) — a skipped row is not evidence
+for the schema.
+
+When anything fails, read the detail before changing a setting:
+
+```bash
+curl -sS http://127.0.0.1:8000/health/ready | python3 -m json.tool
+docker compose -f infra/compose.yaml --env-file .env logs --tail=50 api
+```
+
+## 4. Confirm the dashboard sees the same state
+
+With the tunnel open, load `http://127.0.0.1:5173/`. The readiness panel must show `LIVENESS · ALIVE`,
+`READINESS · READY`, and `database`/`redis` both `available`. `UNKNOWN` means the browser could not reach an
+endpoint (usually a missing tunnel), and `not_configured` on a dependency means the API has no connection
+settings — neither is a green light. No sign-in is possible yet, so this panel is the whole dashboard scope
+on the target.
+
+## 5. Stop or reset
+
+```bash
+docker compose -f infra/compose.yaml --env-file .env down        # keeps both named volumes
+docker compose -f infra/compose.yaml --env-file .env down -v     # DELETES no7-postgres-data and no7-redis-data
+```
+
+`down -v` is a data-loss command. Only run it after `scripts/db_maintenance.py backup` has produced a dump and
+`verify` accepted it ([`OPERATOR_RUNBOOK.md`](OPERATOR_RUNBOOK.md) §4); there is no other copy of the dev
+database.
+
+## 6. Record the evidence
+
+The exit criterion is met by evidence, not by this page. Save one file (for example
+`/var/log/no7/compose-bringup-<date>.txt`, outside Git) containing:
+
+- `git rev-parse HEAD` of the checkout and the date/time,
+- `docker compose ps` after §1, plus `logs --tail=20 migrate`,
+- the `alembic_version` row from §2,
+- the full JSON from §3, stating whether it came from inside the container (with `--check-migrations`) or
+  from the host (revision `skipped`, so §2 alone covers the schema),
+- a screenshot or copied text of the dashboard readiness panel from §4,
+- `docker compose version` and `docker --version`.
+
+Then update the exit checklist row in [`PHASE_2_REPORT.md`](PHASE_2_REPORT.md) and the Compose gap line in
+[`OPERATOR_RUNBOOK.md`](OPERATOR_RUNBOOK.md) §5, quoting that record. Until it exists, every statement about
+this stack stays "documented, not run".
+
+## Failure map
+
+| Symptom | Likely cause | Next step |
+| --- | --- | --- |
+| `Set NO7_POSTGRES_PASSWORD in .env` | No `.env`, or the variable is empty | §Preconditions: create and edit `.env` |
+| `migrate` exits non-zero, `api` never starts | Migration failure; `api` waits on `service_completed_successfully` on purpose | Read `logs migrate`; fix the migration or the connection settings, never bypass the gate |
+| `api` restarts, `/health/ready` returns `503` with `database: unavailable` | Wrong host/port/password, or PostgreSQL still starting | `logs postgres`, then re-run `up -d`; `/health/live` staying `alive` during this is expected |
+| Readiness shows `redis: unavailable` | Redis container unhealthy | `logs redis`; the stack does not fall back to in-process state |
+| `bind: address already in use` on 8000/5173 | A previous stack or a local dev server still holds the port | `docker compose ... ps`, then `down`; stop local `uvicorn`/`vite` |
+| `permission denied` on `/var/run/docker.sock` | User not in the `docker` group | `sudo usermod -aG docker "$USER"`, then re-login |
+| Dashboard shows `UNKNOWN` for everything | Tunnel closed or a proxy target mismatch | Re-open `ssh -L`; the Compose target is `http://api:8000` inside the network |

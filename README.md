@@ -19,6 +19,7 @@
 - `docs/PHASE_2_REPORT.md` — project registry, RBAC/OIDC, migrations, tests และ blockers
 - `docs/DEV_DATABASE_BACKUP.md` — development-only PostgreSQL dump/restore helper, safety gates and validation boundaries
 - `docs/OPERATOR_RUNBOOK.md` — operator tasks that exist today: accounts, audit queries, backup create/verify/restore, and the gaps that are still open
+- `docs/COMPOSE_BRINGUP.md` — the exact bring-up order for the target VM (`docker compose up` → `alembic upgrade head` → `scripts/smoke_check.py`), with the evidence to record; documented, not run
 
 > ระบบยังอยู่ระหว่างพัฒนา: Phase 1 foundation และส่วนหนึ่งของ Phase 2 ถูก scaffold แล้ว แต่ Compose ยังไม่ได้ทดสอบ end-to-end และยังไม่มี task orchestration/worker ที่พร้อมใช้งาน
 
