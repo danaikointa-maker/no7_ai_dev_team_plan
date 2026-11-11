@@ -19,6 +19,7 @@ from no7_api.models import (
 from no7_api.pagination import DEFAULT_PAGE_SIZE, PageLimit, PageOffset
 from no7_api.policy import project_role, require_project_role, require_tenant_role
 from no7_api.schemas import (
+    AuditLogRead,
     ProjectCreate,
     ProjectMemberCreate,
     ProjectMemberRead,
@@ -318,3 +319,24 @@ async def remove_project_member(
     session.add(_audit(user, project, "project.member_removed", {"user_id": str(member_id)}))
     await session.commit()
     return Response(status_code=204)
+
+
+@router.get("/{project_id}/audit", response_model=list[AuditLogRead])
+async def list_project_audit_log(
+    project_id: UUID,
+    session: Annotated[AsyncSession, Depends(get_db_session)],
+    user: Annotated[User, Depends(get_current_user)],
+    limit: PageLimit = DEFAULT_PAGE_SIZE,
+    offset: PageOffset = 0,
+) -> list[AuditLogRead]:
+    if await session.get(Project, project_id) is None:
+        raise HTTPException(status_code=404, detail="project_not_found")
+    await require_project_role(session, project_id, user, {"owner", "super_admin"})
+    result = await session.scalars(
+        select(AuditLog)
+        .where(AuditLog.project_id == project_id)
+        .order_by(AuditLog.created_at.desc(), AuditLog.id)
+        .limit(limit)
+        .offset(offset)
+    )
+    return [AuditLogRead.model_validate(entry) for entry in result.all()]
