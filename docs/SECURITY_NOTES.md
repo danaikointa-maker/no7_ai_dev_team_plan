@@ -28,6 +28,7 @@ repository in this build.
 | Path safety | Manifest paths must stay inside the repository; manifests, dumps and the repository root must not be symlinks | `apps/api/no7_api/onboarding.py`, `scripts/db_maintenance.py` |
 | Failure throttle | 20 authentication failures in 60 seconds per client address answer `429` with `Retry-After`; the key store is bounded so cycling identities cannot grow memory | `apps/api/no7_api/rate_limit.py` |
 | Operator token in the dashboard | A pasted bearer token is kept in component memory only: no `localStorage`, `sessionStorage` or cookie, never in a URL or the rendered output, sent only on the explicit registry call (not on the readiness poll), and dropped by reload or “ล้าง token” | `apps/dashboard/src/App.tsx` |
+| Refusal logging | Each 401/403/429/503 from the auth dependency logs one warning with the reason code, the status and the request id — never the token, subject or claims — so a refused request can be traced without exposing anything | `apps/api/no7_api/auth.py` |
 | Secret handling | `.env` is not committed (only `.env.example` placeholders), dumps live in a git-ignored `/backups/`, and the CLIs never accept or print bearer tokens | `.gitignore`, `scripts/provision_user.py` |
 | Docs exposure | `/docs`, `/redoc` and `/openapi.json` are off when `NO7_ENVIRONMENT` is production unless `NO7_EXPOSE_DOCS` overrides it | `apps/api/no7_api/main.py` |
 

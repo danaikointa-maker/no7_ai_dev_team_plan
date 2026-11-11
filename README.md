@@ -33,7 +33,7 @@
 - `db_maintenance.py` — dump/verify/restore ฐานข้อมูล development เท่านั้น
 
 **การทดสอบและ CI**
-- `pytest -q` → 177 passed, 1 skipped
+- `pytest -q` → 178 passed, 1 skipped
 - แดชบอร์ดมี test ชุดแรกด้วย `node --test` (5 tests) ครอบ helper ที่แตะ token/การแปลง error code
 - `ruff check` / `ruff format --check` / `pip check` / `npm audit --audit-level=moderate` สะอาด
 - CI 2 job: `python` (lint + pytest) และ `dashboard` (`npm ci` → `npm audit` → `npm run dashboard:test` → build)
@@ -82,7 +82,7 @@ Compose จะรัน migration ก่อน API และเปิดพอ�
 python3 -m venv .venv && .venv/bin/pip install -q -r requirements-dev.lock
 .venv/bin/python -m ruff check apps/api scripts
 .venv/bin/python -m ruff format --check apps/api scripts
-.venv/bin/python -m pytest -q          # 177 passed, 1 skipped
+.venv/bin/python -m pytest -q          # 178 passed, 1 skipped
 .venv/bin/python -m pip check
 
 # dashboard (ติดตั้ง dependency ที่ root เพราะเป็น npm workspace)

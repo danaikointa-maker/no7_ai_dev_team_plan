@@ -250,3 +250,30 @@ def test_authentication_failures_are_logged_without_secrets(auth_log, monkeypatc
                 assert getattr(record, "auth_failure", None)
 
     asyncio.run(scenario())
+
+
+def test_auth_failure_log_names_the_request_id_so_the_line_can_be_joined(auth_log, monkeypatch):
+    """An operator holding a request id must be able to find the refusal that carries it."""
+
+    async def scenario():
+        async with boundary_app(monkeypatch) as client:
+            supplied = await client.get("/api/v1/me", headers={"X-Request-ID": "req-0123456789ab"})
+            assert supplied.status_code == 401
+            assert supplied.headers["x-request-id"] == "req-0123456789ab"
+
+            rejection = await client.get("/api/v1/me", headers={"X-Request-ID": "id with spaces"})
+            assert rejection.status_code == 401
+            generated = rejection.headers["x-request-id"]
+            # A value that does not match the strict pattern is replaced, never echoed back.
+            assert generated != "id with spaces"
+
+            records = [record for record in auth_log.records if record.name == "no7_api.auth"]
+            messages = [record.getMessage() for record in records]
+            assert any("request_id=req-0123456789ab" in message for message in messages)
+            assert [record.request_id for record in records][-1] == generated
+            # The refusal line never carries the credential or the client's raw value.
+            for record in records:
+                assert "Bearer" not in record.getMessage()
+                assert "id with spaces" not in record.getMessage()
+
+    asyncio.run(scenario())

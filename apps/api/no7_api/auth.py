@@ -15,6 +15,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from no7_api.database import get_db_session
 from no7_api.models import User
 from no7_api.rate_limit import FailureLimiter
+from no7_api.request_context import current_request_id
 from no7_api.settings import Settings, get_settings
 
 auth_logger = logging.getLogger("no7_api.auth")
@@ -99,11 +100,15 @@ def _auth_failure(
     Only the stable reason code is logged: never the bearer token, the subject or other claims, so
     the log stays safe to ship and still explains a stream of 401/403 responses.
     """
+    # The request id joins this line to the access log for the same request, so an operator given a
+    # request id can find out why it was refused. The token, subject and claims never appear.
+    request_id = current_request_id()
     auth_logger.warning(
-        "authentication_failed code=%s status=%s",
+        "authentication_failed code=%s status=%s request_id=%s",
         code,
         status_code,
-        extra={"auth_failure": code, "status": status_code},
+        request_id or "-",
+        extra={"auth_failure": code, "status": status_code, "request_id": request_id},
     )
     return HTTPException(status_code=status_code, detail=code, headers=headers)
 
