@@ -19,6 +19,7 @@ from no7_api.auth import get_current_user
 from no7_api.database import get_db_session
 from no7_api.models import (
     AuditLog,
+    Project,
     ProjectMembership,
     Tenant,
     TenantMembership,
@@ -29,6 +30,8 @@ from no7_api.policy import require_tenant_role, tenant_role
 from no7_api.redaction import attach_request_id, sanitize_audit_details
 from no7_api.schemas import (
     AuditLogRead,
+    ProjectRead,
+    ProjectStatusFilter,
     TenantCreate,
     TenantMemberCreate,
     TenantMemberRead,
@@ -196,6 +199,54 @@ async def update_tenant_status(
     await session.commit()
     await session.refresh(tenant)
     return _tenant_read(tenant, role)
+
+
+@router.get("/{tenant_id}/projects", response_model=list[ProjectRead])
+async def list_tenant_projects(
+    tenant_id: UUID,
+    session: Annotated[AsyncSession, Depends(get_db_session)],
+    user: Annotated[User, Depends(get_current_user)],
+    project_status: ProjectStatusFilter = None,
+    limit: PageLimit = DEFAULT_PAGE_SIZE,
+    offset: PageOffset = 0,
+) -> list[ProjectRead]:
+    """Tenant owners/admins can enumerate every project in their tenant.
+
+    This mirrors the tenant audit readout, which already exposes project events, so a project the
+    caller is not a member of appears with a null ``role`` instead of being hidden.
+    """
+    if await session.get(Tenant, tenant_id) is None:
+        raise HTTPException(status_code=404, detail="tenant_not_found")
+    await require_tenant_role(session, tenant_id, user, {"owner", "admin", "super_admin"})
+    statement = (
+        select(Project, ProjectMembership.role)
+        .outerjoin(
+            ProjectMembership,
+            (ProjectMembership.project_id == Project.id)
+            & (ProjectMembership.user_id == user.id)
+            & (ProjectMembership.is_active.is_(True)),
+        )
+        .where(Project.tenant_id == tenant_id)
+    )
+    if project_status is not None:
+        statement = statement.where(Project.status == project_status)
+    result = await session.execute(
+        statement.order_by(Project.created_at.desc(), Project.id).limit(limit).offset(offset)
+    )
+    return [
+        ProjectRead(
+            id=project.id,
+            tenant_id=project.tenant_id,
+            name=project.name,
+            description=project.description,
+            repository_url=project.repository_url,
+            status=project.status,
+            created_at=project.created_at,
+            updated_at=project.updated_at,
+            role=role,
+        )
+        for project, role in result.all()
+    ]
 
 
 @router.get("/{tenant_id}/members", response_model=list[TenantMemberRead])
