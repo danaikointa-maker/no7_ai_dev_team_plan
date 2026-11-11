@@ -406,6 +406,12 @@ async def update_project_member_role(
     ).scalar_one_or_none()
     if membership is None:
         raise HTTPException(status_code=404, detail="project_member_not_found")
+    member = await session.get(User, member_id)
+    if member is None:
+        raise HTTPException(status_code=404, detail="project_member_not_found")
+    # An owner who cannot sign in cannot manage the project, so ownership needs an active account.
+    if payload.role == "owner" and not member.is_active:
+        raise HTTPException(status_code=409, detail="user_not_active")
     if membership.role == "owner" and payload.role != "owner":
         owner_count = await session.scalar(
             select(func.count())
@@ -435,9 +441,6 @@ async def update_project_member_role(
             )
         )
         await session.commit()
-    member = await session.get(User, member_id)
-    if member is None:
-        raise HTTPException(status_code=404, detail="project_member_not_found")
     return ProjectMemberRead(
         user_id=member.id,
         email=member.email,

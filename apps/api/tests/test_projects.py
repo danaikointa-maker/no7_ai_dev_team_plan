@@ -705,3 +705,59 @@ def test_audit_rows_carry_the_request_id() -> None:
                 assert len(generated) == 32
 
     asyncio.run(scenario())
+
+
+def test_project_ownership_requires_an_active_account() -> None:
+    async def scenario():
+        async with project_test_app() as (
+            client,
+            active_user,
+            user_a,
+            user_b,
+            factory,
+            tenant_id,
+        ):
+            project = (
+                await client.post(
+                    "/api/v1/projects",
+                    json={"tenant_id": str(tenant_id), "name": "Owner check"},
+                )
+            ).json()
+            project_id = project["id"]
+            await client.post(
+                f"/api/v1/tenants/{tenant_id}/members",
+                json={"user_id": str(user_b.id), "role": "member"},
+            )
+            await client.post(
+                f"/api/v1/projects/{project_id}/members",
+                json={"user_id": str(user_b.id), "role": "developer"},
+            )
+
+            async with factory() as session:
+                retired = await session.get(User, user_b.id)
+                retired.is_active = False
+                await session.commit()
+
+            path = f"/api/v1/projects/{project_id}/members/{user_b.id}"
+            blocked = await client.patch(path, json={"role": "owner"})
+            assert blocked.status_code == 409
+            assert blocked.json()["detail"] == "user_not_active"
+            unchanged = await client.get(f"/api/v1/projects/{project_id}/members")
+            roles = {row["email"]: row["role"] for row in unchanged.json()}
+            assert roles["b@example.test"] == "developer"
+
+            # Non-owner roles stay assignable so a retired account can still be wound down.
+            assert (await client.patch(path, json={"role": "viewer"})).status_code == 200
+
+            async with factory() as session:
+                restored = await session.get(User, user_b.id)
+                restored.is_active = True
+                await session.commit()
+
+            promoted = await client.patch(path, json={"role": "owner"})
+            assert promoted.status_code == 200
+            assert promoted.json()["role"] == "owner"
+            assert promoted.json()["account_active"] is True
+            active_user["id"] = user_a.id
+
+    asyncio.run(scenario())
