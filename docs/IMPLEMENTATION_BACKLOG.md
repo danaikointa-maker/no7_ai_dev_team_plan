@@ -42,6 +42,7 @@
 - **Implemented:** provisioning validates and normalizes operator-supplied email/display name input instead of relying on database errors.
 - **Implemented:** PostgreSQL port is a first-class validated setting shared by the API engine, readiness probe and Alembic, so non-default ports no longer fall back silently to 5432.
 - **Implemented:** project, tenant, project-member and tenant-member list endpoints require bounded pagination (`limit` 1–200, default 100, plus `offset`) with stable ordering.
+- **Implemented:** `GET /api/v1/me` identity profile for the signed-in user, exposing only safe self fields.
 - **Implemented:** audit details are redacted, size-bounded and depth-limited before persisting, so secrets and oversized payloads cannot reach the readable audit trail.
 - **Implemented:** membership role-change endpoints for tenants (owner/super-admin) and projects (owner/super-admin) with audit of previous/new roles and last-active-owner protection.
 - **Implemented:** tenants, owner/admin/member roles, membership lifecycle and ownership transfer; tenant-scoped projects; project membership requires active tenant membership; removing a tenant member revokes active project memberships; audited tenant/project mutations; project and tenant API models/routes; backfill migration for existing projects; tenant-row locking serializes project writes with tenant membership revocation.

@@ -159,3 +159,44 @@ def test_provisioned_subject_with_verified_email_is_accepted(monkeypatch) -> Non
             assert response.json() == []
 
     asyncio.run(scenario())
+
+
+def test_current_user_profile_returns_only_own_safe_fields(monkeypatch) -> None:
+    async def scenario():
+        async with boundary_app(monkeypatch, provisioned_subject="issuer|provisioned") as client:
+
+            async def valid_claims(_token, _settings):
+                return {"sub": "issuer|provisioned", "email_verified": True}
+
+            monkeypatch.setattr(auth, "verify_oidc_token", valid_claims)
+            response = await client.get("/api/v1/me", headers={"Authorization": "Bearer token"})
+            assert response.status_code == 200
+            body = response.json()
+            assert body["email"] == "provisioned@example.test"
+            assert body["display_name"] == "Provisioned User"
+            assert body["global_role"] == "user"
+            assert body["is_active"] is True
+            assert set(body) == {"id", "email", "display_name", "global_role", "is_active"}
+            assert "oidc_subject" not in body
+            assert response.headers["cache-control"] == "no-store"
+
+            unauthenticated = await client.get("/api/v1/me")
+            assert unauthenticated.status_code == 401
+            assert unauthenticated.json()["detail"] == "bearer_token_required"
+
+    asyncio.run(scenario())
+
+
+def test_current_user_profile_requires_a_provisioned_subject(monkeypatch) -> None:
+    async def scenario():
+        async with boundary_app(monkeypatch) as client:
+
+            async def unknown_subject(_token, _settings):
+                return {"sub": "issuer|missing", "email_verified": True}
+
+            monkeypatch.setattr(auth, "verify_oidc_token", unknown_subject)
+            response = await client.get("/api/v1/me", headers={"Authorization": "Bearer token"})
+            assert response.status_code == 403
+            assert response.json()["detail"] == "user_not_provisioned"
+
+    asyncio.run(scenario())
