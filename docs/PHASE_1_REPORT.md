@@ -28,6 +28,7 @@
 | `npm run dashboard:build` | Passed: TypeScript compile + Vite production build |
 | API runtime + Vite proxy smoke test | Passed: `/api/v1/status` returned backend status via API and dashboard proxy; readiness correctly returned 503 while DB/Redis are unconfigured |
 | Dependency readiness bounds | Tests cover the all-healthy ready response, database connect/close timeouts and failures, plus Redis connect/read timeouts and malformed URL/ping/cleanup failures; dependency failures report unavailable rather than 500 |
+| Request correlation and access log | Every response carries `X-Request-ID` (client value reused only when it matches `[A-Za-z0-9._-]{8,64}`, otherwise a fresh UUID hex); the `no7_api.request` log record contains method, path, status, duration and request id, and never query strings, headers or bodies |
 | Request body limit | Request bodies are capped at 64 KiB before routing (including chunked uploads); larger payloads get 413 `request_too_large` with the standard security headers |
 | API response headers | Every API response sets `Cache-Control: no-store`, `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY` and `Referrer-Policy: no-referrer`, including health, status and error responses |
 | Backup helper timeouts | `pg_dump`/`pg_restore` calls are bounded to 300 seconds; a timeout discards partial dumps and reports a recovery message for restores |
