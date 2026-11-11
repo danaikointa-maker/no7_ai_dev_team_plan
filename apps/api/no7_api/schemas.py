@@ -211,6 +211,11 @@ class ProjectUpdate(BaseModel):
         return self
 
 
+ProjectTenantFilter = Annotated[
+    UUID | None,
+    Query(alias="tenant_id", description="Return only projects that belong to this tenant."),
+]
+
 ProjectStatusFilter = Annotated[
     Literal["registered", "active", "archived"] | None,
     Query(alias="status", description="Return only projects with this lifecycle status."),

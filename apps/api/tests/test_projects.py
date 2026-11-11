@@ -972,3 +972,69 @@ def test_tenant_administrators_can_open_a_project_they_do_not_belong_to() -> Non
             assert mine.json()["role"] == "owner"
 
     asyncio.run(scenario())
+
+
+def test_project_listing_can_be_narrowed_to_one_tenant() -> None:
+    async def scenario():
+        async with project_test_app() as (
+            client,
+            active_user,
+            user_a,
+            _user_b,
+            factory,
+            tenant_id,
+        ):
+            first = await client.post(
+                "/api/v1/projects", json={"tenant_id": str(tenant_id), "name": "First tenant"}
+            )
+            assert first.status_code == 201
+            second_tenant = (
+                await client.post("/api/v1/tenants", json={"name": "Second tenant"})
+            ).json()
+            second = await client.post(
+                "/api/v1/projects",
+                json={"tenant_id": second_tenant["id"], "name": "Second tenant project"},
+            )
+            assert second.status_code == 201
+
+            everything = await client.get("/api/v1/projects")
+            assert {row["name"] for row in everything.json()} == {
+                "First tenant",
+                "Second tenant project",
+            }
+
+            only_first = await client.get("/api/v1/projects", params={"tenant_id": str(tenant_id)})
+            assert [row["id"] for row in only_first.json()] == [first.json()["id"]]
+
+            only_second = await client.get(
+                "/api/v1/projects", params={"tenant_id": second_tenant["id"]}
+            )
+            assert [row["id"] for row in only_second.json()] == [second.json()["id"]]
+
+            foreign = await client.get(
+                "/api/v1/projects", params={"tenant_id": "00000000-0000-0000-0000-000000000000"}
+            )
+            assert foreign.json() == []
+
+            assert (
+                await client.get("/api/v1/projects", params={"tenant_id": "not-a-uuid"})
+            ).status_code == 422
+
+            combined = await client.get(
+                "/api/v1/projects",
+                params={"tenant_id": str(tenant_id), "status": "archived"},
+            )
+            assert combined.json() == []
+
+            async with factory() as session:
+                promoted = await session.get(User, user_a.id)
+                promoted.global_role = "super_admin"
+                await session.commit()
+            super_admin_view = await client.get(
+                "/api/v1/projects", params={"tenant_id": second_tenant["id"]}
+            )
+            assert super_admin_view.status_code == 200
+            assert [row["id"] for row in super_admin_view.json()] == [second.json()["id"]]
+            assert super_admin_view.json()[0]["role"] == "super_admin"
+
+    asyncio.run(scenario())

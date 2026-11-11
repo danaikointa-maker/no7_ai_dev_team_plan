@@ -40,6 +40,7 @@ from no7_api.schemas import (
     ProjectRead,
     ProjectStatusFilter,
     ProjectStatusUpdate,
+    ProjectTenantFilter,
     ProjectUpdate,
 )
 
@@ -168,12 +169,15 @@ async def create_project(
 async def list_projects(
     session: Annotated[AsyncSession, Depends(get_db_session)],
     user: Annotated[User, Depends(get_current_user)],
+    tenant_filter: ProjectTenantFilter = None,
     project_status: ProjectStatusFilter = None,
     limit: PageLimit = DEFAULT_PAGE_SIZE,
     offset: PageOffset = 0,
 ) -> list[ProjectRead]:
     if user.global_role == "super_admin":
         statement = select(Project)
+        if tenant_filter is not None:
+            statement = statement.where(Project.tenant_id == tenant_filter)
         if project_status is not None:
             statement = statement.where(Project.status == project_status)
         result = await session.execute(
@@ -197,6 +201,9 @@ async def list_projects(
             Tenant.status == "active",
         )
     )
+    if tenant_filter is not None:
+        # Membership already bounds the result set, so this only narrows a caller's own projects.
+        statement = statement.where(Project.tenant_id == tenant_filter)
     if project_status is not None:
         statement = statement.where(Project.status == project_status)
     result = await session.execute(
