@@ -94,6 +94,17 @@ docker compose -f infra/compose.yaml --env-file .env exec -T api \
   --check-fail-closed
 ```
 
+The dashboard is a second container, so check it from the VM once it is up:
+
+```bash
+python3 scripts/smoke_check.py --base-url http://127.0.0.1:8000 \
+  --check-fail-closed --check-dashboard --dashboard-url http://127.0.0.1:5173
+```
+
+`dashboard_page` proves the page itself is served (mount point plus module script, not a proxy error page) and
+`dashboard_api_proxy` calls `/health/live` **through the dashboard**, which is the only way to catch a wrong
+`VITE_API_PROXY_TARGET` before an operator concludes "the dashboard is broken". Record both rows.
+
 `--check-fail-closed` is the step that proves authentication is actually on in this deployment: it calls four
 protected `GET` routes without a usable token and records the refusal code each one returned. Record that
 output next to the readiness output — "the API answered 401/503 `identity_provider_not_configured` on all

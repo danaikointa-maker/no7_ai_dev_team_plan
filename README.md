@@ -31,7 +31,7 @@
 | คำถาม | คำตอบสั้น ๆ |
 | --- | --- |
 | นี่คืออะไร | ฐานราก (foundation) ของแพลตฟอร์มจัดการหลายโปรเจกต์ + ทีม AI: identity, tenant/workspace, project registry, สิทธิ์, audit, dashboard และเครื่องมือ operator |
-| สถานะ | Phase 1 foundation เสร็จ + Phase 2 ส่วน registry/RBAC/OIDC/audit เสร็จและทดสอบในเครื่อง (178 tests) |
+| สถานะ | Phase 1 foundation เสร็จ + Phase 2 ส่วน registry/RBAC/OIDC/audit เสร็จและทดสอบในเครื่อง (180 tests) |
 | ยังไม่มีอะไร | worker/orchestration, หน้า login/session, Compose ที่ยืนยันแล้วบน Proxmox, TLS/reverse proxy, metrics, RLS, retention |
 | รันที่ไหนได้ | Linux VM (แนะนำ); ทุกพอร์ตผูกกับ loopback เท่านั้น — **ห้ามเปิดสู่อินเทอร์เน็ต** |
 | ภาษา | เอกสาร/คอมมิต/PR เป็นภาษาไทย; โค้ด ตัวแปร และชื่อฟังก์ชันเป็นภาษาอังกฤษ |
@@ -183,7 +183,7 @@ examples/                 ตัวอย่าง event/team config
 ```bash
 # 1) ตรวจสุขภาพ API (อ่านอย่างเดียว ไม่เขียนอะไร)
 PYTHONPATH=apps/api .venv/bin/python scripts/smoke_check.py --base-url http://127.0.0.1:8000 \
-  --check-migrations --check-fail-closed
+  --check-migrations --check-fail-closed --check-dashboard --dashboard-url http://127.0.0.1:5173
 
 # 2) provision บัญชีจาก OIDC subject (ไม่ต้องใช้ token/รหัสผ่านใน command)
 PYTHONPATH=apps/api .venv/bin/python scripts/provision_user.py \
@@ -202,6 +202,7 @@ PYTHONPATH=apps/api .venv/bin/python scripts/db_maintenance.py backup
 `smoke_check.py` พิมพ์ JSON หนึ่งก้อนและ exit `1` เมื่อมีข้อใดผิด:
 - `--check-migrations` ต้องมี database (เทียบ `alembic current` กับ head ของสคริปต์)
 - `--check-fail-closed` ยิง protected `GET` 4 เส้นทางด้วย token ปลอมค่าคงที่ และผ่านเฉพาะเมื่อได้รหัสที่รู้จักบน `401/403/429/503` (ไม่ยิง write route เลย จึงสร้างข้อมูลไม่ได้แม้ auth จะพัง) — ถ้าเจอ `503 database_not_configured` จะรายงานเป็น `skipped` ไม่ใช่ `ok`
+- `--check-dashboard` ตรวจคอนเทนเนอร์แดชบอร์ด: หน้าเว็บต้องมี mount point + module script และ `/health/live` ต้องตอบผ่าน proxy ของแดชบอร์ด (จับ `VITE_API_PROXY_TARGET` ที่ตั้งผิด)
 
 ## 8. การติดตั้ง
 
@@ -285,7 +286,7 @@ curl -fsS -H "Authorization: Bearer $TOKEN" "http://127.0.0.1:8000/api/v1/platfo
 python3 -m venv .venv && .venv/bin/pip install -r requirements-dev.lock
 .venv/bin/python -m ruff check apps/api scripts
 .venv/bin/python -m ruff format --check apps/api scripts
-.venv/bin/python -m pytest -q          # 178 passed, 1 skipped
+.venv/bin/python -m pytest -q          # 180 passed, 1 skipped
 .venv/bin/python -m pip check
 
 # dashboard (dependency อยู่ที่ root เพราะเป็น npm workspace)
