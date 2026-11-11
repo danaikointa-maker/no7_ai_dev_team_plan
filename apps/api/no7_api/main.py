@@ -40,9 +40,30 @@ def validate_team_config_at_startup(settings: Any | None = None) -> None:
         raise RuntimeError(f"team config is invalid: {error}") from error
 
 
+OIDC_SETTINGS = ("oidc_issuer", "oidc_audience", "oidc_jwks_url")
+
+
+def warn_about_oidc_configuration(settings: Any | None = None) -> None:
+    """Say, once at startup, why bearer tokens will be refused.
+
+    Authentication stays fail-closed either way; this only removes the guessing when the service is
+    reachable, healthy, and every request answers `503 identity_provider_not_configured`. Setting
+    names are logged, never their values.
+    """
+    resolved = settings if settings is not None else get_settings()
+    if oidc_is_configured(resolved):
+        return
+    provided = [name for name in OIDC_SETTINGS if getattr(resolved, name)]
+    if not provided:
+        readiness_logger.info("oidc_not_configured provided=none")
+        return
+    readiness_logger.warning("oidc_settings_ignored provided=%s", ",".join(provided))
+
+
 @asynccontextmanager
 async def lifespan(_: FastAPI):
     validate_team_config_at_startup()
+    warn_about_oidc_configuration()
     yield
 
 

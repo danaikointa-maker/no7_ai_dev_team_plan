@@ -149,6 +149,34 @@ def test_readiness_returns_ready_only_when_all_dependencies_pass(monkeypatch) ->
     assert body["dependencies"] == {"database": "available", "redis": "available"}
 
 
+def test_startup_explains_why_tokens_will_be_refused(caplog) -> None:
+    with caplog.at_level("INFO", logger="no7_api.readiness"):
+        main.warn_about_oidc_configuration(Settings())
+
+    fully_configured = Settings(
+        oidc_issuer="https://idp.example.test",
+        oidc_audience="no7-api",
+        oidc_jwks_url="https://idp.example.test/.well-known/jwks.json",
+    )
+    caplog.clear()
+    with caplog.at_level("INFO", logger="no7_api.readiness"):
+        main.warn_about_oidc_configuration(fully_configured)
+    assert caplog.records == []
+
+    caplog.clear()
+    partial = Settings(
+        oidc_issuer="http://idp.example.test",
+        oidc_audience="no7-api",
+    )
+    with caplog.at_level("INFO", logger="no7_api.readiness"):
+        main.warn_about_oidc_configuration(partial)
+
+    messages = [record.getMessage() for record in caplog.records]
+    assert "oidc_settings_ignored provided=oidc_issuer,oidc_audience" in messages
+    # setting names only: the issuer value itself must not reach the log
+    assert all("idp.example.test" not in message for message in messages)
+
+
 def test_startup_validates_the_team_config_that_pins_execution_off(tmp_path, monkeypatch) -> None:
     repo_config = Path(__file__).resolve().parents[3] / "config" / "team.example.yaml"
     # the checked-in file is the one the Compose stack points at, so it must stay valid

@@ -48,7 +48,10 @@ is reachable from the build environment — so do not treat it as tested.
 ## 2. Accounts
 
 Provisioning requires an HTTPS OIDC issuer, audience and JWKS URL to be configured first, because the
-account is keyed by the IdP `sub` claim.
+account is keyed by the IdP `sub` claim. On startup the API states which case it is in: `oidc_not_configured
+provided=none` (nothing set), `oidc_settings_ignored provided=oidc_issuer,...` (some values set but not a
+usable HTTPS trio), or silence (configured). Only setting names are logged, never their values — and
+authentication stays fail-closed in every case.
 
 ```bash
 # provision (email and display name are required for a new account)

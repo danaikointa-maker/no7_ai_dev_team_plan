@@ -85,6 +85,9 @@
 - Operator-only provisioning CLI creates regular accounts by default; `--super-admin` is explicit. It requires configured HTTPS OIDC and DB, preserves the exact OIDC `sub` (rejecting surrounding whitespace), and never accepts or prints bearer tokens. Email input is normalized and validated (single `@`, non-empty local/domain, no empty domain labels, no whitespace); display names are trimmed, limited to the 160-character column width and rejected if they contain control characters.
 - An empty `NO7_EXPOSE_DOCS=` (how env files and shells usually express "unset") is treated as absent instead of failing settings validation, so leaving the example value blank cannot stop the API from starting.
 - `/docs`, `/redoc` and `/openapi.json` are disabled automatically when `NO7_ENVIRONMENT` is `production`/`prod` (comparison is trimmed and case-insensitive), so an internet-facing deployment does not advertise its schema by default. `NO7_EXPOSE_DOCS=true|false` overrides either way for staging or an explicitly approved public schema.
+- At startup the API logs which OIDC case it is in — `oidc_not_configured provided=none` or
+  `oidc_settings_ignored provided=<names>` — so a service that is healthy but refuses every token has a
+  stated reason. Only setting names are logged, and the fail-closed behaviour is unchanged.
 - `NO7_REDIS_URL` is validated when settings load: a value that does not start with `redis://` or
   `rediss://` (or a blank one, which becomes unset) fails at startup instead of surfacing later as an
   unexplained readiness failure.
