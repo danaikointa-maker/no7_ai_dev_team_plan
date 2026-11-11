@@ -74,3 +74,24 @@ def inspect_repository(root: Path) -> dict[str, Any]:
         "has_git_metadata": (root / ".git").exists(),
         "has_project_manifest": (root / MANIFEST_RELATIVE_PATH).is_file(),
     }
+
+
+def build_onboarding_report(
+    repository: Path,
+    manifest_path: Path | None = None,
+) -> dict[str, Any]:
+    """Combine inspection and manifest validation into a read-only onboarding report."""
+    repository_report = inspect_repository(repository)
+    manifest_file = manifest_path or repository / MANIFEST_RELATIVE_PATH
+    manifest: dict[str, Any] | None = None
+    if manifest_file.exists() or manifest_file.is_symlink():
+        manifest = load_project_manifest(manifest_file)
+        resolved_repository = repository.resolve()
+        source = (repository / manifest["paths"]["source"]).resolve()
+        if not source.is_relative_to(resolved_repository):
+            raise ValueError("manifest paths.source must stay inside the repository")
+    return {
+        "read_only": True,
+        "repository": repository_report,
+        "manifest": manifest,
+    }
