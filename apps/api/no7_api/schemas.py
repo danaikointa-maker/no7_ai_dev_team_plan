@@ -220,7 +220,8 @@ class ProjectRead(BaseModel):
     status: str
     created_at: datetime
     updated_at: datetime
-    role: str
+    # Null when the project is visible through tenant administration rather than project membership.
+    role: str | None
 
 
 class ProjectMemberCreate(BaseModel):

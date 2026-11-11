@@ -646,3 +646,56 @@ def test_ownership_cannot_be_transferred_to_a_deactivated_account() -> None:
             assert (await client.get(f"/api/v1/tenants/{tenant_id}")).status_code == 200
 
     asyncio.run(scenario())
+
+
+def test_tenant_admins_can_enumerate_every_project_in_their_tenant() -> None:
+    async def scenario():
+        async with tenant_test_app() as (client, active_user, user_a, user_b, _factory):
+            tenant = (await client.post("/api/v1/tenants", json={"name": "Portfolio"})).json()
+            tenant_id = tenant["id"]
+            created_own = await client.post(
+                "/api/v1/projects",
+                json={"tenant_id": tenant_id, "name": "Owner project"},
+            )
+            assert created_own.status_code == 201
+
+            await client.post(
+                f"/api/v1/tenants/{tenant_id}/members",
+                json={"user_id": str(user_b.id), "role": "admin"},
+            )
+            active_user["id"] = user_b.id
+            other_project = (
+                await client.post(
+                    "/api/v1/projects",
+                    json={"tenant_id": tenant_id, "name": "Admin project"},
+                )
+            ).json()
+            archived = await client.patch(
+                f"/api/v1/projects/{other_project['id']}/status", json={"status": "archived"}
+            )
+            assert archived.status_code == 200
+
+            active_user["id"] = user_a.id
+            listed = await client.get(f"/api/v1/tenants/{tenant_id}/projects")
+            assert listed.status_code == 200
+            by_name = {row["name"]: row for row in listed.json()}
+            assert set(by_name) == {"Owner project", "Admin project"}
+            assert by_name["Owner project"]["role"] == "owner"
+            assert by_name["Admin project"]["role"] is None
+
+            archived_only = await client.get(
+                f"/api/v1/tenants/{tenant_id}/projects", params={"status": "archived"}
+            )
+            assert [row["name"] for row in archived_only.json()] == ["Admin project"]
+            assert archived_only.json()[0]["role"] is None
+
+            demoted = await client.patch(
+                f"/api/v1/tenants/{tenant_id}/members/{user_b.id}", json={"role": "member"}
+            )
+            assert demoted.status_code == 200
+            active_user["id"] = user_b.id
+            forbidden = await client.get(f"/api/v1/tenants/{tenant_id}/projects")
+            assert forbidden.status_code == 403
+            assert forbidden.json()["detail"] == "tenant_role_insufficient"
+
+    asyncio.run(scenario())
