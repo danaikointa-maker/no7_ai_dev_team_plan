@@ -427,6 +427,29 @@ def test_project_audit_log_is_scoped_paginated_and_owner_only() -> None:
                 params={"since": (datetime.now(UTC) + timedelta(days=1)).isoformat()},
             )
             assert future.json() == []
+            old_window = await client.get(
+                f"/api/v1/projects/{project_id}/audit",
+                params={
+                    "until": (datetime.now(UTC) - timedelta(days=1)).isoformat(),
+                },
+            )
+            assert [row["details"].get("name") for row in old_window.json()] == ["Ancient"]
+            inverted = await client.get(
+                f"/api/v1/projects/{project_id}/audit",
+                params={
+                    "since": datetime.now(UTC).isoformat(),
+                    "until": (datetime.now(UTC) - timedelta(days=1)).isoformat(),
+                },
+            )
+            assert inverted.status_code == 422
+            assert inverted.json()["detail"] == "invalid_audit_window"
+            naive_until = await client.get(
+                f"/api/v1/projects/{project_id}/audit",
+                params={"until": "2026-01-01T00:00:00"},
+            )
+            assert naive_until.status_code == 422
+            assert naive_until.json()["detail"] == "until_must_include_timezone"
+
             naive = await client.get(
                 f"/api/v1/projects/{project_id}/audit",
                 params={"since": "2026-01-01T00:00:00"},

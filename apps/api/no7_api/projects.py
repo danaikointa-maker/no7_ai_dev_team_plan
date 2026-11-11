@@ -10,7 +10,8 @@ from no7_api.audit import (
     AuditActionFilter,
     AuditRequestIdFilter,
     AuditSinceFilter,
-    require_timezone,
+    AuditUntilFilter,
+    audit_window,
 )
 from no7_api.auth import get_current_user
 from no7_api.database import get_db_session
@@ -455,10 +456,11 @@ async def list_project_audit_log(
     action: AuditActionFilter = None,
     request_id: AuditRequestIdFilter = None,
     since: AuditSinceFilter = None,
+    until: AuditUntilFilter = None,
     limit: PageLimit = DEFAULT_PAGE_SIZE,
     offset: PageOffset = 0,
 ) -> list[AuditLogRead]:
-    since = require_timezone(since)
+    since, until = audit_window(since, until)
     if await session.get(Project, project_id) is None:
         raise HTTPException(status_code=404, detail="project_not_found")
     await require_project_role(session, project_id, user, {"owner", "super_admin"})
@@ -469,6 +471,8 @@ async def list_project_audit_log(
         statement = statement.where(AuditLog.details["request_id"].as_string() == request_id)
     if since is not None:
         statement = statement.where(AuditLog.created_at >= since)
+    if until is not None:
+        statement = statement.where(AuditLog.created_at <= until)
     result = await session.scalars(
         statement.order_by(AuditLog.created_at.desc(), AuditLog.id).limit(limit).offset(offset)
     )
