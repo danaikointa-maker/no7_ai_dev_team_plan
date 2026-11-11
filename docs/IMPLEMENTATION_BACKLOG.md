@@ -44,6 +44,7 @@
 - **Implemented:** project, tenant, project-member and tenant-member list endpoints require bounded pagination (`limit` 1–200, default 100, plus `offset`) with stable ordering.
 - **Implemented:** audit rows record the `request_id` of the request that produced them, correlating the audit trail with the access log.
 - **Implemented:** `?action=` filtering on the tenant and project audit readouts, validated against a strict `domain.event` pattern.
+- **Implemented:** `?resource_type=tenant|project` filtering on the audit readouts.
 - **Implemented:** authentication/authorization failures are logged with a reason code only (no token, subject or claims).
 - **Implemented:** audit readouts re-sanitize `details`, covering rows persisted before the write-side redaction guard existed.
 - **Implemented:** last-owner guards (API demotion/removal and operator deactivation) count only owners whose account is active, so a deactivated co-owner cannot mask an orphaned tenant or project.

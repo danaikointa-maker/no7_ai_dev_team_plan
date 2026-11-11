@@ -1,7 +1,7 @@
 """Shared query parameters for the audit read endpoints."""
 
 from datetime import datetime
-from typing import Annotated
+from typing import Annotated, Literal
 
 from fastapi import HTTPException, Query
 
@@ -93,3 +93,12 @@ def audit_log_read(entry: AuditLog) -> AuditLogRead:
         details=sanitize_audit_details(entry.details or {}),
         created_at=entry.created_at,
     )
+
+
+AuditResourceTypeFilter = Annotated[
+    Literal["tenant", "project"] | None,
+    Query(
+        alias="resource_type",
+        description="Return only tenant-level or only project-level entries.",
+    ),
+]
