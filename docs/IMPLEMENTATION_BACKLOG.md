@@ -42,6 +42,7 @@
 - **Implemented:** provisioning validates and normalizes operator-supplied email/display name input instead of relying on database errors.
 - **Implemented:** PostgreSQL port is a first-class validated setting shared by the API engine, readiness probe and Alembic, so non-default ports no longer fall back silently to 5432.
 - **Implemented:** project, tenant, project-member and tenant-member list endpoints require bounded pagination (`limit` 1–200, default 100, plus `offset`) with stable ordering.
+- **Implemented:** `?action=` filtering on the tenant and project audit readouts, validated against a strict `domain.event` pattern.
 - **Implemented:** project lifecycle status transitions with an archived-project write guard (audited as `project.status_changed`).
 - **Implemented:** `GET /api/v1/me` identity profile for the signed-in user, exposing only safe self fields.
 - **Implemented:** audit details are redacted, size-bounded and depth-limited before persisting, so secrets and oversized payloads cannot reach the readable audit trail.

@@ -363,6 +363,31 @@ def test_project_audit_log_is_scoped_paginated_and_owner_only() -> None:
                 json={"user_id": str(user_b.id), "role": "viewer"},
             )
             assert project_member.status_code == 201
+
+            created_only = await client.get(
+                f"/api/v1/projects/{project_id}/audit", params={"action": "project.created"}
+            )
+            assert [row["action"] for row in created_only.json()] == ["project.created"]
+            members_only = await client.get(
+                f"/api/v1/projects/{project_id}/audit",
+                params={"action": "project.member_added", "limit": 1},
+            )
+            assert len(members_only.json()) == 1
+            assert members_only.json()[0]["action"] == "project.member_added"
+            unknown_action = await client.get(
+                f"/api/v1/projects/{project_id}/audit", params={"action": "project.nope"}
+            )
+            assert unknown_action.json() == []
+            invalid_actions = (
+                {"action": "project"},
+                {"action": "project.created "},
+                {"action": ""},
+            )
+            for bad_action in invalid_actions:
+                rejected = await client.get(
+                    f"/api/v1/projects/{project_id}/audit", params=bad_action
+                )
+                assert rejected.status_code == 422
             active_user["id"] = user_b.id
             forbidden = await client.get(f"/api/v1/projects/{project_id}/audit")
             assert forbidden.status_code == 403

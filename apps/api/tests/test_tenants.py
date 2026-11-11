@@ -290,11 +290,29 @@ def test_tenant_audit_log_is_scoped_paginated_and_role_limited() -> None:
                 rejected = await client.get(f"/api/v1/tenants/{tenant_id}/audit", params=params)
                 assert rejected.status_code == 422
 
+            created_only = await client.get(
+                f"/api/v1/tenants/{tenant_id}/audit", params={"action": "tenant.created"}
+            )
+            assert [row["action"] for row in created_only.json()] == ["tenant.created"]
+            assert created_only.json()[0]["resource_type"] == "tenant"
+            unknown_action = await client.get(
+                f"/api/v1/tenants/{tenant_id}/audit", params={"action": "tenant.nope"}
+            )
+            assert unknown_action.json() == []
+            rejected = await client.get(
+                f"/api/v1/tenants/{tenant_id}/audit", params={"action": "not-an-action"}
+            )
+            assert rejected.status_code == 422
+
             added = await client.post(
                 f"/api/v1/tenants/{tenant_id}/members",
                 json={"user_id": str(user_b.id), "role": "member"},
             )
             assert added.status_code == 201
+            added_only = await client.get(
+                f"/api/v1/tenants/{tenant_id}/audit", params={"action": "tenant.member_added"}
+            )
+            assert [row["action"] for row in added_only.json()] == ["tenant.member_added"]
             active_user["id"] = user_b.id
             forbidden = await client.get(f"/api/v1/tenants/{tenant_id}/audit")
             assert forbidden.status_code == 403
