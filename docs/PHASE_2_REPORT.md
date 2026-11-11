@@ -27,7 +27,7 @@
 | Dashboard TypeScript/Vite build | Passed |
 | YAML parse for Compose / CI and JSON Schema parse | Passed |
 | `git diff --check` | Passed before final staging |
-| PostgreSQL 16 integration migration/API test | Passed in GitHub Actions against an ephemeral PostgreSQL 16 service: upgrades and backfills legacy project, membership, and audit rows; verifies tenant/project API isolation and member revocation; races project-owner removals and tenant-owner transfers while confirming one active owner remains; checks foreign-key enforcement and downgrade. Local sandbox has no PostgreSQL/Docker, so the test skips locally. |
+| PostgreSQL 16 integration migration/API test | Passed in GitHub Actions against an ephemeral PostgreSQL 16 service: upgrades/backfills legacy project, membership, and audit rows; exercises tenant/project isolation, member revocation, and global super-admin access without fabricating tenant membership; races project-owner removals and tenant-owner transfers while confirming one active owner remains; checks foreign-key enforcement and downgrade. Local sandbox has no PostgreSQL/Docker, so the test skips locally. |
 | Proxmox Compose deployment, backups, and target-specific checks | Not run: Docker/PostgreSQL unavailable in sandbox; target VM still requires operator-side validation |
 | Real OIDC provider, browser sign-in, Proxmox VM and Windows bridge | Not run: no provider/host details or credentials were supplied |
 
