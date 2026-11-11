@@ -24,7 +24,7 @@
 | Check | Result |
 |---|---|
 | Ruff lint/format | Passed for API, tests, and the new tenant migration |
-| pytest | Passed: 85 tests, 1 skipped; SQLite async integration coverage with foreign-key enforcement includes OIDC verification, project/tenant isolation, RBAC, membership/audit, ownership protection, revocation/reactivation provisioning rules, and bounded collection/member-list pagination |
+| pytest | Passed: 89 tests, 1 skipped; SQLite async integration coverage with foreign-key enforcement includes OIDC verification, project/tenant isolation, RBAC, membership/audit, ownership protection, revocation/reactivation provisioning rules, and bounded collection/member-list pagination |
 | Alembic PostgreSQL offline migration generation | Passed for both migrations, including tenant backfill and composite constraints; generated SQL with disposable test-only environment values |
 | `npm ci --workspace @no7/dashboard` / `npm audit` | Passed; 0 reported vulnerabilities |
 | Dashboard TypeScript/Vite build | Passed |
@@ -34,6 +34,7 @@
 | Audit read indexes | Migration `20261110_03` generates both composite indexes in offline SQL, the downgrade drops them, and the model declaration is asserted by a test; the PostgreSQL CI service verifies the indexes exist after `upgrade head` |
 | Audit readout | Tenant owners see tenant and project audit rows with actor and details; plain members get 403, non-members and other tenants get 404; pagination bounds and invalid values return 422. Project audit returns only that project's rows for owners/super-admins, with 403 for project members below owner and 404 for other projects | Tenant owners see tenant and project audit rows with actor and details; plain members get 403, non-members and other tenants get 404; pagination bounds and invalid values return 422 |
 | Onboarding report/CLI | The read-only report and CLI emit validated manifest data plus detection results, reject a manifest source that resolves outside the repository, and fail with exit code 2 without writing anything |
+| Auth failure throttle | 20 failed token verifications per client address within 60 seconds return 429 `too_many_authentication_failures` with `Retry-After`; success clears the counter, denied-but-known users are not counted, keys are bounded, and the window expires |
 | Auth boundary behaviour | HTTP-level tests exercise the real auth dependency: missing/Basic credentials, oversized tokens (verification never invoked), invalid tokens, JWKS outage, unverified email, unprovisioned subject and the accepted provisioned path |
 | Provisioning input validation | Malformed emails (missing/duplicate `@`, empty local or domain, empty domain labels, whitespace) and unsafe display names (over-length, control characters) are rejected before any row is written |
 | `git diff --check` | Passed before final staging |
@@ -63,7 +64,7 @@
 2. Run the Compose stack and Alembic migration against PostgreSQL 16 on the dedicated Proxmox VM; verify health, rollback, backup and restore.
 3. Implement the browser OIDC sign-in/callback/session flow only after provider and redirect-origin requirements are approved; keep dashboard API calls same-origin.
 4. Define tenant invitations/provisioning, audit retention, global-admin procedures, and role lifecycle; review these API boundaries with PostgreSQL Row-Level Security as a possible defense-in-depth layer.
-5. Add auth rate limits and complete security review before connecting Windows/VS Code; target-specific tenant/project concurrency still needs validation on the Proxmox VM.
+5. Replace the single-process auth failure throttle with a shared (Redis-backed) limiter before running more than one API process, agree on proxy/`X-Forwarded-For` handling so the client key is trustworthy, and complete the security review before connecting Windows/VS Code; target-specific tenant/project concurrency still needs validation on the Proxmox VM.
 6. Validate onboarding end-to-end against an approved pilot repository/path (D-05): the manifest validator and read-only inspection exist, but no real repository has been onboarded and the untouched-source check has not been run on target hardware.
 
 **Next safe loop:** validate migrations/Compose on the Proxmox Linux VM; then configure the approved IdP and test a provisioned user end-to-end. Keep shell/agent execution and production deployment disabled until subsequent phases pass their gates.

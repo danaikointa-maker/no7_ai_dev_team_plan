@@ -34,6 +34,7 @@
 - **Implemented:** paginated tenant audit readout for owners/admins/super-admins (`GET /api/v1/tenants/{tenant_id}/audit`) and project audit readout for project owners/super-admins (`GET /api/v1/projects/{project_id}/audit`); lower roles are forbidden and cross-tenant/project access is not visible.
 - **Implemented:** read-only onboarding report plus `scripts/onboard_project.py` CLI (`docs/PROJECT_ONBOARDING.md`), including a guard against manifest paths that resolve outside the repository.
 - **Implemented:** onboarding manifest schema/validator (`.no7/project.yaml`) plus read-only repository inspection that detects ecosystems without modifying or executing anything; no real pilot repository has been onboarded yet (D-05).
+- **Implemented:** single-process auth failure throttle (20 failures / 60 s per client address → 429 with `Retry-After`), with bounded key storage; a distributed limiter is still required.
 - **Implemented:** request correlation (`X-Request-ID`) and redacted access logging of method/path/status/duration without query strings, headers or bodies.
 - **Implemented:** request bodies are capped at 64 KiB before routing, with 413 for oversized declared or chunked payloads.
 - **Implemented:** every API response sets no-store/no-sniff/frame/referrer security headers through shared middleware.
