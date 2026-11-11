@@ -310,12 +310,12 @@ def test_project_audit_log_is_scoped_paginated_and_owner_only() -> None:
             _factory,
             tenant_id,
         ):
-            project = (
-                await client.post(
-                    "/api/v1/projects",
-                    json={"tenant_id": str(tenant_id), "name": "Audited"},
-                )
-            ).json()
+            traced_create = await client.post(
+                "/api/v1/projects",
+                json={"tenant_id": str(tenant_id), "name": "Audited"},
+                headers={"X-Request-ID": "trace-audit-0001"},
+            )
+            project = traced_create.json()
             project_id = project["id"]
             other_project = await client.post(
                 "/api/v1/projects",
@@ -378,6 +378,27 @@ def test_project_audit_log_is_scoped_paginated_and_owner_only() -> None:
                 f"/api/v1/projects/{project_id}/audit", params={"action": "project.nope"}
             )
             assert unknown_action.json() == []
+            traced = await client.get(
+                f"/api/v1/projects/{project_id}/audit",
+                params={"request_id": "trace-audit-0001"},
+            )
+            assert [row["action"] for row in traced.json()] == ["project.created"]
+            assert traced.json()[0]["details"]["request_id"] == "trace-audit-0001"
+            combined = await client.get(
+                f"/api/v1/projects/{project_id}/audit",
+                params={"request_id": "trace-audit-0001", "action": "project.updated"},
+            )
+            assert combined.json() == []
+            other_request = await client.get(
+                f"/api/v1/projects/{project_id}/audit",
+                params={"request_id": "trace-audit-9999"},
+            )
+            assert other_request.json() == []
+            malformed_request = await client.get(
+                f"/api/v1/projects/{project_id}/audit", params={"request_id": "short"}
+            )
+            assert malformed_request.status_code == 422
+
             invalid_actions = (
                 {"action": "project"},
                 {"action": "project.created "},

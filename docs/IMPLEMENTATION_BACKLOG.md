@@ -44,6 +44,7 @@
 - **Implemented:** project, tenant, project-member and tenant-member list endpoints require bounded pagination (`limit` 1–200, default 100, plus `offset`) with stable ordering.
 - **Implemented:** audit rows record the `request_id` of the request that produced them, correlating the audit trail with the access log.
 - **Implemented:** `?action=` filtering on the tenant and project audit readouts, validated against a strict `domain.event` pattern.
+- **Implemented:** `?request_id=` filtering on the audit readouts, completing two-way correlation between audit rows and access-log lines.
 - **Implemented:** tenant/project member readouts report `account_active` separately from the membership flag, so deactivated accounts are visible to operators.
 - **Implemented:** `/docs`, `/redoc` and `/openapi.json` are disabled in production by default, with `NO7_EXPOSE_DOCS` as an explicit override.
 - **Implemented:** deactivation refuses to orphan a tenant or project by retiring its last active owner, mirroring the API last-owner guards.

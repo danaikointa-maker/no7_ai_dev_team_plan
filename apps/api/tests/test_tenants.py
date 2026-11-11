@@ -307,8 +307,24 @@ def test_tenant_audit_log_is_scoped_paginated_and_role_limited() -> None:
             added = await client.post(
                 f"/api/v1/tenants/{tenant_id}/members",
                 json={"user_id": str(user_b.id), "role": "member"},
+                headers={"X-Request-ID": "trace-tenant-0001"},
             )
             assert added.status_code == 201
+            traced = await client.get(
+                f"/api/v1/tenants/{tenant_id}/audit",
+                params={"request_id": "trace-tenant-0001"},
+            )
+            assert [row["action"] for row in traced.json()] == ["tenant.member_added"]
+            assert (
+                await client.get(
+                    f"/api/v1/tenants/{tenant_id}/audit", params={"request_id": "trace-tenant-9999"}
+                )
+            ).json() == []
+            assert (
+                await client.get(
+                    f"/api/v1/tenants/{tenant_id}/audit", params={"request_id": "bad id"}
+                )
+            ).status_code == 422
             added_only = await client.get(
                 f"/api/v1/tenants/{tenant_id}/audit", params={"action": "tenant.member_added"}
             )
