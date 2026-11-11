@@ -182,6 +182,12 @@ class ProjectUpdate(BaseModel):
         return self
 
 
+class ProjectStatusUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    status: Literal["active", "archived"]
+
+
 class ProjectRead(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 

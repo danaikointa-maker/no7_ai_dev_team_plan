@@ -26,10 +26,24 @@ from no7_api.schemas import (
     ProjectMemberRead,
     ProjectMemberRoleUpdate,
     ProjectRead,
+    ProjectStatusUpdate,
     ProjectUpdate,
 )
 
 router = APIRouter(prefix="/api/v1/projects", tags=["projects"])
+
+# A project starts as "registered"; it becomes "active" when onboarding begins and
+# "archived" when it must stop changing. Archived projects can only be restored.
+PROJECT_STATUS_TRANSITIONS: dict[str, frozenset[str]] = {
+    "registered": frozenset({"active", "archived"}),
+    "active": frozenset({"archived"}),
+    "archived": frozenset({"active"}),
+}
+
+
+def _require_writable(project: Project) -> None:
+    if project.status == "archived":
+        raise HTTPException(status_code=409, detail="project_archived")
 
 
 async def _lock_project(session: AsyncSession, project_id: UUID) -> Project:
@@ -177,10 +191,39 @@ async def update_project(
 ) -> ProjectRead:
     project = await _lock_project(session, project_id)
     role = await require_project_role(session, project_id, user, {"owner", "super_admin"})
+    _require_writable(project)
     changes = payload.model_dump(exclude_unset=True)
     for key, value in changes.items():
         setattr(project, key, value)
     session.add(_audit(user, project, "project.updated", {"changed_fields": sorted(changes)}))
+    await session.commit()
+    await session.refresh(project)
+    return _project_read(project, role)
+
+
+@router.patch("/{project_id}/status", response_model=ProjectRead)
+async def update_project_status(
+    project_id: UUID,
+    payload: ProjectStatusUpdate,
+    session: Annotated[AsyncSession, Depends(get_db_session)],
+    user: Annotated[User, Depends(get_current_user)],
+) -> ProjectRead:
+    project = await _lock_project(session, project_id)
+    role = await require_project_role(session, project_id, user, {"owner", "super_admin"})
+    if project.status == payload.status:
+        raise HTTPException(status_code=409, detail=f"project_already_{payload.status}")
+    if payload.status not in PROJECT_STATUS_TRANSITIONS.get(project.status, frozenset()):
+        raise HTTPException(status_code=409, detail="project_status_transition_not_allowed")
+    previous_status = project.status
+    project.status = payload.status
+    session.add(
+        _audit(
+            user,
+            project,
+            "project.status_changed",
+            {"previous_status": previous_status, "status": payload.status},
+        )
+    )
     await session.commit()
     await session.refresh(project)
     return _project_read(project, role)
@@ -234,6 +277,7 @@ async def add_project_member(
 ) -> ProjectMemberRead:
     project = await _lock_project(session, project_id)
     await require_project_role(session, project_id, user, {"owner", "super_admin"})
+    _require_writable(project)
     target = await session.get(User, payload.user_id)
     if target is None or not target.is_active:
         raise HTTPException(status_code=404, detail="user_not_found")
