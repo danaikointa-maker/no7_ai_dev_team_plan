@@ -38,10 +38,15 @@ bearer token without it, and fabricating data is not acceptable); item 13 shippe
 needed nothing — `execution.test_commands` has been schema-validated data only since the onboarding
 groundwork, and nothing in the code reads it.
 
-Batch 4 (queued, same rules):
+Batch 4 outcome: items 16 (dashboard readiness panel), 17 (data-only `execution.test_commands` pinned by
+tests), 18 (audit `?resource_id=`) and 19 (Compose bring-up order) are all merged. Item 19 shipped as
+`docs/COMPOSE_BRINGUP.md`: the sequence, the failure map and the evidence record are written down, but the
+sequence itself has never executed because no Docker daemon or target VM is reachable from here.
 
-19. Compose: a copy-paste bring-up order (`docker compose up` → `alembic upgrade head` → `smoke_check.py`)
-    that can only be executed on the target.
+Every remaining exit item needs an owner input (an OIDC provider, a pilot repository under D-05, a shared
+rate-limit store) or the target machine. Further iterations therefore harden what executes today — a guard,
+a test or a document that keeps an existing guarantee honest — and must say which exit row they do *not*
+close.
 -->
 
 **Progress:** project registry, tenant/workspace boundary, membership RBAC and audit foundations are implemented and locally tested; Phase 2 exit criteria are not met.

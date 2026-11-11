@@ -23,7 +23,8 @@ service as ready based on `/health/live` alone.
 
 ```bash
 PYTHONPATH=apps/api .venv/bin/python scripts/smoke_check.py --base-url http://127.0.0.1:8000
-PYTHONPATH=apps/api .venv/bin/python scripts/smoke_check.py --check-migrations   # needs the database
+PYTHONPATH=apps/api .venv/bin/python scripts/smoke_check.py \
+  --base-url http://127.0.0.1:8000 --check-migrations                        # needs the database
 ```
 
 It prints one JSON summary and exits `1` when any check fails. It asserts `/health/live` is alive,
@@ -31,6 +32,11 @@ It prints one JSON summary and exits `1` when any check fails. It asserts `/heal
 still reports `agent_execution`/`production_deployment` as `disabled` (a re-enabled switch is a failure),
 and, with `--check-migrations`, that `alembic current` equals the script head. Without
 `--check-migrations` that row is reported as `skipped`, never as `ok`.
+
+Starting the stack in the first place has one order and one page: `docs/COMPOSE_BRINGUP.md`
+(`docker compose up` → `alembic upgrade head` → `scripts/smoke_check.py --check-migrations`), including the
+stop/reset commands and the evidence to save. It has never been executed — no Docker daemon or target VM
+is reachable from the build environment — so do not treat it as tested.
 
 ## 2. Accounts
 
@@ -152,7 +158,8 @@ against the target.
 
 - Real OIDC issuer and the browser login/session UI: the API verifies bearer tokens, but no IdP has been
   configured and there is no login page or session store.
-- Compose/PostgreSQL 16 and the backup/restore drill on the Proxmox VM.
+- Compose/PostgreSQL 16 and the backup/restore drill on the Proxmox VM. The bring-up order and the record to
+  store are written in `docs/COMPOSE_BRINGUP.md`, but nobody has run it yet.
 - Onboarding a real pilot repository end to end (decision D-05). Manifest validation and read-only
   inspection exist; no real repository has been onboarded.
 - Distributed rate limiting: the authentication failure throttle is per process, so more than one API

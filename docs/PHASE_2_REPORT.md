@@ -42,6 +42,12 @@
 - Tenant ownership cannot be transferred to a deactivated account: `POST /api/v1/tenants/{id}/transfer-owner` answers 409 `user_not_active`, because the transfer strips every existing owner and a target that cannot sign in would leave the tenant unmanageable. The owner role stays where it was until the target is reactivated.
 - Member readouts now separate the two states that were previously conflated: `is_active` reports the membership row and the new `account_active` reports the user account, so an operator can see a deactivated person whose old membership is still intact. Adding a deactivated account still fails with 404 `user_not_found`.
 - Deactivation refuses to orphan ownership: if the account is the last active owner of a tenant or project, `set_user_active` raises with up to five `tenant '…'`/`project '…'` names and asks for a transfer first, matching the last-owner rules enforced in the API.
+- `docs/COMPOSE_BRINGUP.md` writes down the single bring-up order for the target VM — `docker compose up`
+  (the file itself gates the API on `migrate: service_completed_successfully`), an explicit idempotent
+  `alembic upgrade head` plus `alembic_version` query, then `scripts/smoke_check.py --check-migrations` —
+  together with the stop/reset commands, a failure map and the exact evidence to record. The sequence has
+  not been executed: there is no Docker daemon here, so the checklist row stays open until the operator
+  stores that record.
 - `docs/OPERATOR_RUNBOOK.md` collects the tasks an operator can perform today — account provisioning/listing/deactivation with `--actor-subject`, the three audit readouts with their filter set and the `tenant`/`project`/`account` taxonomy, backup create/verify/restore — and states plainly which items are still unverified (real IdP and login UI, Compose/Proxmox drill, pilot onboarding D-05, distributed throttle).
 - The platform role of an existing account can be changed without direct SQL: `scripts/provision_user.py --subject <sub> --promote|--demote` calls `set_user_global_role()`, which refuses to demote the last active super administrator, is idempotent (`changed: false`), and audits `account.global_role_changed` with `previous_global_role` and the operator as actor. Only creating an account needs a configured IdP; the role and lifecycle commands need just the database.
 - `scripts/smoke_check.py` is a read-only smoke check for a running API: `/health/live`, `/health/ready` (every dependency must be `available`), `/api/v1/status` (service identity plus the two `disabled` switches, where a re-enabled switch is a failure), and optionally `alembic current` against the script head. It prints one JSON summary, exits `1` on any failure, and reports an unrequested check as `skipped` rather than `ok`. CI now lints and format-checks all of `scripts/`, so the new script cannot skip those gates.
@@ -60,6 +66,9 @@
 - An empty `NO7_EXPOSE_DOCS=` (how env files and shells usually express "unset") is treated as absent instead of failing settings validation, so leaving the example value blank cannot stop the API from starting.
 - `/docs`, `/redoc` and `/openapi.json` are disabled automatically when `NO7_ENVIRONMENT` is `production`/`prod` (comparison is trimmed and case-insensitive), so an internet-facing deployment does not advertise its schema by default. `NO7_EXPOSE_DOCS=true|false` overrides either way for staging or an explicitly approved public schema.
 - Compose now applies Alembic migration before API startup; optional OIDC settings are environment-only. Dashboard displays whether OIDC verification is configured.
+- The api image also carries `scripts/smoke_check.py`, `alembic.ini` and `infra/migrations`, so the documented
+  in-container check (`docs/COMPOSE_BRINGUP.md` §3) has everything it needs without publishing the database
+  port; a test pins those `COPY` lines and the guide's command. The image itself has not been built here.
 
 ## Validation executed
 
@@ -160,7 +169,7 @@ done are waiting on an owner decision, a credential or the target machine — no
 | Operator procedures | Done | `scripts/provision_user.py` (provision, inventory, deactivate/reactivate, promote/demote), `scripts/db_maintenance.py` (backup, verify, restore), `docs/OPERATOR_RUNBOOK.md` |
 | Readiness/observability for the target | Partly done | `/health/live`, `/health/ready`, `/api/v1/status`, `scripts/smoke_check.py`, dashboard readiness panel; no metrics or log shipping yet |
 | Real OIDC issuer and browser sign-in | Not done | No provider selected, no credentials, no login/session UI (blockers 1 and 3) |
-| Compose + PostgreSQL 16 on the Proxmox VM | Not done | Docker and the VM are unavailable here (blocker 2) |
+| Compose + PostgreSQL 16 on the Proxmox VM | Not done | Docker and the VM are unavailable here (blocker 2); the copy-paste order and the evidence to record are in `docs/COMPOSE_BRINGUP.md`, but the sequence has never been executed |
 | Backup followed by a real restore drill | Not done | `verify` and the restore gate exist; the drill needs the target (blocker 2) |
 | Pilot repository onboarded end to end (D-05) | Not done | No approved repository; inspection is read-only and untested against a real one (blocker 6) |
 | Audit retention policy | Decision pending | ADR-006 is Proposed; no delete path is written on purpose |
