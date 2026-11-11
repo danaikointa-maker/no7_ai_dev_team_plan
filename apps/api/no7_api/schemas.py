@@ -1,8 +1,9 @@
 from datetime import datetime
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 from urllib.parse import urlsplit
 from uuid import UUID
 
+from fastapi import Query
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 TenantRole = Literal["owner", "admin", "member"]
@@ -64,6 +65,12 @@ class TenantUpdate(BaseModel):
         if not self.model_fields_set:
             raise ValueError("at least one tenant field must be updated")
         return self
+
+
+TenantStatusFilter = Annotated[
+    Literal["active", "suspended"] | None,
+    Query(alias="status", description="Return only tenants with this lifecycle status."),
+]
 
 
 class TenantStatusUpdate(BaseModel):

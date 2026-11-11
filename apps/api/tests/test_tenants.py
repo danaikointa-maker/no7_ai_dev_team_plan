@@ -448,12 +448,28 @@ def test_suspended_tenant_hides_members_but_super_admin_can_restore_it() -> None
                 "suspended"
             )
 
+            suspended_only = await client.get("/api/v1/tenants", params={"status": "suspended"})
+            assert [row["id"] for row in suspended_only.json()] == [tenant_id]
+            active_only = await client.get("/api/v1/tenants", params={"status": "active"})
+            assert tenant_id not in [row["id"] for row in active_only.json()]
+            bad_filter = await client.get("/api/v1/tenants", params={"status": "frozen"})
+            assert bad_filter.status_code == 422
+
+            super_admin_create = await client.post(
+                "/api/v1/projects",
+                json={"tenant_id": tenant_id, "name": "Ops project"},
+            )
+            assert super_admin_create.status_code == 409
+            assert super_admin_create.json()["detail"] == "tenant_suspended"
+
             # Members of a suspended tenant lose visibility entirely.
             active_user["id"] = user_a.id
             hidden = await client.get(f"/api/v1/tenants/{tenant_id}")
             assert hidden.status_code == 404
             assert hidden.json()["detail"] == "tenant_not_found"
             assert (await client.get("/api/v1/tenants")).json() == []
+            suspended_list = await client.get("/api/v1/tenants", params={"status": "suspended"})
+            assert suspended_list.json() == []
             assert (await client.get("/api/v1/projects")).json() == []
             hidden_project = await client.get(f"/api/v1/projects/{project['id']}")
             assert hidden_project.status_code == 404
@@ -472,9 +488,13 @@ def test_suspended_tenant_hides_members_but_super_admin_can_restore_it() -> None
             assert restored.json()["status"] == "active"
             active_user["id"] = user_a.id
             assert (await client.get(f"/api/v1/tenants/{tenant_id}")).status_code == 200
-            assert [row["id"] for row in (await client.get("/api/v1/projects")).json()] == [
-                project["id"]
-            ]
+            reopened = await client.post(
+                "/api/v1/projects",
+                json={"tenant_id": tenant_id, "name": "After restore"},
+            )
+            assert reopened.status_code == 201
+            listed = [row["id"] for row in (await client.get("/api/v1/projects")).json()]
+            assert sorted(listed) == sorted([project["id"], reopened.json()["id"]])
 
             async with factory() as session:
                 audits = (

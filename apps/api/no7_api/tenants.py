@@ -27,6 +27,7 @@ from no7_api.schemas import (
     TenantMemberRoleUpdate,
     TenantOwnershipTransfer,
     TenantRead,
+    TenantStatusFilter,
     TenantStatusUpdate,
     TenantUpdate,
 )
@@ -97,15 +98,21 @@ async def create_tenant(
 async def list_tenants(
     session: Annotated[AsyncSession, Depends(get_db_session)],
     user: Annotated[User, Depends(get_current_user)],
+    tenant_status: TenantStatusFilter = None,
     limit: PageLimit = DEFAULT_PAGE_SIZE,
     offset: PageOffset = 0,
 ) -> list[TenantRead]:
     if user.global_role == "super_admin":
+        statement = select(Tenant)
+        if tenant_status is not None:
+            statement = statement.where(Tenant.status == tenant_status)
         result = await session.execute(
-            select(Tenant).order_by(Tenant.created_at.desc(), Tenant.id).limit(limit).offset(offset)
+            statement.order_by(Tenant.created_at.desc(), Tenant.id).limit(limit).offset(offset)
         )
         return [_tenant_read(tenant, "super_admin") for tenant in result.scalars()]
-    result = await session.execute(
+    # Members only ever see active tenants: asking for "suspended" yields nothing rather than
+    # revealing that their own tenant was suspended.
+    statement = (
         select(Tenant, TenantMembership.role)
         .join(TenantMembership, TenantMembership.tenant_id == Tenant.id)
         .where(
@@ -113,9 +120,11 @@ async def list_tenants(
             TenantMembership.is_active.is_(True),
             Tenant.status == "active",
         )
-        .order_by(Tenant.created_at.desc(), Tenant.id)
-        .limit(limit)
-        .offset(offset)
+    )
+    if tenant_status is not None:
+        statement = statement.where(Tenant.status == tenant_status)
+    result = await session.execute(
+        statement.order_by(Tenant.created_at.desc(), Tenant.id).limit(limit).offset(offset)
     )
     return [_tenant_read(tenant, role) for tenant, role in result.all()]
 

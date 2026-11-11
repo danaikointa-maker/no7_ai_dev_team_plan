@@ -44,6 +44,7 @@
 - **Implemented:** project, tenant, project-member and tenant-member list endpoints require bounded pagination (`limit` 1–200, default 100, plus `offset`) with stable ordering.
 - **Implemented:** audit rows record the `request_id` of the request that produced them, correlating the audit trail with the access log.
 - **Implemented:** `?action=` filtering on the tenant and project audit readouts, validated against a strict `domain.event` pattern.
+- **Implemented:** suspension freeze and operator filtering — suspended tenants refuse project creation even for super admins, and `GET /api/v1/tenants?status=` filters by lifecycle for super admins.
 - **Implemented:** tenant suspension (migration `20261110_04`, `tenants.status`), a super-admin-only platform action; suspended tenants disappear for their members while super admins can restore them.
 - **Implemented:** project lifecycle status transitions with an archived-project write guard (audited as `project.status_changed`).
 - **Implemented:** `GET /api/v1/me` identity profile for the signed-in user, exposing only safe self fields.
