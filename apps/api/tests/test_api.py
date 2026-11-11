@@ -1,4 +1,5 @@
 import asyncio
+from pathlib import Path
 
 import pytest
 from fastapi import HTTPException
@@ -148,6 +149,36 @@ def test_readiness_returns_ready_only_when_all_dependencies_pass(monkeypatch) ->
     assert body["dependencies"] == {"database": "available", "redis": "available"}
 
 
+def test_startup_validates_the_team_config_that_pins_execution_off(tmp_path, monkeypatch) -> None:
+    repo_config = Path(__file__).resolve().parents[3] / "config" / "team.example.yaml"
+    # the checked-in file is the one the Compose stack points at, so it must stay valid
+    main.validate_team_config_at_startup(Settings(config_path=str(repo_config)))
+
+    relaxed = tmp_path / "team.yaml"
+    relaxed.write_text(
+        repo_config.read_text(encoding="utf-8").replace(
+            "shell_default: deny", "shell_default: allow"
+        ),
+        encoding="utf-8",
+    )
+    with pytest.raises(RuntimeError, match="team config is invalid: execution.shell_default"):
+        main.validate_team_config_at_startup(Settings(config_path=str(relaxed)))
+
+    broken = tmp_path / "broken.yaml"
+    broken.write_text("version: [unclosed", encoding="utf-8")
+    with pytest.raises(RuntimeError, match="team config is invalid"):
+        main.validate_team_config_at_startup(Settings(config_path=str(broken)))
+
+
+def test_missing_team_config_is_logged_not_fatal(tmp_path, caplog) -> None:
+    missing = tmp_path / "absent.yaml"
+
+    with caplog.at_level("WARNING", logger="no7_api.readiness"):
+        main.validate_team_config_at_startup(Settings(config_path=str(missing)))
+
+    assert any("team_config_not_found" in record.getMessage() for record in caplog.records)
+
+
 def test_readiness_logs_the_failure_reason_without_leaking_it(monkeypatch, caplog) -> None:
     """An operator needs a server-side clue; the public body must stay coarse."""
 
@@ -286,12 +317,13 @@ def test_database_readiness_reports_close_failure_as_unavailable(monkeypatch) ->
 
 
 def test_readiness_reports_redis_client_construction_failure_as_unavailable(monkeypatch) -> None:
-    monkeypatch.setattr(main, "get_settings", lambda: Settings(redis_url="invalid redis url"))
+    # The scheme is validated by Settings now, so a construction failure is simulated at the client.
+    monkeypatch.setattr(main, "get_settings", lambda: Settings(redis_url="redis://cache:6379/0"))
 
     class InvalidRedis:
         @staticmethod
         def from_url(_url, **_kwargs):
-            raise ValueError("invalid Redis URL")
+            raise ValueError("could not parse Redis URL")
 
     monkeypatch.setattr(main, "Redis", InvalidRedis)
 
@@ -462,6 +494,18 @@ def test_default_app_serves_the_schema_and_docs() -> None:
             assert docs.status_code == 200
 
     asyncio.run(scenario())
+
+
+def test_redis_url_is_validated_at_startup_not_at_readiness() -> None:
+    from pydantic import ValidationError
+
+    assert Settings(redis_url=" rediss://cache:6380/0 ").redis_url == "rediss://cache:6380/0"
+    assert Settings(redis_url="   ").redis_url is None
+    assert Settings(redis_url=None).redis_url is None
+
+    for typo in ("htp://cache:6379", "cache:6379", "http://cache:6379"):
+        with pytest.raises(ValidationError, match="redis://"):
+            Settings(redis_url=typo)
 
 
 def test_blank_expose_docs_setting_is_treated_as_unset() -> None:

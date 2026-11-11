@@ -17,7 +17,10 @@ def validate_event(event: dict[str, Any], schema_path: Path | None = None) -> No
 
 def load_team_config(path: Path | None = None) -> dict[str, Any]:
     config_path = path or ROOT / "config" / "team.example.yaml"
-    data = yaml.safe_load(config_path.read_text(encoding="utf-8"))
+    try:
+        data = yaml.safe_load(config_path.read_text(encoding="utf-8"))
+    except yaml.YAMLError as error:
+        raise ValueError("team config is not valid YAML") from error
     if not isinstance(data, dict):
         raise ValueError("team config must be a YAML mapping")
     _validate_team_config(data)
