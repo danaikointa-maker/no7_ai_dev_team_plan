@@ -191,6 +191,9 @@ The dashboard has the same view: paste a super-admin bearer token into **Operato
 - When the call is refused, the panel also shows the `request` id from the response's `X-Request-ID`, so the
   same refusal can be found in the API log (see “Why was a request refused?” above) instead of guessing by
   timestamp. The id is only displayed when it matches the API's own id pattern.
+- A **status** selector narrows the registry to `active` or `suspended` by adding `?status=` to the same
+  call (the API accepts only those two; anything else is a 422 there and is never sent from the page). The
+  selector takes effect on the next “ใช้ token นี้” / “โหลดใหม่” — changing it does not fire a request by itself.
 - The same token loads the **Projects** panel (`GET /api/v1/projects?limit=50`). That list is scoped to the
   caller's memberships, so an empty table means *this token sees no projects*, not that the platform has none
   — the panel says which of the two it is, and a rejected call shows the API's code instead of an empty list.

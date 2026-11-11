@@ -4,8 +4,10 @@ import {
   bearerHeaders,
   detailFrom,
   projectRows,
+  registryQuery,
   registryRows,
   requestIdFrom,
+  TENANT_STATUSES,
   type PlatformTenant,
   type ProjectRow,
 } from './operator.ts'
@@ -80,6 +82,7 @@ export default function App() {
   const [projects, setProjects] = useState<ProjectRow[] | null>(null)
   const [projectsError, setProjectsError] = useState<string | null>(null)
   const [registryRequestId, setRegistryRequestId] = useState<string | null>(null)
+  const [statusFilter, setStatusFilter] = useState<string>('')
 
   const loadSnapshot = useCallback(async () => {
     const [statusResult, liveResult, readyResult] = await Promise.all([
@@ -134,7 +137,9 @@ export default function App() {
       return
     }
     try {
-      const response = await fetch('/api/v1/platform/tenants', { headers })
+      const response = await fetch(`/api/v1/platform/tenants${registryQuery(statusFilter)}`, {
+        headers,
+      })
       const text = await response.text()
       const body: unknown = text ? JSON.parse(text) : null
       if (!response.ok) {
@@ -168,7 +173,7 @@ export default function App() {
       setRegistryState('error')
       setRegistryError('network_error')
     }
-  }, [])
+  }, [statusFilter])
 
   const applyToken = useCallback(async () => {
     const headers = bearerHeaders(tokenDraft)
@@ -332,6 +337,19 @@ export default function App() {
               spellCheck={false}
               aria-describedby="operator-token-note"
             />
+            <label className="registry-label" htmlFor="operator-status">สถานะ tenant</label>
+            <select
+              id="operator-status"
+              className="registry-input"
+              value={statusFilter}
+              onChange={(event) => setStatusFilter(event.target.value)}
+            >
+              <option value="">ทั้งหมด</option>
+              {TENANT_STATUSES.map((status) => (
+                <option value={status} key={status}>{status}</option>
+              ))}
+            </select>
+            <p className="registry-note">ตัวกรองมีผลเมื่อกด “ใช้ token นี้” หรือ “โหลดใหม่” — ไม่ยิง request เองเมื่อเปลี่ยนค่า</p>
             <div className="registry-actions">
               <button className="registry-button" type="submit" disabled={registryState === 'loading'}>
                 {registryState === 'loading' ? 'กำลังโหลด…' : session ? 'แทนที่ token' : 'ใช้ token นี้'}
@@ -392,7 +410,7 @@ export default function App() {
             )
           )}
           {registryState === 'ok' && tenants && tenants.length > 0 && (
-            <p className="registry-note">{tenants.length} tenant จากหน้าแรก (limit 100) · ตัวเลข members นับเฉพาะ membership ที่ยัง active</p>
+            <p className="registry-note">{tenants.length} tenant จากหน้าแรก (limit 100{statusFilter ? `, status=${statusFilter}` : ''}) · ตัวเลข members นับเฉพาะ membership ที่ยัง active</p>
           )}
         </article>
 

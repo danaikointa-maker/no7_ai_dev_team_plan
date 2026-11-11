@@ -1,7 +1,14 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
-import { bearerHeaders, detailFrom, projectRows, registryRows, requestIdFrom } from './operator.ts'
+import {
+  bearerHeaders,
+  detailFrom,
+  projectRows,
+  registryQuery,
+  registryRows,
+  requestIdFrom,
+} from './operator.ts'
 
 test('detailFrom prefers the API detail code and falls back to the status', () => {
   assert.equal(detailFrom({ detail: 'super_admin_required' }, 403), 'super_admin_required')
@@ -77,4 +84,21 @@ test('requestIdFrom reads the correlation id strictly', () => {
   assert.equal(requestIdFrom({ 'x-request-id': 'a'.repeat(65) }), null)
   assert.equal(requestIdFrom({ 'x-request-id': 'req 0123456789' }), null)
   assert.equal(requestIdFrom({ 'x-request-id': '<script>x</script>' }), null)
+})
+
+test('registryQuery asks for one bounded page and only documented statuses', () => {
+  assert.equal(registryQuery(null), '?limit=100')
+  assert.equal(registryQuery('active'), '?limit=100&status=active')
+  assert.equal(registryQuery('suspended'), '?limit=100&status=suspended')
+
+  // Undocumented or hostile values are dropped, never forwarded to the API.
+  assert.equal(registryQuery('archived'), '?limit=100')
+  assert.equal(registryQuery('../etc/passwd'), '?limit=100')
+  assert.equal(registryQuery('active&limit=9999'), '?limit=100')
+
+  // The page size stays inside the API's own bounds (1..200).
+  assert.equal(registryQuery(null, 0), '?limit=1')
+  assert.equal(registryQuery(null, 5000), '?limit=200')
+  assert.equal(registryQuery(null, 12.7), '?limit=12')
+  assert.equal(registryQuery(null, Number.NaN), '?limit=100')
 })

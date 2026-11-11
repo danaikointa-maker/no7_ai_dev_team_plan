@@ -207,6 +207,9 @@
   can be found in the server log instead of guessed from a timestamp. Rows show name, status, active members, projects
   and creation date exactly as returned; nothing is fabricated when the call fails. This is **not** a login
   UI and adds no session store.
+- A status selector narrows the registry call with `?status=active|suspended` and a bounded `limit` clamped
+  to the API's own 1–200 range; the page never fires a request just because the selector changed, and no
+  other status value is ever sent.
 - The same in-memory token also fills the Projects panel from `GET /api/v1/projects?limit=50`, which is
   membership-scoped, so the panel distinguishes "this token sees no projects" from "the call was rejected"
   and never substitutes an empty table for an error.
