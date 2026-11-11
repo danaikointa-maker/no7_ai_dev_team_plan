@@ -26,6 +26,17 @@
 | P1-07 | Add env example, setup guide, backup/restore baseline | P1-01 | **Partially implemented**: env/setup docs and guarded dev-only PostgreSQL backup/restore helper exist; actual restore drill awaits Docker-enabled target |
 
 ## P2 — Phase 2: API, identity, project registry
+<!--
+Continuous hardening queue. Each entry is one loop: keep it small, tested, and shippable on its own.
+Only work that needs no external credential is queued here; anything that needs a real IdP, the
+Proxmox target or Docker/Compose stays in the "Remaining" line of P2 below.
+
+2. Tenant member listing filters (`?role=`, `?account_active=`).
+3. Offline backup verification command in `scripts/db_maintenance.py`.
+4. A short audit trail taxonomy doc (the `resource_type=account` filter itself shipped with the account audit).
+5. `?tenant_id=` filter on `GET /api/v1/projects` for super admins.
+6. Operator runbook: one page covering provision, deactivate, backup, restore, audit queries.
+-->
 
 **Progress:** project registry, tenant/workspace boundary, membership RBAC and audit foundations are implemented and locally tested; Phase 2 exit criteria are not met.
 
@@ -62,6 +73,7 @@
 - **Implemented:** tenant/project member readouts report `account_active` separately from the membership flag, so deactivated accounts are visible to operators.
 - **Implemented:** `/docs`, `/redoc` and `/openapi.json` are disabled in production by default, with `NO7_EXPOSE_DOCS` as an explicit override.
 - **Implemented:** deactivation refuses to orphan a tenant or project by retiring its last active owner, mirroring the API last-owner guards.
+- **Implemented:** account-level audit trail — provisioning/deactivation rows with an optional attributed actor (migration `20261110_06`), and a super-admin-only `GET /api/v1/platform/audit` readout.
 - **Implemented:** read-only operator account inventory (`scripts/provision_user.py --list`, bounded by `--limit`/`--offset`), usable without a working IdP.
 - **Implemented:** operator account deactivation/reactivation (`--deactivate`/`--reactivate`), with last-super-admin protection and reversible, idempotent semantics.
 - **Implemented:** access-log values derived from the request are stripped of control characters and truncated, preventing encoded-newline log forging and oversized-path log flooding.

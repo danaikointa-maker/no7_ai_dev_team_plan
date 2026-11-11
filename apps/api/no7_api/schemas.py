@@ -121,7 +121,7 @@ class AuditLogRead(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
     id: UUID
-    actor_user_id: UUID
+    actor_user_id: UUID | None
     project_id: UUID | None
     action: str
     resource_type: str

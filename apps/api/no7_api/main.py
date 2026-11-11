@@ -9,6 +9,7 @@ from redis.asyncio import Redis
 from no7_api import __version__
 from no7_api.auth import get_current_user, oidc_is_configured
 from no7_api.models import User
+from no7_api.platform import router as platform_router
 from no7_api.projects import router as projects_router
 from no7_api.request_context import RequestContextMiddleware
 from no7_api.request_limits import RequestBodyLimitMiddleware
@@ -50,6 +51,7 @@ app = FastAPI(
     openapi_url="/openapi.json" if _DOCS_URL else None,
 )
 app.include_router(projects_router)
+app.include_router(platform_router)
 app.include_router(tenants_router)
 
 # Registered before the header middleware below so the header middleware stays outermost and

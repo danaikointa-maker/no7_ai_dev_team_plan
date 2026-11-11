@@ -1,8 +1,21 @@
 import asyncio
 
 import pytest
-from no7_api.models import Base, Project, ProjectMembership, Tenant, TenantMembership, User
-from no7_api.provisioning import list_users, provision_user, set_user_active
+from no7_api.models import (
+    AuditLog,
+    Base,
+    Project,
+    ProjectMembership,
+    Tenant,
+    TenantMembership,
+    User,
+)
+from no7_api.provisioning import (
+    list_users,
+    provision_user,
+    resolve_actor_user_id,
+    set_user_active,
+)
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
@@ -352,3 +365,69 @@ def test_provisioning_cli_arg_parsing_guards_list_mode(monkeypatch) -> None:
         monkeypatch.setattr("sys.argv", ["provision_user.py", *invalid])
         with pytest.raises(SystemExit):
             module.parse_args()
+
+
+def test_account_changes_are_audited_with_optional_actor_attribution() -> None:
+    async def scenario():
+        engine = create_async_engine("sqlite+aiosqlite:///:memory:")
+        async with engine.begin() as connection:
+            await connection.run_sync(Base.metadata.create_all)
+        factory = async_sessionmaker(engine, expire_on_commit=False)
+        async with factory() as session:
+            operator = await provision_user(
+                session,
+                oidc_subject="operator-subject",
+                email="operator@example.test",
+                display_name="Operator",
+                global_role="super_admin",
+            )
+            actor_id = await resolve_actor_user_id(session, "operator-subject")
+            assert actor_id == operator.id
+
+            target = await provision_user(
+                session,
+                oidc_subject="target-subject",
+                email="target@example.test",
+                display_name="Target",
+                actor_user_id=actor_id,
+            )
+            _, changed = await set_user_active(
+                session, oidc_subject="target-subject", is_active=False, actor_user_id=actor_id
+            )
+            assert changed is True
+            _, unchanged = await set_user_active(
+                session, oidc_subject="target-subject", is_active=False, actor_user_id=actor_id
+            )
+            assert unchanged is False
+
+            rows = list(
+                (
+                    await session.scalars(
+                        select(AuditLog).order_by(AuditLog.created_at, AuditLog.action)
+                    )
+                ).all()
+            )
+            assert [row.action for row in rows] == [
+                "account.provisioned",
+                "account.provisioned",
+                "account.deactivated",
+            ]
+            assert {row.resource_type for row in rows} == {"account"}
+            assert {row.tenant_id for row in rows} == {None}
+            assert {row.project_id for row in rows} == {None}
+
+            target_rows = [row for row in rows if row.resource_id == str(target.id)]
+            assert len(target_rows) == 2
+            assert {row.actor_user_id for row in target_rows} == {actor_id}
+            assert target_rows[0].details["email"] == "target@example.test"
+            # The operator's own creation row records no actor: nobody was signed in.
+            operator_row = next(row for row in rows if row.resource_id == str(operator.id))
+            assert operator_row.actor_user_id is None
+
+            with pytest.raises(ValueError, match="not a provisioned account"):
+                await resolve_actor_user_id(session, "unknown-subject")
+            with pytest.raises(ValueError, match="actor subject is required"):
+                await resolve_actor_user_id(session, "   ")
+        await engine.dispose()
+
+    asyncio.run(scenario())

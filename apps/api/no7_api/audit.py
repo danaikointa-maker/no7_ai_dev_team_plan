@@ -131,9 +131,9 @@ def audit_log_read(entry: AuditLog) -> AuditLogRead:
 
 
 AuditResourceTypeFilter = Annotated[
-    Literal["tenant", "project"] | None,
+    Literal["tenant", "project", "account"] | None,
     Query(
         alias="resource_type",
-        description="Return only tenant-level or only project-level entries.",
+        description="Return only tenant-, project- or account-level entries.",
     ),
 ]

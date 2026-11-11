@@ -298,6 +298,12 @@ def test_postgres_migration_backfills_tenant_scope() -> None:
             tenant = await connection.fetchrow("SELECT name FROM tenants WHERE id = $1", tenant_id)
             assert tenant["name"] == "Legacy: Legacy Project"
 
+            actor_nullable = await connection.fetchval(
+                "SELECT is_nullable FROM information_schema.columns "
+                "WHERE table_name = 'audit_logs' AND column_name = 'actor_user_id'"
+            )
+            assert actor_nullable == "YES"
+
             audit_indexes = {
                 row["indexname"]
                 for row in await connection.fetch(
