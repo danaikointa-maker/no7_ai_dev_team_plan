@@ -33,7 +33,6 @@ Proxmox target or Docker/Compose stays in the "Remaining" line of P2 below.
 
 Batch 2 (queued, same rules — small, tested, shippable alone):
 
-8. Tenant owners/admins may read a project's member list, matching their existing project/audit read access.
 9. Onboarding CLI `--json` output with a documented, stable shape for operator scripts.
 10. `GET /api/v1/platform/tenants` registry view for super admins (status plus member/project counts).
 11. Audit retention: write the owner decision first (who may prune, how long history is kept); do not add a
@@ -58,6 +57,7 @@ Batch 2 (queued, same rules — small, tested, shippable alone):
 - **Implemented:** audit rows record the `request_id` of the request that produced them, correlating the audit trail with the access log.
 - **Implemented:** `?action=` filtering on the tenant and project audit readouts, validated against a strict `domain.event` pattern.
 - **Implemented:** `GET /api/v1/projects/{id}` is readable by tenant owners/admins with `role: null`, matching the tenant project listing.
+- **Implemented:** project member listing is also available to tenant owners/admins, again without widening access for plain tenant members.
 - **Implemented:** project audit readout is also available to tenant owners/admins, without widening access for plain tenant members.
 - **Implemented:** `GET /api/v1/tenants/{tenant_id}/projects` for tenant owners/admins, exposing projects they are not a member of with `role: null`.
 - **Implemented:** `?resource_type=tenant|project` filtering on the audit readouts.
