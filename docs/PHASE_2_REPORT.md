@@ -141,12 +141,34 @@
 - Repository URLs are metadata only; no SSRF-capable fetch, git clone, local path mount or worker bridge is implemented.
 - Compose has no TLS/reverse proxy and only binds app ports to guest loopback. Do not expose it to LAN/WAN before deployment security design.
 
+## Phase 2 exit checklist
+
+Everything reachable without an external credential is done and covered by tests. The rows that are not
+done are waiting on an owner decision, a credential or the target machine — not on more code here.
+
+| Exit criterion | State | Evidence or blocker |
+| --- | --- | --- |
+| Tenant/workspace boundary and roles | Done (local + CI) | API, migrations and SQLite/PostgreSQL authorization tests |
+| Project registry, lifecycle and roles | Done (local + CI) | Project routes, lifecycle, last-active-owner guards, audit rows |
+| Audit trail for tenant/project/account events | Done (local + CI) | Three readouts, filters, redaction on write **and** read, account rows from the CLI |
+| Operator procedures | Done | `scripts/provision_user.py` (provision, inventory, deactivate/reactivate, promote/demote), `scripts/db_maintenance.py` (backup, verify, restore), `docs/OPERATOR_RUNBOOK.md` |
+| Readiness/observability for the target | Partly done | `/health/live`, `/health/ready`, `/api/v1/status`, `scripts/smoke_check.py`; no metrics or log shipping yet |
+| Real OIDC issuer and browser sign-in | Not done | No provider selected, no credentials, no login/session UI (blockers 1 and 3) |
+| Compose + PostgreSQL 16 on the Proxmox VM | Not done | Docker and the VM are unavailable here (blocker 2) |
+| Backup followed by a real restore drill | Not done | `verify` and the restore gate exist; the drill needs the target (blocker 2) |
+| Pilot repository onboarded end to end (D-05) | Not done | No approved repository; inspection is read-only and untested against a real one (blocker 6) |
+| Audit retention policy | Decision pending | ADR-006 is Proposed; no delete path is written on purpose |
+| Distributed throttle before more than one API process | Not done | Limiter is per process; needs a shared store and proxy header agreement (blocker 5) |
+
+Do not start Phase 3 while the five "Not done" rows are open: they are the Phase 2 exit criteria, not
+nice-to-haves.
+
 ## Blockers / next steps
 
 1. Select the real OIDC provider and client audience; configure issuer and JWKS URLs in the Linux VM environment.
 2. Run the Compose stack and Alembic migration against PostgreSQL 16 on the dedicated Proxmox VM; verify health, rollback, backup and restore.
 3. Implement the browser OIDC sign-in/callback/session flow only after provider and redirect-origin requirements are approved; keep dashboard API calls same-origin.
-4. Define tenant invitations/provisioning, audit retention, global-admin procedures, and role lifecycle; review these API boundaries with PostgreSQL Row-Level Security as a possible defense-in-depth layer.
+4. Decide the remaining governance questions, and review these API boundaries with PostgreSQL Row Level Security as a possible defense-in-depth layer: tenant invitations (not implemented), audit retention (ADR-006 is Proposed and no delete path exists), and the global-admin runbook for who may promote or demote a super admin. Account provisioning, the inventory, deactivate/reactivate and promote/demote are implemented and audited.
 5. Replace the single-process auth failure throttle with a shared (Redis-backed) limiter before running more than one API process, agree on proxy/`X-Forwarded-For` handling so the client key is trustworthy, and complete the security review before connecting Windows/VS Code; target-specific tenant/project concurrency still needs validation on the Proxmox VM.
 6. Validate onboarding end-to-end against an approved pilot repository/path (D-05): the manifest validator and read-only inspection exist, but no real repository has been onboarded and the untouched-source check has not been run on target hardware.
 

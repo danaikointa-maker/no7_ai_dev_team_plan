@@ -33,11 +33,20 @@ Proxmox target or Docker/Compose stays in the "Remaining" line of P2 below.
 
 Batch 2 (queued, same rules — small, tested, shippable alone):
 
-Batch 3 (queued, same rules):
+Batch 3 outcome: item 12 is blocked on the login/session UI (the dashboard cannot send a super-admin
+bearer token without it, and fabricating data is not acceptable); item 13 shipped with the runbook; item 14
+needed nothing — `execution.test_commands` has been schema-validated data only since the onboarding
+groundwork, and nothing in the code reads it.
 
-12. Dashboard: surface the platform tenant registry read-only, with the same "unverified = not ready" wording.
-13. Audit: expose the account rows in the operator runbook examples once a super-admin token flow exists.
-14. Onboarding: extend the manifest schema (test commands as data only) and keep `report_version` in sync.
+Batch 4 (queued, same rules):
+
+16. Dashboard: show `/health/live`, `/health/ready` dependency states and `/api/v1/status` on the console
+    (unauthenticated endpoints only) so the operator sees readiness, not just connectivity.
+17. Onboarding: document which manifest fields are data-only in `docs/PROJECT_ONBOARDING.md`, with a test
+    proving no code path reads `test_commands`.
+18. Audit: add `?resource_id=` once an operator workflow needs to follow one tenant/project row.
+19. Compose: a copy-paste bring-up order (`docker compose up` → `alembic upgrade head` → `smoke_check.py`)
+    that can only be executed on the target.
 -->
 
 **Progress:** project registry, tenant/workspace boundary, membership RBAC and audit foundations are implemented and locally tested; Phase 2 exit criteria are not met.
