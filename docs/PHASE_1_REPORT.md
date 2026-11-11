@@ -27,7 +27,7 @@
 | `npm ci --workspace @no7/dashboard` | Passed; 0 npm audit findings |
 | `npm run dashboard:build` | Passed: TypeScript compile + Vite production build |
 | API runtime + Vite proxy smoke test | Passed: `/api/v1/status` returned backend status via API and dashboard proxy; readiness correctly returned 503 while DB/Redis are unconfigured |
-| Dependency readiness bounds | Database connect/close timeouts and Redis connect/read timeouts are asserted; Redis malformed URL, ping and cleanup failures report unavailable instead of 500 |
+| Dependency readiness bounds | Database connect/close timeouts and failure handling plus Redis connect/read timeouts are tested; malformed Redis URL, ping and cleanup failures report unavailable instead of 500 |
 | `npm audit` | Passed: 0 vulnerabilities after Vite update |
 | PyYAML parse: team config, Compose, CI workflow | Passed |
 | JSON Schema validator with example event | Passed in unit tests |
