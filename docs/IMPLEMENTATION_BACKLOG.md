@@ -30,6 +30,7 @@
 **Progress:** project registry, tenant/workspace boundary, membership RBAC and audit foundations are implemented and locally tested; Phase 2 exit criteria are not met.
 
 - **Implemented:** OIDC RS256 bearer-token verification (HTTPS issuer/JWKS, issuer/audience/expiry checks), provisioned-user lookup and fail-closed behavior when identity settings are absent.
+- **Implemented:** request bodies are capped at 64 KiB before routing, with 413 for oversized declared or chunked payloads.
 - **Implemented:** every API response sets no-store/no-sniff/frame/referrer security headers through shared middleware.
 - **Implemented:** auth boundary tests cover 401/403/503 paths and oversized bearer tokens are rejected before any JWKS lookup.
 - **Implemented:** provisioning validates and normalizes operator-supplied email/display name input instead of relying on database errors.

@@ -22,7 +22,7 @@
 | Check | Result |
 |---|---|
 | Ruff lint/format | Passed for API, tests, and the new tenant migration |
-| pytest | Passed: 64 tests, 1 skipped; SQLite async integration coverage with foreign-key enforcement includes OIDC verification, project/tenant isolation, RBAC, membership/audit, ownership protection, revocation/reactivation provisioning rules, and bounded collection/member-list pagination |
+| pytest | Passed: 65 tests, 1 skipped; SQLite async integration coverage with foreign-key enforcement includes OIDC verification, project/tenant isolation, RBAC, membership/audit, ownership protection, revocation/reactivation provisioning rules, and bounded collection/member-list pagination |
 | Alembic PostgreSQL offline migration generation | Passed for both migrations, including tenant backfill and composite constraints; generated SQL with disposable test-only environment values |
 | `npm ci --workspace @no7/dashboard` / `npm audit` | Passed; 0 reported vulnerabilities |
 | Dashboard TypeScript/Vite build | Passed |
@@ -38,6 +38,7 @@
 ## Security properties and boundaries
 
 - If OIDC is missing or malformed, project APIs fail closed with 503; missing/non-Bearer credentials are 401, invalid or oversized (>8192 characters, rejected before any JWKS work) tokens are 401, JWKS connectivity failure is 503, unverified email or an unprovisioned/disabled subject is 403.
+- Request bodies are bounded to 64 KiB before FastAPI parses them, so an oversized JSON or chunked payload is rejected with 413 instead of being buffered; all endpoints accept only small documents.
 - All API responses (health, status, data and error responses) carry `Cache-Control: no-store` plus `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY` and `Referrer-Policy: no-referrer`, so a cached readiness or identity response cannot mask an outage.
 - Auth accepts RS256 only and HTTPS issuer/JWKS endpoints; configuration rejects URL userinfo (including empty userinfo markers), query/fragment, malformed ports, whitespace, and blank or padded audiences. Provider values are configuration, never checked into Git.
 - No password auth, browser login/callback/session, refresh token storage, automatic user registration or service-agent identity exists yet.

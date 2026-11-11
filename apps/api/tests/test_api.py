@@ -354,3 +354,40 @@ def test_security_headers_are_present_on_error_responses() -> None:
             assert response.headers["x-content-type-options"] == "nosniff"
 
     asyncio.run(scenario())
+
+
+def test_oversized_request_bodies_are_rejected_before_routing() -> None:
+    async def scenario():
+        async with AsyncClient(
+            transport=ASGITransport(app=main.app),
+            base_url="http://test",
+        ) as client:
+            oversized = await client.post(
+                "/api/v1/tenants",
+                json={"name": "x" * (70 * 1024)},
+            )
+            assert oversized.status_code == 413
+            assert oversized.json()["detail"] == "request_too_large"
+            assert oversized.headers["cache-control"] == "no-store"
+            assert oversized.headers["x-content-type-options"] == "nosniff"
+
+            async def chunks():
+                yield b'{"name": "'
+                yield b"y" * 70000
+                yield b'"}'
+
+            chunked = await client.post(
+                "/api/v1/tenants",
+                content=chunks(),
+                headers={"Content-Type": "application/json"},
+            )
+            assert chunked.status_code == 413
+            assert chunked.json()["detail"] == "request_too_large"
+
+            allowed = await client.post(
+                "/api/v1/tenants",
+                json={"name": "small-enough"},
+            )
+            assert allowed.status_code != 413
+
+    asyncio.run(scenario())
