@@ -25,6 +25,7 @@
 - Project membership requires active tenant membership. Removing a tenant member deactivates their active project memberships and audits the number revoked; re-adding them does not restore project access automatically. Project writes lock the tenant row to serialize against revocation, including project creation; this favors authorization correctness over write concurrency within a single tenant. Tenant/project boundaries are enforced in service queries and composite database foreign keys.
 - Repository URL input accepts HTTPS only and rejects credentials, query and fragment; URL is stored only and is never fetched/cloned.
 - Project, tenant, project-member and tenant-member collections are paginated: `limit` (default 100, maximum 200) and `offset` are validated, ordering is stable on a unique tiebreak field, and unbounded scans are not possible; out-of-range values are rejected with 422.
+- Operators can retire an account without touching the database: `scripts/provision_user.py --subject <sub> --deactivate` (and `--reactivate`). Deactivation is reversible and keeps memberships, projects and audit history, while `get_current_user` already rejects an inactive account with 403 `user_not_provisioned`. The last active super administrator cannot be deactivated, mirroring the tenant/project last-owner guards, and repeating the same mode reports `changed: false` instead of failing.
 - Operator-only provisioning CLI creates regular accounts by default; `--super-admin` is explicit. It requires configured HTTPS OIDC and DB, preserves the exact OIDC `sub` (rejecting surrounding whitespace), and never accepts or prints bearer tokens. Email input is normalized and validated (single `@`, non-empty local/domain, no empty domain labels, no whitespace); display names are trimmed, limited to the 160-character column width and rejected if they contain control characters.
 - Compose now applies Alembic migration before API startup; optional OIDC settings are environment-only. Dashboard displays whether OIDC verification is configured.
 
@@ -33,7 +34,7 @@
 | Check | Result |
 |---|---|
 | Ruff lint/format | Passed for API, tests, and the new tenant migration |
-| pytest | Passed: 110 tests, 1 skipped; SQLite async integration coverage with foreign-key enforcement includes OIDC verification, project/tenant isolation, RBAC, membership/audit, ownership protection, revocation/reactivation provisioning rules, and bounded collection/member-list pagination |
+| pytest | Passed: 111 tests, 1 skipped; SQLite async integration coverage with foreign-key enforcement includes OIDC verification, project/tenant isolation, RBAC, membership/audit, ownership protection, revocation/reactivation provisioning rules, and bounded collection/member-list pagination |
 | Alembic PostgreSQL offline migration generation | Passed for both migrations, including tenant backfill and composite constraints; generated SQL with disposable test-only environment values |
 | `npm ci --workspace @no7/dashboard` / `npm audit` | Passed; 0 reported vulnerabilities |
 | Dashboard TypeScript/Vite build | Passed |
@@ -45,6 +46,7 @@
 | Onboarding report/CLI | The read-only report and CLI emit validated manifest data plus detection results, reject a manifest source that resolves outside the repository, and fail with exit code 2 without writing anything |
 | Audit request correlation | Every audit row records the request id that caused it; a client-supplied `X-Request-ID` is reused in both the response header and the stored details, and a generated id is used when the client sends none |
 | Audit action filter | `?action=` narrows both tenant and project audit readouts, rejects malformed actions with 422, and composes with pagination without widening visibility |
+| Account deactivation | `set_user_active` deactivates/reactivates by OIDC subject, is idempotent, refuses the last active super admin, and leaves memberships/history untouched; the CLI exposes `--deactivate` and `--reactivate` and requires email/display name only when creating |
 | Access-log value safety | Path and method are stripped of control characters and truncated at 200 characters, so encoded newlines and 400-character paths cannot forge or flood log lines |
 | Project status filter | `?status=` narrows the project list to one lifecycle state for both super admins and members, rejects unknown values with 422, and keeps pagination and scoping intact |
 | Tenant suspension follow-ups | Suspended tenants refuse new projects with 409 `tenant_suspended` even for super admins, and `?status=` on the tenant list lets operators find suspended tenants while members still see only active ones |
