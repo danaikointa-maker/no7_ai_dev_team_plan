@@ -123,7 +123,8 @@ With the tunnel open, load `http://127.0.0.1:5173/`. The readiness panel must sh
 endpoint (usually a missing tunnel), and `not_configured` on a dependency means the API has no connection
 settings — neither is a green light. The `Operator registry` panel reads the tenant registry only when a
 super-admin token is pasted into it; with OIDC still unconfigured the API answers
-`identity_provider_not_configured`, which the panel shows verbatim instead of an empty table. No sign-in
+`identity_provider_not_configured`, which the panel shows verbatim instead of an empty table; the Projects
+panel is loaded by the same token and stays empty-with-a-reason until one is accepted. No sign-in
 is possible yet, so these two panels are the whole dashboard scope on the target. The readiness panel re-checks every 30 seconds and prints the time of its last read, so a
 dependency that recovers shows up without a reload.
 

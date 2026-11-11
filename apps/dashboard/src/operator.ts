@@ -31,3 +31,18 @@ export function bearerHeaders(rawToken: string): Record<string, string> | null {
 export function registryRows(body: unknown): PlatformTenant[] {
   return Array.isArray(body) ? (body as PlatformTenant[]) : []
 }
+
+export type ProjectRow = {
+  id: string
+  tenant_id: string
+  name: string
+  status: string
+  role: string | null
+  created_at: string
+}
+
+// `GET /api/v1/projects` is scoped to the caller's memberships, so the panel shows exactly what the
+// token is allowed to see. A non-array body means "nothing to show", never invented rows.
+export function projectRows(body: unknown): ProjectRow[] {
+  return Array.isArray(body) ? (body as ProjectRow[]) : []
+}
