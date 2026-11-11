@@ -9,6 +9,7 @@ from redis.asyncio import Redis
 from no7_api import __version__
 from no7_api.auth import oidc_is_configured
 from no7_api.projects import router as projects_router
+from no7_api.request_context import RequestContextMiddleware
 from no7_api.request_limits import RequestBodyLimitMiddleware
 from no7_api.settings import get_settings
 from no7_api.tenants import router as tenants_router
@@ -31,6 +32,7 @@ app.include_router(tenants_router)
 # Registered before the header middleware below so the header middleware stays outermost and
 # its headers are also applied to 413 responses.
 app.add_middleware(RequestBodyLimitMiddleware)
+app.add_middleware(RequestContextMiddleware)
 
 # API responses carry credentials or readiness state; never let a client or proxy reuse them.
 SECURITY_HEADERS = {
