@@ -66,6 +66,7 @@ Batch 5 (running):
 - 29 shipped: readiness failures are logged server-side by exception class; the public body stays coarse.
 - 30 shipped: the team config (the file that pins `execution.*` to `deny`) is validated at startup.
 - 31 shipped: `NO7_REDIS_URL` scheme is validated at settings load, not at readiness.
+- 32 shipped: startup states which OIDC case it is in (`provided=none` / `provided=<names>`).
 -->
 
 **Progress:** project registry, tenant/workspace boundary, membership RBAC and audit foundations are implemented and locally tested; Phase 2 exit criteria are not met.
