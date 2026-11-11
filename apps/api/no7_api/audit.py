@@ -25,6 +25,19 @@ AuditActionFilter = Annotated[
     ),
 ]
 
+# A domain prefix such as "project." selects every event of that domain.
+AUDIT_ACTION_PREFIX_PATTERN = r"^[a-z][a-z0-9_]{0,63}\.$"
+
+AuditActionPrefixFilter = Annotated[
+    str | None,
+    Query(
+        alias="action_prefix",
+        max_length=65,
+        pattern=AUDIT_ACTION_PREFIX_PATTERN,
+        description="Only entries whose action starts with this domain prefix, e.g. project.",
+    ),
+]
+
 AuditRequestIdFilter = Annotated[
     str | None,
     Query(
@@ -52,6 +65,18 @@ AuditActorFilter = Annotated[
         description="Return only entries whose actor is this user id.",
     ),
 ]
+
+
+def action_prefix_range(prefix: str | None) -> tuple[str, str] | None:
+    """Turn "project." into the half-open range ["project.", "project/").
+
+    A range keeps the predicate sargable, unlike a LIKE pattern, so an index on `action` can still
+    be used when the planner chooses it.
+    """
+    if prefix is None:
+        return None
+    upper = prefix[:-1] + chr(ord(prefix[-1]) + 1)
+    return prefix, upper
 
 
 def require_timezone(value: datetime | None, name: str = "since") -> datetime | None:

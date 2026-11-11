@@ -48,6 +48,7 @@
 - **Implemented:** project audit readout is also available to tenant owners/admins, without widening access for plain tenant members.
 - **Implemented:** `GET /api/v1/tenants/{tenant_id}/projects` for tenant owners/admins, exposing projects they are not a member of with `role: null`.
 - **Implemented:** `?resource_type=tenant|project` filtering on the audit readouts.
+- **Implemented:** `?action_prefix=` filtering on the audit readouts, compiled to a sargable half-open range instead of a LIKE pattern.
 - **Implemented:** `?actor_user_id=` filtering on the audit readouts, so one account can be followed across a trail.
 - **Implemented:** composite `(scope, actor_user_id, created_at, id)` audit indexes (migration `20261110_05`, reversible) backing that filter.
 - **Implemented:** authentication/authorization failures are logged with a reason code only (no token, subject or claims).
