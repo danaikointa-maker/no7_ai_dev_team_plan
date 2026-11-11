@@ -107,7 +107,7 @@ async def verify_postgres_api_scope_and_concurrency(
             assert hidden_after_removal.status_code == 404
             readded = await client.post(
                 f"/api/v1/tenants/{tenant_id}/members",
-                json={"user_id": str(member_id), "role": "member"},
+                json={"user_id": str(member_id), "role": "admin"},
             )
             assert readded.status_code == 201
             still_hidden = await client.get(
@@ -129,6 +129,38 @@ async def verify_postgres_api_scope_and_concurrency(
                 )
                 assert audit is not None
                 assert audit.details["project_memberships_revoked"] >= 1
+
+            racing_create, racing_removal = await asyncio.gather(
+                client.post(
+                    "/api/v1/projects",
+                    json={"tenant_id": str(tenant_id), "name": "Concurrent Tenant Project"},
+                    headers={"x-test-user": str(member_id)},
+                ),
+                client.delete(f"/api/v1/tenants/{tenant_id}/members/{member_id}"),
+            )
+            assert racing_removal.status_code == 204
+            assert racing_create.status_code in {201, 404}
+            race_project_id = (
+                racing_create.json()["id"] if racing_create.status_code == 201 else None
+            )
+            if race_project_id is not None:
+                race_access = await client.get(
+                    f"/api/v1/projects/{race_project_id}",
+                    headers={"x-test-user": str(member_id)},
+                )
+                assert race_access.status_code == 404
+
+            reactivated_again = await client.post(
+                f"/api/v1/tenants/{tenant_id}/members",
+                json={"user_id": str(member_id), "role": "member"},
+            )
+            assert reactivated_again.status_code == 201
+            if race_project_id is not None:
+                race_access_after_reactivation = await client.get(
+                    f"/api/v1/projects/{race_project_id}",
+                    headers={"x-test-user": str(member_id)},
+                )
+                assert race_access_after_reactivation.status_code == 404
 
             owner_transfers = await asyncio.gather(
                 client.post(
