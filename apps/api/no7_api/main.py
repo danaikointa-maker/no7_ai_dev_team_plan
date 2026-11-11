@@ -1,16 +1,18 @@
 from contextlib import asynccontextmanager
-from typing import Any
+from typing import Annotated, Any
 
 import asyncpg
-from fastapi import FastAPI, Request, status
+from fastapi import Depends, FastAPI, Request, status
 from fastapi.responses import JSONResponse
 from redis.asyncio import Redis
 
 from no7_api import __version__
-from no7_api.auth import oidc_is_configured
+from no7_api.auth import get_current_user, oidc_is_configured
+from no7_api.models import User
 from no7_api.projects import router as projects_router
 from no7_api.request_context import RequestContextMiddleware
 from no7_api.request_limits import RequestBodyLimitMiddleware
+from no7_api.schemas import CurrentUserRead
 from no7_api.settings import get_settings
 from no7_api.tenants import router as tenants_router
 
@@ -134,3 +136,11 @@ async def system_status() -> dict[str, Any]:
         "agent_execution": "disabled",
         "production_deployment": "disabled",
     }
+
+
+@app.get("/api/v1/me", response_model=CurrentUserRead, tags=["identity"])
+async def current_user_profile(
+    user: Annotated[User, Depends(get_current_user)],
+) -> CurrentUserRead:
+    """Return only the caller's own profile; never another user's record or tokens."""
+    return CurrentUserRead.model_validate(user)

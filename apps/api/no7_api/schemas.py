@@ -93,6 +93,16 @@ class TenantOwnershipTransfer(BaseModel):
     user_id: UUID
 
 
+class CurrentUserRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: UUID
+    email: str
+    display_name: str | None
+    global_role: str
+    is_active: bool
+
+
 class AuditLogRead(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
