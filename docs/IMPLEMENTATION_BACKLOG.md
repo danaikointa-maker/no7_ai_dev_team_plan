@@ -70,8 +70,9 @@ Batch 5 outcome (items 20-33, all merged; every item kept the system working and
 
 Batch 6 needs an owner input or the target machine, in this order:
 
-1. OIDC provider, client audience and credentials, then the browser login/session UI (blocks the dashboard
-   registry view as well).
+1. OIDC provider, client audience and credentials, then the browser login/session UI. The dashboard registry
+   view is no longer hard-blocked — an operator can paste a token (memory only) — but sign-in itself is still
+   missing, so real users still cannot authenticate (batch 5 item 12 is therefore only partly unblocked).
 2. The approved pilot repository under D-05, so onboarding runs against something real.
 3. The Proxmox staging VM: run `docs/COMPOSE_BRINGUP.md` end to end and store its evidence record; then the
    backup -> restore drill with an application health check on top.
@@ -100,7 +101,10 @@ Batch 6 needs an owner input or the target machine, in this order:
 - **Implemented:** dashboard readiness panel (liveness, readiness, per-dependency state from the live API; `UNKNOWN` and `not_configured` are never rendered as healthy).
 - **Implemented:** operator `--promote`/`--demote` for the platform role, guarded against removing the last active super admin and audited as `account.global_role_changed`.
 - **Implemented:** read-only smoke check (`scripts/smoke_check.py`) covering health, the disabled execution switches and the Alembic head; CI now lints all of `scripts/`.
-- **Blocked (needs the login/session UI):** the dashboard cannot show the platform tenant registry yet because the API requires a super-admin bearer token and there is no login UI; adding it before that exists would mean fabricating data, so it stays queued.
+- **Partly unblocked:** the dashboard shows the platform tenant registry when an operator pastes a
+  super-admin bearer token into the `Operator registry` panel (held in memory only, sent only on that
+  call, rejection shown as the API's own code). There is still no login page or session store, so real
+  users cannot sign in and nothing is fetched automatically — that part stays queued with blocker 1/3.
 - **Decision recorded:** ADR-006 (audit retention) is Proposed, listing the questions the owner must answer before any delete path is written.
 - **Implemented:** super-admin `GET /api/v1/platform/tenants` registry view with member/project counts and a status filter.
 - **Implemented:** `?resource_id=` filtering on all three audit readouts.

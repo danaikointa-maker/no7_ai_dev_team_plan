@@ -146,6 +146,17 @@ curl -fsS -H "Authorization: Bearer $TOKEN" \
 Returns each tenant with `active_member_count` and `project_count`, so the operator can see what a
 suspended tenant would bring back before restoring it. `403 super_admin_required` for everyone else.
 
+The dashboard has the same view: paste a super-admin bearer token into **Operator registry** and press
+“ใช้ token นี้”. Rules that come with it:
+
+- The token is held in the page's memory only — not `localStorage`, not `sessionStorage`, not a cookie,
+  never in a URL, never rendered, never logged. Reload or “ล้าง token” drops it.
+- It is sent as `Authorization: Bearer …` to `GET /api/v1/platform/tenants` only when you press a button;
+  the 30-second readiness poll never sends it.
+- Rejections are shown as the API's own code (`super_admin_required`, `user_not_provisioned`,
+  `invalid_identity_token`, `identity_provider_not_configured`, `database_not_configured`), not as an
+  invented "no data" state. There is still no login page or server-side session.
+
 ### Member listings
 
 `GET /api/v1/tenants/{id}/members` and `GET /api/v1/projects/{id}/members` both accept `?role=` and

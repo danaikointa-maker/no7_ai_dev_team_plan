@@ -22,6 +22,22 @@ type ReadinessSnapshot = {
 // Matches the smoke check cadence closely enough that an operator sees a dependency recover.
 const REFRESH_INTERVAL_MS = 30_000
 
+// Super-admin registry row, exactly the fields `GET /api/v1/platform/tenants` returns.
+type PlatformTenant = {
+  id: string
+  name: string
+  status: string
+  created_at: string
+  active_member_count: number
+  project_count: number
+}
+
+type RegistryState = 'idle' | 'loading' | 'ok' | 'error'
+
+// A bearer token lives in this component's memory only: not localStorage, not sessionStorage, not a
+// cookie, never in a URL and never in the rendered output. A reload or "ล้าง token" drops it.
+type OperatorSession = { token: string } | null
+
 const EMPTY_READINESS: ReadinessSnapshot = {
   liveness: 'unknown',
   readiness: 'unknown',
@@ -42,6 +58,16 @@ async function readJson<T>(path: string): Promise<JsonResult<T>> {
   }
 }
 
+// The API answers with a stable detail code (`super_admin_required`, `invalid_identity_token`, ...).
+// Showing that code is useful; showing anything the token could leak is not.
+function detailFrom(body: unknown, status: number): string {
+  if (body && typeof body === 'object' && 'detail' in body) {
+    const detail = (body as { detail?: unknown }).detail
+    if (typeof detail === 'string' && detail.length > 0) return detail
+  }
+  return `http_${status}`
+}
+
 const navigation = [
   { icon: '◫', label: 'Overview', active: true },
   { icon: '▤', label: 'Projects', active: false },
@@ -56,6 +82,11 @@ export default function App() {
   const [readiness, setReadiness] = useState<ReadinessSnapshot>(EMPTY_READINESS)
   const [checkedAt, setCheckedAt] = useState<Date | null>(null)
   const inFlight = useRef(false)
+  const [tokenDraft, setTokenDraft] = useState('')
+  const [session, setSession] = useState<OperatorSession>(null)
+  const [tenants, setTenants] = useState<PlatformTenant[] | null>(null)
+  const [registryState, setRegistryState] = useState<RegistryState>('idle')
+  const [registryError, setRegistryError] = useState<string | null>(null)
 
   const loadSnapshot = useCallback(async () => {
     const [statusResult, liveResult, readyResult] = await Promise.all([
@@ -96,6 +127,53 @@ export default function App() {
       inFlight.current = false
     }
   }, [loadSnapshot])
+
+  const loadRegistry = useCallback(async (active: OperatorSession) => {
+    if (!active) return
+    setRegistryState('loading')
+    setRegistryError(null)
+    try {
+      const response = await fetch('/api/v1/platform/tenants', {
+        headers: { Accept: 'application/json', Authorization: `Bearer ${active.token}` },
+      })
+      const text = await response.text()
+      const body: unknown = text ? JSON.parse(text) : null
+      if (!response.ok) {
+        setTenants(null)
+        setRegistryState('error')
+        setRegistryError(detailFrom(body, response.status))
+        return
+      }
+      setTenants(Array.isArray(body) ? (body as PlatformTenant[]) : [])
+      setRegistryState('ok')
+    } catch {
+      // A network failure or an unparseable body: report it, never render a guess.
+      setTenants(null)
+      setRegistryState('error')
+      setRegistryError('network_error')
+    }
+  }, [])
+
+  const applyToken = useCallback(async () => {
+    const token = tokenDraft.trim()
+    if (!token) {
+      setRegistryError('token_required')
+      setRegistryState('error')
+      return
+    }
+    const next = { token }
+    setTokenDraft('')
+    setSession(next)
+    await loadRegistry(next)
+  }, [loadRegistry, tokenDraft])
+
+  const clearToken = useCallback(() => {
+    setTokenDraft('')
+    setSession(null)
+    setTenants(null)
+    setRegistryState('idle')
+    setRegistryError(null)
+  }, [])
 
   useEffect(() => {
     void refresh()
@@ -209,6 +287,90 @@ export default function App() {
             </div>
           )}
           <p className="readiness-note">แสดงค่า dependency ตามที่ API รายงาน (available = พร้อม, ค่าอื่น = ยังใช้งานไม่ได้) · ค่าที่ไม่ทราบแสดงเป็น UNKNOWN ไม่ใช่ OK</p>
+        </article>
+
+        <section className="section-heading"><div><h2>Operator registry</h2><p>GET /api/v1/platform/tenants · ต้องเป็น super admin</p></div><span className="section-tag">TOKEN IN MEMORY</span></section>
+        <article className="panel registry-panel">
+          <form
+            className="registry-form"
+            onSubmit={(event) => {
+              event.preventDefault()
+              void applyToken()
+            }}
+          >
+            <label className="registry-label" htmlFor="operator-token">Bearer token</label>
+            <input
+              id="operator-token"
+              className="registry-input"
+              type="password"
+              value={tokenDraft}
+              onChange={(event) => setTokenDraft(event.target.value)}
+              placeholder={session ? 'ใส่ token ใหม่เพื่อแทนที่อันเดิม' : 'วาง token ที่ได้จาก IdP'}
+              autoComplete="off"
+              autoCorrect="off"
+              autoCapitalize="off"
+              spellCheck={false}
+              aria-describedby="operator-token-note"
+            />
+            <div className="registry-actions">
+              <button className="registry-button" type="submit" disabled={registryState === 'loading'}>
+                {registryState === 'loading' ? 'กำลังโหลด…' : session ? 'แทนที่ token' : 'ใช้ token นี้'}
+              </button>
+              <button className="registry-button ghost" type="button" onClick={clearToken} disabled={!session && !tokenDraft}>
+                ล้าง token
+              </button>
+              <button
+                className="registry-button ghost"
+                type="button"
+                onClick={() => void loadRegistry(session)}
+                disabled={!session || registryState === 'loading'}
+              >
+                โหลดใหม่
+              </button>
+            </div>
+          </form>
+          <p className="registry-note" id="operator-token-note">
+            token ถูกเก็บในหน่วยความจำของหน้านี้เท่านั้น: ไม่เขียนลง localStorage/cookie, ไม่ขึ้นใน URL และไม่แสดงบนจอ · รีเฟรชหน้าหรือกด “ล้าง token” คือล้างทิ้ง · ยังไม่มีระบบ login/session ของจริง
+          </p>
+
+          {registryState === 'idle' && (
+            <p className="registry-empty">ยังไม่ได้ส่ง token — ไม่มีการแสดงข้อมูล tenant สมมุติ</p>
+          )}
+          {registryState === 'error' && (
+            <p className="registry-error" role="alert">
+              API ปฏิเสธคำขอนี้: <code>{registryError}</code>
+              {registryError === 'super_admin_required' && ' — token นี้ไม่ใช่ super admin'}
+              {registryError === 'user_not_provisioned' && ' — บัญชีนี้ยังไม่ถูก provision หรือถูกปิดใช้งาน'}
+              {registryError === 'identity_provider_not_configured' && ' — backend ยังไม่ได้ตั้ง OIDC จึงตรวจ token ไม่ได้'}
+              {registryError === 'database_not_configured' && ' — backend ยังไม่ได้ตั้งค่าฐานข้อมูล จึงอ่าน registry ไม่ได้'}
+              {registryError === 'invalid_identity_token' && ' — token ไม่ผ่านการตรวจ (ลายเซ็น/ผู้ออก/วันหมดอายุ)'}
+            </p>
+          )}
+          {registryState === 'ok' && tenants && (
+            tenants.length === 0 ? (
+              <p className="registry-empty">ยังไม่มี tenant ในระบบ</p>
+            ) : (
+              <table className="registry-table">
+                <thead>
+                  <tr><th scope="col">Tenant</th><th scope="col">Status</th><th scope="col">Members</th><th scope="col">Projects</th><th scope="col">Created</th></tr>
+                </thead>
+                <tbody>
+                  {tenants.map((tenant) => (
+                    <tr key={tenant.id}>
+                      <td>{tenant.name}<span className="registry-id">{tenant.id.slice(0, 8)}</span></td>
+                      <td>{tenant.status}</td>
+                      <td>{tenant.active_member_count}</td>
+                      <td>{tenant.project_count}</td>
+                      <td>{new Date(tenant.created_at).toISOString().slice(0, 10)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )
+          )}
+          {registryState === 'ok' && tenants && tenants.length > 0 && (
+            <p className="registry-note">{tenants.length} tenant จากหน้าแรก (limit 100) · ตัวเลข members นับเฉพาะ membership ที่ยัง active</p>
+          )}
         </article>
 
         <section className="lower-grid">
