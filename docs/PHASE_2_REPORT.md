@@ -27,7 +27,8 @@
 | Dashboard TypeScript/Vite build | Passed |
 | YAML parse for Compose / CI and JSON Schema parse | Passed |
 | `git diff --check` | Passed before final staging |
-| PostgreSQL/Compose live migration and DB concurrency checks | Not run: Docker/PostgreSQL unavailable in sandbox |
+| PostgreSQL 16 integration migration/backfill test | Added as a CI service-backed test; pending this branch's GitHub Actions run. It executes both Alembic revisions against legacy project, membership, and audit rows and checks the resulting tenant scope/foreign keys. Local sandbox has no PostgreSQL/Docker, so the test skips locally. |
+| Proxmox Compose live migration and DB concurrency checks | Not run: Docker/PostgreSQL unavailable in sandbox; target VM still requires operator-side validation |
 | Real OIDC provider, browser sign-in, Proxmox VM and Windows bridge | Not run: no provider/host details or credentials were supplied |
 
 ## Security properties and boundaries

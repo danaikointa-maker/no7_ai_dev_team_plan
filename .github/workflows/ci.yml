@@ -10,6 +10,27 @@ permissions:
 jobs:
   python:
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_DB: no7
+          POSTGRES_USER: no7
+          POSTGRES_PASSWORD: test-only
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U no7 -d no7"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 12
+    env:
+      NO7_DATABASE_HOST: 127.0.0.1
+      NO7_DATABASE_PORT: "5432"
+      NO7_DATABASE_USER: no7
+      NO7_DATABASE_PASSWORD: test-only
+      NO7_DATABASE_NAME: no7
+      NO7_TEST_POSTGRES: "1"
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
