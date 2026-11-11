@@ -1,11 +1,137 @@
 import asyncio
 import os
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import asyncpg
 import pytest
 from alembic import command
 from alembic.config import Config
+from fastapi import Request
+from httpx import ASGITransport, AsyncClient
+from no7_api import main
+from no7_api.auth import get_current_user
+from no7_api.database import database_url, get_db_session
+from no7_api.models import AuditLog, ProjectMembership, User
+from sqlalchemy import func, select
+from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
+
+
+async def verify_postgres_api_scope_and_concurrency(
+    tenant_id, project_id, creator_id, member_id
+) -> None:
+    engine = create_async_engine(database_url())
+    factory = async_sessionmaker(engine, expire_on_commit=False)
+
+    async def override_db():
+        async with factory() as session:
+            yield session
+
+    async def override_user(request: Request) -> User | None:
+        user_id = UUID(request.headers.get("x-test-user", str(creator_id)))
+        async with factory() as session:
+            return await session.get(User, user_id)
+
+    main.app.dependency_overrides[get_db_session] = override_db
+    main.app.dependency_overrides[get_current_user] = override_user
+    try:
+        async with AsyncClient(
+            transport=ASGITransport(app=main.app),
+            base_url="http://test",
+            headers={"x-test-user": str(creator_id)},
+        ) as client:
+            assert (await client.get(f"/api/v1/tenants/{tenant_id}")).status_code == 200
+            assert (await client.get(f"/api/v1/projects/{project_id}")).status_code == 200
+            member_hidden = await client.get(
+                f"/api/v1/projects/{project_id}", headers={"x-test-user": str(member_id)}
+            )
+            assert member_hidden.status_code == 404
+
+            reactivated = await client.post(
+                f"/api/v1/tenants/{tenant_id}/members",
+                json={"user_id": str(member_id), "role": "member"},
+            )
+            assert reactivated.status_code == 201
+            added_owner = await client.post(
+                f"/api/v1/projects/{project_id}/members",
+                json={"user_id": str(member_id), "role": "owner"},
+            )
+            assert added_owner.status_code == 201
+
+            concurrent_removals = await asyncio.gather(
+                client.delete(
+                    f"/api/v1/projects/{project_id}/members/{member_id}",
+                    headers={"x-test-user": str(creator_id)},
+                ),
+                client.delete(
+                    f"/api/v1/projects/{project_id}/members/{creator_id}",
+                    headers={"x-test-user": str(member_id)},
+                ),
+            )
+            assert sorted(response.status_code for response in concurrent_removals) == [204, 404]
+            async with factory() as session:
+                active_owners = await session.scalar(
+                    select(func.count())
+                    .select_from(ProjectMembership)
+                    .where(
+                        ProjectMembership.project_id == project_id,
+                        ProjectMembership.role == "owner",
+                        ProjectMembership.is_active.is_(True),
+                    )
+                )
+                assert active_owners == 1
+
+            created_project = await client.post(
+                "/api/v1/projects",
+                json={"tenant_id": str(tenant_id), "name": "API Isolation Check"},
+            )
+            assert created_project.status_code == 201
+            new_project_id = created_project.json()["id"]
+            added_member = await client.post(
+                f"/api/v1/projects/{new_project_id}/members",
+                json={"user_id": str(member_id), "role": "viewer"},
+            )
+            assert added_member.status_code == 201
+            assert (
+                await client.get(
+                    f"/api/v1/projects/{new_project_id}",
+                    headers={"x-test-user": str(member_id)},
+                )
+            ).status_code == 200
+
+            removed = await client.delete(f"/api/v1/tenants/{tenant_id}/members/{member_id}")
+            assert removed.status_code == 204
+            hidden_after_removal = await client.get(
+                f"/api/v1/projects/{new_project_id}",
+                headers={"x-test-user": str(member_id)},
+            )
+            assert hidden_after_removal.status_code == 404
+            readded = await client.post(
+                f"/api/v1/tenants/{tenant_id}/members",
+                json={"user_id": str(member_id), "role": "member"},
+            )
+            assert readded.status_code == 201
+            still_hidden = await client.get(
+                f"/api/v1/projects/{new_project_id}",
+                headers={"x-test-user": str(member_id)},
+            )
+            assert still_hidden.status_code == 404
+
+            async with factory() as session:
+                revoked = await session.scalar(
+                    select(ProjectMembership).where(
+                        ProjectMembership.project_id == UUID(new_project_id),
+                        ProjectMembership.user_id == member_id,
+                    )
+                )
+                assert revoked is not None and revoked.is_active is False
+                audit = await session.scalar(
+                    select(AuditLog).where(AuditLog.action == "tenant.member_removed")
+                )
+                assert audit is not None
+                assert audit.details["project_memberships_revoked"] >= 1
+    finally:
+        main.app.dependency_overrides.clear()
+        await engine.dispose()
 
 
 def test_postgres_migration_backfills_tenant_scope() -> None:
@@ -69,7 +195,7 @@ def test_postgres_migration_backfills_tenant_scope() -> None:
     asyncio.run(scenario())
     command.upgrade(config, "head")
 
-    async def verify() -> None:
+    async def verify():
         connection = await asyncpg.connect(
             host=os.environ["NO7_DATABASE_HOST"],
             port=int(os.getenv("NO7_DATABASE_PORT", "5432")),
@@ -122,8 +248,12 @@ def test_postgres_migration_backfills_tenant_scope() -> None:
                         project_id,
                         outsider_id,
                     )
+            return tenant_id
         finally:
             await connection.close()
 
-    asyncio.run(verify())
+    tenant_id = asyncio.run(verify())
+    asyncio.run(
+        verify_postgres_api_scope_and_concurrency(tenant_id, project_id, creator_id, member_id)
+    )
     command.downgrade(config, "20261110_01")
