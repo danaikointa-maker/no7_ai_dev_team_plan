@@ -556,6 +556,15 @@ def test_project_status_transitions_and_archived_write_guard() -> None:
             assert restored.status_code == 200
             assert restored.json()["status"] == "active"
 
+            active_list = await client.get("/api/v1/projects", params={"status": "active"})
+            assert [row["id"] for row in active_list.json()] == [project["id"]]
+            archived_list = await client.get("/api/v1/projects", params={"status": "archived"})
+            assert archived_list.json() == []
+            registered_list = await client.get("/api/v1/projects", params={"status": "registered"})
+            assert registered_list.json() == []
+            bad_filter = await client.get("/api/v1/projects", params={"status": "paused"})
+            assert bad_filter.status_code == 422
+
             invalid = await client.patch(path, json={"status": "registered"})
             assert invalid.status_code == 422
             not_found = await client.patch(

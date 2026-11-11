@@ -196,6 +196,12 @@ class ProjectUpdate(BaseModel):
         return self
 
 
+ProjectStatusFilter = Annotated[
+    Literal["registered", "active", "archived"] | None,
+    Query(alias="status", description="Return only projects with this lifecycle status."),
+]
+
+
 class ProjectStatusUpdate(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
