@@ -29,6 +29,7 @@
 | API runtime + Vite proxy smoke test | Passed: `/api/v1/status` returned backend status via API and dashboard proxy; readiness correctly returned 503 while DB/Redis are unconfigured |
 | Dependency readiness bounds | Tests cover the all-healthy ready response, database connect/close timeouts and failures, plus Redis connect/read timeouts and malformed URL/ping/cleanup failures; dependency failures report unavailable rather than 500 |
 | Unconfigured database access | The request-session dependency returns 503 before attempting to create a database engine |
+| API database connection bounds | SQLAlchemy engine configuration passes a 5-second connection timeout to asyncpg; pool pre-ping remains enabled |
 | `npm audit` | Passed: 0 vulnerabilities after Vite update |
 | PyYAML parse: team config, Compose, CI workflow | Passed |
 | JSON Schema validator with example event | Passed in unit tests |

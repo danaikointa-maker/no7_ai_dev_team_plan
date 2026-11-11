@@ -7,6 +7,8 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_asyn
 
 from no7_api.settings import get_settings
 
+DATABASE_CONNECT_TIMEOUT_SECONDS = 5.0
+
 
 def database_is_configured() -> bool:
     settings = get_settings()
@@ -35,7 +37,13 @@ def database_url() -> URL:
 
 @lru_cache
 def get_engine():
-    return create_async_engine(database_url(), pool_pre_ping=True, pool_size=5, max_overflow=5)
+    return create_async_engine(
+        database_url(),
+        connect_args={"timeout": DATABASE_CONNECT_TIMEOUT_SECONDS},
+        pool_pre_ping=True,
+        pool_size=5,
+        max_overflow=5,
+    )
 
 
 @lru_cache
