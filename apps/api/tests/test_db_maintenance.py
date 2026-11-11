@@ -9,9 +9,13 @@ from no7_api.db_maintenance import create_backup, restore_backup
 def test_backup_writes_a_private_custom_dump_atomically(tmp_path: Path) -> None:
     target = tmp_path / "protected" / "no7.dump"
 
-    def fake_runner(command, *, stdout, **_kwargs):
-        assert command[command.index("pg_dump") + 1] == "--format=custom"
-        stdout.write(b"PGDMP-test-data")
+    def fake_runner(command, **kwargs):
+        if "pg_dump" in command:
+            assert command[command.index("pg_dump") + 1] == "--format=custom"
+            kwargs["stdout"].write(b"PGDMP-test-data")
+        else:
+            assert command[-2:] == ["pg_restore", "--list"]
+            assert kwargs["stdin"].read() == b"PGDMP-test-data"
         return subprocess.CompletedProcess(command, 0, stderr=b"")
 
     result = create_backup(target, runner=fake_runner)
@@ -20,6 +24,26 @@ def test_backup_writes_a_private_custom_dump_atomically(tmp_path: Path) -> None:
     assert target.read_bytes() == b"PGDMP-test-data"
     assert stat.S_IMODE(target.stat().st_mode) == 0o600
     assert list(target.parent.iterdir()) == [target]
+
+
+def test_backup_is_not_published_when_archive_validation_fails(tmp_path: Path) -> None:
+    target = tmp_path / "invalid.dump"
+    calls = []
+
+    def fake_runner(command, **kwargs):
+        calls.append(command)
+        if "pg_dump" in command:
+            kwargs["stdout"].write(b"not a valid archive")
+            return subprocess.CompletedProcess(command, 0, stderr=b"")
+        assert kwargs["stdin"].read() == b"not a valid archive"
+        return subprocess.CompletedProcess(command, 1, stderr=b"not an archive")
+
+    with pytest.raises(RuntimeError, match="failed archive validation"):
+        create_backup(target, runner=fake_runner)
+
+    assert len(calls) == 2
+    assert not target.exists()
+    assert list(tmp_path.iterdir()) == []
 
 
 def test_backup_refuses_overwrite_and_removes_partial_output(tmp_path: Path) -> None:
@@ -44,9 +68,12 @@ def test_backup_refuses_overwrite_and_removes_partial_output(tmp_path: Path) -> 
 def test_backup_does_not_clobber_destination_created_during_dump(tmp_path: Path) -> None:
     target = tmp_path / "raced.dump"
 
-    def racing_runner(command, *, stdout, **_kwargs):
-        stdout.write(b"new backup")
-        target.write_bytes(b"concurrent file")
+    def racing_runner(command, **kwargs):
+        if "pg_dump" in command:
+            kwargs["stdout"].write(b"new backup")
+            target.write_bytes(b"concurrent file")
+        else:
+            assert kwargs["stdin"].read() == b"new backup"
         return subprocess.CompletedProcess(command, 0, stderr=b"")
 
     with pytest.raises(FileExistsError):

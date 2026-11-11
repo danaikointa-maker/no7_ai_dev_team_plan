@@ -75,6 +75,18 @@ def create_backup(
             raise RuntimeError("pg_dump failed; incomplete backup was discarded")
         if temp_path.stat().st_size == 0:
             raise RuntimeError("pg_dump produced an empty backup")
+        with temp_path.open("rb") as dump_file:
+            validation = runner(
+                _compose_exec("pg_restore", "--list"),
+                stdin=dump_file,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.PIPE,
+                check=False,
+            )
+        if validation.returncode != 0:
+            raise RuntimeError(
+                "pg_dump output failed archive validation; incomplete backup was discarded"
+            )
         os.chmod(temp_path, 0o600)
         # Linking is an atomic no-clobber publish; os.replace could overwrite a file
         # created by another process after the initial existence check.
