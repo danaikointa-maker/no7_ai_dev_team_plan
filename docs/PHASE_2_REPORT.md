@@ -22,12 +22,13 @@
 | Check | Result |
 |---|---|
 | Ruff lint/format | Passed for API, tests, and the new tenant migration |
-| pytest | Passed: 65 tests, 1 skipped; SQLite async integration coverage with foreign-key enforcement includes OIDC verification, project/tenant isolation, RBAC, membership/audit, ownership protection, revocation/reactivation provisioning rules, and bounded collection/member-list pagination |
+| pytest | Passed: 71 tests, 1 skipped; SQLite async integration coverage with foreign-key enforcement includes OIDC verification, project/tenant isolation, RBAC, membership/audit, ownership protection, revocation/reactivation provisioning rules, and bounded collection/member-list pagination |
 | Alembic PostgreSQL offline migration generation | Passed for both migrations, including tenant backfill and composite constraints; generated SQL with disposable test-only environment values |
 | `npm ci --workspace @no7/dashboard` / `npm audit` | Passed; 0 reported vulnerabilities |
 | Dashboard TypeScript/Vite build | Passed |
 | YAML parse for Compose / CI and JSON Schema parse | Passed |
 | PostgreSQL port configuration | `NO7_DATABASE_PORT` is now a validated setting (1–65535, default 5432) used by the API engine, readiness probe and Alembic URL; tests cover the URL/readiness port and rejection of out-of-range values |
+| Onboarding manifest and inspection | Valid example manifest accepted; unsafe settings rejected (shell/deploy allow, non-HTTPS or credentialed repository URLs, absolute/drive/backslash/traversal paths, unknown fields, blank names, over-limit command lists); oversized, missing, non-mapping and symlinked manifests rejected; inspection detects ecosystems and leaves the repository tree unchanged |
 | Auth boundary behaviour | HTTP-level tests exercise the real auth dependency: missing/Basic credentials, oversized tokens (verification never invoked), invalid tokens, JWKS outage, unverified email, unprovisioned subject and the accepted provisioned path |
 | Provisioning input validation | Malformed emails (missing/duplicate `@`, empty local or domain, empty domain labels, whitespace) and unsafe display names (over-length, control characters) are rejected before any row is written |
 | `git diff --check` | Passed before final staging |
@@ -38,6 +39,8 @@
 ## Security properties and boundaries
 
 - If OIDC is missing or malformed, project APIs fail closed with 503; missing/non-Bearer credentials are 401, invalid or oversized (>8192 characters, rejected before any JWKS work) tokens are 401, JWKS connectivity failure is 503, unverified email or an unprovisioned/disabled subject is 403.
+- Onboarding groundwork: `.no7/project.yaml` is validated against `config/project-manifest.schema.json` (strict fields, HTTPS repository URL without credentials, relative non-traversing paths, `shell_default`/`production_deploy` pinned to `deny`, bounded test commands and resource limits) with a 32 KiB file cap and symlink refusal; an example manifest lives in `examples/project-manifest.yaml`.
+- Onboarding groundwork: read-only repository inspection reports detected ecosystems (python/node/go/rust markers), Git metadata presence and manifest presence. It never clones, checks out, writes, executes or reads source/secret contents, and tests assert the repository tree is byte-for-byte unchanged afterwards.
 - Request bodies are bounded to 64 KiB before FastAPI parses them, so an oversized JSON or chunked payload is rejected with 413 instead of being buffered; all endpoints accept only small documents.
 - All API responses (health, status, data and error responses) carry `Cache-Control: no-store` plus `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY` and `Referrer-Policy: no-referrer`, so a cached readiness or identity response cannot mask an outage.
 - Auth accepts RS256 only and HTTPS issuer/JWKS endpoints; configuration rejects URL userinfo (including empty userinfo markers), query/fragment, malformed ports, whitespace, and blank or padded audiences. Provider values are configuration, never checked into Git.
@@ -54,6 +57,6 @@
 3. Implement the browser OIDC sign-in/callback/session flow only after provider and redirect-origin requirements are approved; keep dashboard API calls same-origin.
 4. Define tenant invitations/provisioning, audit retention, global-admin procedures, and role lifecycle; review these API boundaries with PostgreSQL Row-Level Security as a possible defense-in-depth layer.
 5. Add auth rate limits and complete security review before connecting Windows/VS Code; target-specific tenant/project concurrency still needs validation on the Proxmox VM.
-6. Add read-only repository inspection and onboarding manifest after the user selects an approved pilot repository/path.
+6. Validate onboarding end-to-end against an approved pilot repository/path (D-05): the manifest validator and read-only inspection exist, but no real repository has been onboarded and the untouched-source check has not been run on target hardware.
 
 **Next safe loop:** validate migrations/Compose on the Proxmox Linux VM; then configure the approved IdP and test a provisioned user end-to-end. Keep shell/agent execution and production deployment disabled until subsequent phases pass their gates.

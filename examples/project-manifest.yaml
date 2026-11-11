@@ -1,0 +1,21 @@
+# Example onboarding manifest for an approved pilot project.
+# Copy to <repository>/.no7/project.yaml after the project owner approves the repository,
+# branch scope and test commands. Paths are relative; absolute paths, drive letters and
+# backslashes are rejected. The No7 runtime never executes anything defined here during
+# onboarding, and `shell_default`/`production_deploy` must stay "deny".
+version: 1
+project:
+  name: Example Pilot Project
+  repository_url: https://github.com/example/pilot-project
+  default_branch: main
+paths:
+  source: .
+  worktree_root: .no7/worktrees
+execution:
+  shell_default: deny
+  production_deploy: deny
+  test_commands:
+    - python -m pytest
+resources:
+  max_parallel_tasks: 2
+  max_run_minutes: 60

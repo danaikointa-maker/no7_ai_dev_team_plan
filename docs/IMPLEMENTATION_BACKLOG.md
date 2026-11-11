@@ -30,6 +30,7 @@
 **Progress:** project registry, tenant/workspace boundary, membership RBAC and audit foundations are implemented and locally tested; Phase 2 exit criteria are not met.
 
 - **Implemented:** OIDC RS256 bearer-token verification (HTTPS issuer/JWKS, issuer/audience/expiry checks), provisioned-user lookup and fail-closed behavior when identity settings are absent.
+- **Implemented:** onboarding manifest schema/validator (`.no7/project.yaml`) plus read-only repository inspection that detects ecosystems without modifying or executing anything; no real pilot repository has been onboarded yet (D-05).
 - **Implemented:** request bodies are capped at 64 KiB before routing, with 413 for oversized declared or chunked payloads.
 - **Implemented:** every API response sets no-store/no-sniff/frame/referrer security headers through shared middleware.
 - **Implemented:** auth boundary tests cover 401/403/503 paths and oversized bearer tokens are rejected before any JWKS lookup.
@@ -39,7 +40,7 @@
 - **Implemented:** tenants, owner/admin/member roles, membership lifecycle and ownership transfer; tenant-scoped projects; project membership requires active tenant membership; removing a tenant member revokes active project memberships; audited tenant/project mutations; project and tenant API models/routes; backfill migration for existing projects; tenant-row locking serializes project writes with tenant membership revocation.
 - **Tested locally:** API and access-control behavior with SQLite async integration tests, including tenant/project isolation, role changes, ownership protection, removal/revocation and non-implicit reactivation; Ruff; PostgreSQL Alembic offline SQL generation; `git diff --check`.
 - **Verified in CI:** PostgreSQL 16 service runs migration backfill/downgrade, tenant/project authorization and member-revocation checks, super-admin access for users outside a tenant, project-creation/member-revocation races, and concurrent project-owner removals/tenant-owner transfers that preserve one active owner. Local PostgreSQL-backed checks skip when the service is unavailable.
-- **Remaining:** select/configure the real OIDC issuer; build browser login/session and provisioning UI (operator CLI exists); validate Compose, backups, and target-specific concurrency/security on the hybrid/Proxmox VM; onboarding manifest/read-only repository inspection.
+- **Remaining:** select/configure the real OIDC issuer; build browser login/session and provisioning UI (operator CLI exists); validate Compose, backups, and target-specific concurrency/security on the hybrid/Proxmox VM; run onboarding end-to-end against an approved pilot repository (D-05) and prove the source tree is untouched, since manifest validation and read-only inspection exist but no real repository has been onboarded.
 - **Exit:** approved identity flow and onboarding leave source untouched; PostgreSQL migration/authorization tests pass on the target runtime; production exposure remains disabled until network/TLS controls are approved.
 
 ## P3 — Phase 3: orchestration MVP
