@@ -169,6 +169,13 @@ class AuditLog(Base):
         # Match the tenant/project audit readouts: filter one scope, newest first, then id.
         Index("ix_audit_logs_tenant_created", "tenant_id", "created_at", "id"),
         Index("ix_audit_logs_project_created", "project_id", "created_at", "id"),
+        # `?actor_user_id=` narrows the same readouts to one account.
+        Index(
+            "ix_audit_logs_tenant_actor_created", "tenant_id", "actor_user_id", "created_at", "id"
+        ),
+        Index(
+            "ix_audit_logs_project_actor_created", "project_id", "actor_user_id", "created_at", "id"
+        ),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid.uuid4)
