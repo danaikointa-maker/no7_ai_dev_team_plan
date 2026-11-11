@@ -110,11 +110,14 @@ async def verify_postgres_api_scope_and_concurrency(
                 json={"user_id": str(member_id), "role": "admin"},
             )
             assert readded.status_code == 201
-            still_hidden = await client.get(
+            # Tenant administration grants tenant-wide read visibility (role null, no membership),
+            # never the project membership that the removal just revoked.
+            admin_visible = await client.get(
                 f"/api/v1/projects/{new_project_id}",
                 headers={"x-test-user": str(member_id)},
             )
-            assert still_hidden.status_code == 404
+            assert admin_visible.status_code == 200
+            assert admin_visible.json()["role"] is None
 
             async with factory() as session:
                 revoked = await session.scalar(
