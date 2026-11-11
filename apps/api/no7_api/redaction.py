@@ -1,0 +1,54 @@
+"""Redaction for audit details.
+
+Audit rows are readable through the API, so a careless caller must not be able to persist
+tokens, passwords or oversized payloads into them. ``sanitize_audit_details`` drops sensitive
+keys, bounds string/list depth and caps the serialized size before the row is written.
+"""
+
+import json
+import re
+from typing import Any
+
+SENSITIVE_KEY_PATTERN = re.compile(
+    r"token|secret|password|passwd|authorization|api[-_]?key|credential|cookie|session|bearer",
+    re.IGNORECASE,
+)
+MAX_DETAIL_STRING = 200
+MAX_DETAIL_ITEMS = 50
+MAX_DETAIL_DEPTH = 3
+MAX_DETAIL_BYTES = 4096
+
+
+def _sanitize(value: Any, depth: int) -> Any:
+    if depth > MAX_DETAIL_DEPTH:
+        return "[truncated:depth]"
+    if isinstance(value, dict):
+        cleaned: dict[str, Any] = {}
+        for key, nested in value.items():
+            if SENSITIVE_KEY_PATTERN.search(str(key)):
+                continue
+            cleaned[str(key)] = _sanitize(nested, depth + 1)
+        return cleaned
+    if isinstance(value, (list, tuple)):
+        items = [_sanitize(item, depth + 1) for item in value[:MAX_DETAIL_ITEMS]]
+        if len(value) > MAX_DETAIL_ITEMS:
+            items.append("[truncated:items]")
+        return items
+    if isinstance(value, str):
+        if len(value) > MAX_DETAIL_STRING:
+            return value[:MAX_DETAIL_STRING] + "[truncated]"
+        return value
+    if isinstance(value, (bool, int, float)) or value is None:
+        return value
+    return f"[redacted:{type(value).__name__}]"
+
+
+def sanitize_audit_details(details: dict[str, Any] | None) -> dict[str, Any]:
+    """Return details that are safe to persist and expose through the audit readout."""
+    cleaned = _sanitize(details or {}, 0)
+    if not isinstance(cleaned, dict):
+        return {"value": cleaned}
+    encoded = json.dumps(cleaned, default=str)
+    if len(encoded.encode("utf-8")) > MAX_DETAIL_BYTES:
+        return {"truncated": True, "keys": sorted(cleaned)}
+    return cleaned
