@@ -34,6 +34,34 @@ def test_readiness_fails_closed_when_dependencies_are_missing(monkeypatch) -> No
     assert body["status"] == "not_ready"
 
 
+def test_database_readiness_bounds_connect_and_close_operations(monkeypatch) -> None:
+    settings = Settings(
+        database_host="db",
+        database_user="no7",
+        database_password="test-only",
+        database_name="no7",
+    )
+    monkeypatch.setattr(main, "get_settings", lambda: settings)
+    connect_calls = []
+    close_timeouts = []
+
+    class HealthyConnection:
+        async def close(self, *, timeout):
+            close_timeouts.append(timeout)
+
+    async def connect(**kwargs):
+        connect_calls.append(kwargs)
+        return HealthyConnection()
+
+    monkeypatch.setattr(main.asyncpg, "connect", connect)
+
+    dependencies = asyncio.run(main.dependency_status())
+
+    assert dependencies["database"] == "available"
+    assert connect_calls[0]["timeout"] == 1.5
+    assert close_timeouts == [1.5]
+
+
 def test_readiness_reports_redis_client_construction_failure_as_unavailable(monkeypatch) -> None:
     monkeypatch.setattr(main, "get_settings", lambda: Settings(redis_url="invalid redis url"))
 
