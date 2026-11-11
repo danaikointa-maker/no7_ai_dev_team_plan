@@ -40,8 +40,6 @@ groundwork, and nothing in the code reads it.
 
 Batch 4 (queued, same rules):
 
-17. Onboarding: document which manifest fields are data-only in `docs/PROJECT_ONBOARDING.md`, with a test
-    proving no code path reads `test_commands`.
 18. Audit: add `?resource_id=` once an operator workflow needs to follow one tenant/project row.
 19. Compose: a copy-paste bring-up order (`docker compose up` → `alembic upgrade head` → `smoke_check.py`)
     that can only be executed on the target.
@@ -71,6 +69,7 @@ Batch 4 (queued, same rules):
 - **Blocked (needs the login/session UI):** the dashboard cannot show the platform tenant registry yet because the API requires a super-admin bearer token and there is no login UI; adding it before that exists would mean fabricating data, so it stays queued.
 - **Decision recorded:** ADR-006 (audit retention) is Proposed, listing the questions the owner must answer before any delete path is written.
 - **Implemented:** super-admin `GET /api/v1/platform/tenants` registry view with member/project counts and a status filter.
+- **Implemented:** documented manifest contract plus tests proving `execution.test_commands` is data only (no runtime module reads it, and a declared `touch` command never runs).
 - **Implemented:** versioned onboarding report (`report_version: 1`) with a documented, test-guarded shape and a `--compact` single-line mode.
 - **Implemented:** project member listing is also available to tenant owners/admins, again without widening access for plain tenant members.
 - **Implemented:** project audit readout is also available to tenant owners/admins, without widening access for plain tenant members.

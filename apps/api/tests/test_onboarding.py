@@ -269,3 +269,44 @@ def test_onboarding_cli_compact_output_is_one_json_line(tmp_path: Path, capsys) 
     assert report["report_version"] == 1
     assert report["manifest"]["version"] == 1
     assert "nothing was written" in captured.err
+
+
+def test_declared_test_commands_are_data_only() -> None:
+    repo_root = Path(__file__).resolve().parents[3]
+    runtime_sources = [
+        *sorted((repo_root / "apps" / "api" / "no7_api").glob("*.py")),
+        *sorted((repo_root / "scripts").glob("*.py")),
+    ]
+    assert runtime_sources, "expected to scan the runtime modules"
+
+    # The schema keeps accepting the field ...
+    schema = json.loads(
+        (repo_root / "config" / "project-manifest.schema.json").read_text(encoding="utf-8")
+    )
+    assert "test_commands" in schema["properties"]["execution"]["properties"]
+
+    # ... and no runtime module reads it, so declaring a command can never execute it.
+    readers = [path.name for path in runtime_sources if "test_commands" in path.read_text()]
+    assert readers == []
+
+
+def test_report_exposes_declared_commands_without_executing_anything(tmp_path: Path) -> None:
+    repo = tmp_path / "pilot"
+    repo.mkdir()
+    marker = repo / "pytest-ran.txt"
+    manifest = {
+        **MANIFEST,
+        "execution": {
+            "shell_default": "deny",
+            "production_deploy": "deny",
+            # If this were executed it would create the marker file.
+            "test_commands": [f"touch {marker}"],
+        },
+    }
+    write_manifest(repo / ".no7" / "project.yaml", manifest)
+
+    report = build_onboarding_report(repo)
+
+    assert report["manifest"]["execution"]["test_commands"] == [f"touch {marker}"]
+    assert not marker.exists()
+    assert sorted(os.listdir(repo)) == [".no7"]
