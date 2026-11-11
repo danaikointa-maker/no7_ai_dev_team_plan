@@ -295,6 +295,17 @@ def test_postgres_migration_backfills_tenant_scope() -> None:
             tenant = await connection.fetchrow("SELECT name FROM tenants WHERE id = $1", tenant_id)
             assert tenant["name"] == "Legacy: Legacy Project"
 
+            audit_indexes = {
+                row["indexname"]
+                for row in await connection.fetch(
+                    "SELECT indexname FROM pg_indexes WHERE tablename = 'audit_logs'"
+                )
+            }
+            assert {
+                "ix_audit_logs_tenant_created",
+                "ix_audit_logs_project_created",
+            } <= audit_indexes
+
             memberships = await connection.fetch(
                 "SELECT user_id, role, is_active FROM tenant_memberships "
                 "WHERE tenant_id = $1 ORDER BY role DESC",
@@ -344,3 +355,11 @@ def test_postgres_migration_backfills_tenant_scope() -> None:
         )
     )
     command.downgrade(config, "20261110_01")
+
+
+def test_audit_composite_indexes_are_declared_on_the_model() -> None:
+    declared = {index.name for index in AuditLog.__table__.indexes}
+    assert {
+        "ix_audit_logs_tenant_created",
+        "ix_audit_logs_project_created",
+    } <= declared
