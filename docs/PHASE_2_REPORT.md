@@ -174,6 +174,9 @@
 - Repository URLs are metadata only; no SSRF-capable fetch, git clone, local path mount or worker bridge is implemented.
 - Compose has no TLS/reverse proxy and only binds app ports to guest loopback. Do not expose it to LAN/WAN before deployment security design.
 
+- The readiness panel re-reads all three endpoints every 30 seconds and stamps the time of the last
+  check, because a panel that only updates on reload goes stale exactly when an operator is waiting for a
+  dependency to come back; a manual refresh and the interval cannot overlap (one request pair at a time).
 - The dashboard console now shows **readiness**, not just connectivity: it calls `/health/live`, `/health/ready` and `/api/v1/status` in parallel and renders the liveness/readiness verdict plus every dependency verbatim from the API. A `503` readiness body is still displayed (the dependency map lives in it), an unreachable endpoint shows `UNKNOWN` instead of a green state, and `not_configured` stays distinguishable from `unavailable` — nothing on that panel is fabricated.
 ## Phase 2 exit checklist
 

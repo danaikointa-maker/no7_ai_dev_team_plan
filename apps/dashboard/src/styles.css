@@ -6,4 +6,5 @@
 .dep-chip.readiness-not_ready,.dep-chip.dep-blocked{border-color:rgba(235,178,86,.3);background:rgba(126,84,20,.14);color:#f0c477}
 .dep-chip.liveness-unknown,.dep-chip.readiness-unknown{color:#94a0b2}
 .readiness-empty{margin:0;color:#8190a3;font-size:10px}
+.readiness-checked{margin:0;color:#6f7d91;font-size:9px;letter-spacing:.3px}
 .readiness-note{margin:0;color:#66768b;font-size:9px}
