@@ -164,3 +164,35 @@ def test_tenant_removal_revokes_project_access_and_reactivation_is_not_implicit(
                 assert audit.details["project_memberships_revoked"] == 1
 
     asyncio.run(scenario())
+
+
+def test_tenant_list_is_paginated_and_bounded() -> None:
+    async def scenario():
+        async with tenant_test_app() as (client, _active, _user_a, _user_b, _factory):
+            tenant_ids = []
+            for name in ("Alpha", "Beta", "Gamma"):
+                created = await client.post("/api/v1/tenants", json={"name": name})
+                assert created.status_code == 201
+                tenant_ids.append(created.json()["id"])
+
+            full = await client.get("/api/v1/tenants")
+            assert full.status_code == 200
+            assert sorted(row["id"] for row in full.json()) == sorted(tenant_ids)
+
+            first_page = await client.get("/api/v1/tenants", params={"limit": 2, "offset": 0})
+            second_page = await client.get("/api/v1/tenants", params={"limit": 2, "offset": 2})
+            assert first_page.status_code == 200
+            assert second_page.status_code == 200
+            assert len(first_page.json()) == 2
+            assert len(second_page.json()) == 1
+            combined = [row["id"] for row in first_page.json() + second_page.json()]
+            assert sorted(combined) == sorted(tenant_ids)
+            empty = await client.get("/api/v1/tenants", params={"offset": 50})
+            assert empty.status_code == 200
+            assert empty.json() == []
+
+            for params in ({"limit": 0}, {"limit": 201}, {"offset": -1}):
+                rejected = await client.get("/api/v1/tenants", params=params)
+                assert rejected.status_code == 422
+
+    asyncio.run(scenario())

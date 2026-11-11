@@ -15,6 +15,7 @@ from no7_api.models import (
     TenantMembership,
     User,
 )
+from no7_api.pagination import DEFAULT_PAGE_SIZE, PageLimit, PageOffset
 from no7_api.policy import require_tenant_role, tenant_role
 from no7_api.schemas import (
     TenantCreate,
@@ -90,15 +91,21 @@ async def create_tenant(
 async def list_tenants(
     session: Annotated[AsyncSession, Depends(get_db_session)],
     user: Annotated[User, Depends(get_current_user)],
+    limit: PageLimit = DEFAULT_PAGE_SIZE,
+    offset: PageOffset = 0,
 ) -> list[TenantRead]:
     if user.global_role == "super_admin":
-        result = await session.execute(select(Tenant).order_by(Tenant.created_at.desc()))
+        result = await session.execute(
+            select(Tenant).order_by(Tenant.created_at.desc(), Tenant.id).limit(limit).offset(offset)
+        )
         return [_tenant_read(tenant, "super_admin") for tenant in result.scalars()]
     result = await session.execute(
         select(Tenant, TenantMembership.role)
         .join(TenantMembership, TenantMembership.tenant_id == Tenant.id)
         .where(TenantMembership.user_id == user.id, TenantMembership.is_active.is_(True))
-        .order_by(Tenant.created_at.desc())
+        .order_by(Tenant.created_at.desc(), Tenant.id)
+        .limit(limit)
+        .offset(offset)
     )
     return [_tenant_read(tenant, role) for tenant, role in result.all()]
 
