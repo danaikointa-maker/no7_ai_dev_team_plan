@@ -1,0 +1,120 @@
+# Operator runbook (Phase 2)
+
+This is the short, copy-pasteable page for the operator tasks that exist today: accounts, audit queries,
+backups. It describes the repository state after Phase 2 hardening and deliberately marks what is still
+unverified. Run everything from the repository root.
+
+Scope reminder: production deployment, agent execution and the OIDC login UI are **not** implemented.
+Until an approved identity provider and the Proxmox staging VM are available, the API is exercised with
+`NO7_ENVIRONMENT=development` and the Compose stack in `infra/compose.yaml`.
+
+## 1. Health and status
+
+```bash
+curl -fsS http://127.0.0.1:8000/health/live      # process liveness only
+curl -fsS http://127.0.0.1:8000/health/ready     # 200 when every dependency reports "available"
+curl -fsS http://127.0.0.1:8000/api/v1/status    # non-sensitive runtime summary
+```
+
+`/health/ready` returns `503` with a `dependencies` map when a dependency is missing. Never report the
+service as ready based on `/health/live` alone.
+
+## 2. Accounts
+
+Provisioning requires an HTTPS OIDC issuer, audience and JWKS URL to be configured first, because the
+account is keyed by the IdP `sub` claim.
+
+```bash
+# provision (email and display name are required for a new account)
+PYTHONPATH=apps/api .venv/bin/python scripts/provision_user.py \
+  --subject '<sub-claim>' --email '<verified-email>' --display-name '<name>'
+
+# grant the platform role only for an explicitly approved operator
+PYTHONPATH=apps/api .venv/bin/python scripts/provision_user.py \
+  --subject '<sub-claim>' --email '<email>' --display-name '<name>' --super-admin
+
+# inventory (read-only, needs only the database, works while the IdP is misconfigured)
+PYTHONPATH=apps/api .venv/bin/python scripts/provision_user.py --list --limit 50
+
+# retire and restore an account (reversible; memberships and history are kept)
+PYTHONPATH=apps/api .venv/bin/python scripts/provision_user.py \
+  --subject '<sub-claim>' --deactivate --actor-subject '<operator-sub>'
+PYTHONPATH=apps/api .venv/bin/python scripts/provision_user.py \
+  --subject '<sub-claim>' --reactivate --actor-subject '<operator-sub>'
+```
+
+Rules the CLI enforces today:
+
+- `--list` cannot be combined with any mutating flag.
+- Deactivation refuses to orphan a tenant or project (the last **active** owner is counted), and the last
+  active super administrator cannot be deactivated.
+- Repeating the same mode reports `changed: false` instead of failing.
+- `--actor-subject` attributes the account audit row to the named operator account; without it the row
+  records no actor.
+
+## 3. Audit trail
+
+Every mutation writes one row with `action = domain.event`, `resource_type` (`tenant`, `project` or
+`account`), `resource_id`, redacted `details`, and `details.request_id` matching the `X-Request-ID` of
+the request that caused it (the access log uses the same id).
+
+| Readout | Path | Who can read it |
+| --- | --- | --- |
+| Tenant trail (tenant **and** project events) | `GET /api/v1/tenants/{id}/audit` | tenant owner, admin, super admin |
+| Project trail | `GET /api/v1/projects/{id}/audit` | project owner, super admin, tenant owner/admin |
+| Account/platform trail | `GET /api/v1/platform/audit` | super admin only (`403 super_admin_required`) |
+
+All three accept the same filters and pagination:
+
+- `?action=project.member_added` — exact action.
+- `?action_prefix=project.` — a whole domain (lowercase `domain.` prefix; anything else is `422`).
+- `?request_id=<id>` — correlate with one access-log line.
+- `?resource_type=tenant|project|account`.
+- `?actor_user_id=<uuid>` — one account's actions.
+- `?since=<ISO-8601 with timezone>`, `?until=<ISO-8601 with timezone>` — naive timestamps are `422`.
+- `?limit=` 1–200 (default 100), `?offset=` ≥ 0.
+
+Rows are bounded and re-sanitized on read, so secrets and oversized payloads cannot leak even from rows
+written before the redaction guard existed.
+
+Account trail example:
+
+```bash
+curl -fsS -H "Authorization: Bearer $TOKEN" \
+  "$NO7_API/api/v1/platform/audit?action_prefix=account.&limit=20"
+```
+
+## 4. Backups (development stack only)
+
+```bash
+# write a mode-0600 custom-format dump (never overwrites; validated before publication)
+PYTHONPATH=apps/api .venv/bin/python scripts/db_maintenance.py backup
+
+# check an existing dump without touching the database
+PYTHONPATH=apps/api .venv/bin/python scripts/db_maintenance.py verify backups/no7-<timestamp>.dump
+
+# validate only, then the destructive restore of the dev database
+PYTHONPATH=apps/api .venv/bin/python scripts/db_maintenance.py restore backups/no7-<timestamp>.dump
+PYTHONPATH=apps/api .venv/bin/python scripts/db_maintenance.py restore backups/no7-<timestamp>.dump \
+  --apply --confirm-database no7
+```
+
+`verify` rejects symlinks, non-regular files, empty files, files that do not start with the `PGDMP`
+custom-format magic, and dumps readable by group or others, before it starts a container. `/backups/` is
+git-ignored because dumps contain personal and audit data.
+
+**Not yet verified:** an actual backup followed by a restore and an application health check on the
+approved Proxmox staging VM. That drill is a Phase 2 exit item; do not record it as done until it runs
+against the target.
+
+## 5. Known gaps (do not claim these are done)
+
+- Real OIDC issuer and the browser login/session UI: the API verifies bearer tokens, but no IdP has been
+  configured and there is no login page or session store.
+- Compose/PostgreSQL 16 and the backup/restore drill on the Proxmox VM.
+- Onboarding a real pilot repository end to end (decision D-05). Manifest validation and read-only
+  inspection exist; no real repository has been onboarded.
+- Distributed rate limiting: the authentication failure throttle is per process, so more than one API
+  process needs a shared limiter before it is meaningful.
+- Production exposure remains disabled: `/docs`, `/redoc` and `/openapi.json` are off when
+  `NO7_ENVIRONMENT` is production unless `NO7_EXPOSE_DOCS` overrides it.

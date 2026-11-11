@@ -31,8 +31,14 @@ Continuous hardening queue. Each entry is one loop: keep it small, tested, and s
 Only work that needs no external credential is queued here; anything that needs a real IdP, the
 Proxmox target or Docker/Compose stays in the "Remaining" line of P2 below.
 
-4. A short audit trail taxonomy doc (the `resource_type=account` filter itself shipped with the account audit).
-6. Operator runbook: one page covering provision, deactivate, backup, restore, audit queries.
+Batch 2 (queued, same rules — small, tested, shippable alone):
+
+7. Project member listing filters (`?role=`, `?account_active=`), mirroring the tenant member listing.
+8. Tenant owners/admins may read a project's member list, matching their existing project/audit read access.
+9. Onboarding CLI `--json` output with a documented, stable shape for operator scripts.
+10. `GET /api/v1/platform/tenants` registry view for super admins (status plus member/project counts).
+11. Audit retention: write the owner decision first (who may prune, how long history is kept); do not add a
+    delete path before that decision exists.
 -->
 
 **Progress:** project registry, tenant/workspace boundary, membership RBAC and audit foundations are implemented and locally tested; Phase 2 exit criteria are not met.
@@ -67,6 +73,7 @@ Proxmox target or Docker/Compose stays in the "Remaining" line of P2 below.
 - **Implemented:** `?until=` completes the audit time window, validated against `since` with a timezone requirement on both bounds.
 - **Implemented:** `?since=` time-window filtering on the audit readouts, timezone-required and index-friendly.
 - **Implemented:** `?request_id=` filtering on the audit readouts, completing two-way correlation between audit rows and access-log lines.
+- **Implemented:** operator runbook (`docs/OPERATOR_RUNBOOK.md`) covering accounts, the audit trail taxonomy and filters, backup create/verify/restore, and the remaining gaps.
 - **Implemented:** offline `scripts/db_maintenance.py verify` for existing dumps (regular file, mode 600, `PGDMP` magic, then container-side `pg_restore --list`).
 - **Implemented:** `?role=` and `?account_active=` filters on the tenant member listing.
 - **Implemented:** `?tenant_id=` filter on `GET /api/v1/projects` (registry-wide for a super admin, membership-scoped for everyone else).
