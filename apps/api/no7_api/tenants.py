@@ -36,8 +36,10 @@ from no7_api.schemas import (
     ProjectRead,
     ProjectStatusFilter,
     TenantCreate,
+    TenantMemberAccountActiveFilter,
     TenantMemberCreate,
     TenantMemberRead,
+    TenantMemberRoleFilter,
     TenantMemberRoleUpdate,
     TenantOwnershipTransfer,
     TenantRead,
@@ -257,16 +259,24 @@ async def list_tenant_members(
     tenant_id: UUID,
     session: Annotated[AsyncSession, Depends(get_db_session)],
     user: Annotated[User, Depends(get_current_user)],
+    role: TenantMemberRoleFilter = None,
+    account_active: TenantMemberAccountActiveFilter = None,
     limit: PageLimit = DEFAULT_PAGE_SIZE,
     offset: PageOffset = 0,
 ) -> list[TenantMemberRead]:
     if await session.get(Tenant, tenant_id) is None:
         raise HTTPException(status_code=404, detail="tenant_not_found")
     await require_tenant_role(session, tenant_id, user, {"owner", "admin", "super_admin"})
+    statement = select(TenantMembership).where(TenantMembership.tenant_id == tenant_id)
+    if role is not None:
+        statement = statement.where(TenantMembership.role == role)
+    if account_active is not None:
+        # A deactivated account keeps its membership row; only the account flag changes.
+        statement = statement.join(User, User.id == TenantMembership.user_id).where(
+            User.is_active.is_(account_active)
+        )
     result = await session.scalars(
-        select(TenantMembership)
-        .where(TenantMembership.tenant_id == tenant_id)
-        .order_by(TenantMembership.created_at, TenantMembership.id)
+        statement.order_by(TenantMembership.created_at, TenantMembership.id)
         .limit(limit)
         .offset(offset)
     )
