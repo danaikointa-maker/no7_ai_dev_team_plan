@@ -20,7 +20,16 @@ def request(path: str) -> tuple[int, dict]:
 
 
 def test_database_session_fails_before_engine_creation_when_unconfigured(monkeypatch) -> None:
-    monkeypatch.setattr(database, "get_settings", lambda: Settings())
+    monkeypatch.setattr(
+        database,
+        "get_settings",
+        lambda: Settings(
+            database_host=None,
+            database_user=None,
+            database_password=None,
+            database_name=None,
+        ),
+    )
     monkeypatch.setattr(
         database,
         "get_session_factory",
