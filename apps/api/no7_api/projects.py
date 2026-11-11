@@ -273,6 +273,7 @@ async def list_project_members(
             display_name=member.display_name,
             role=role,
             is_active=is_active,
+            account_active=member.is_active,
         )
         for member, role, is_active in result.all()
     ]
@@ -336,6 +337,7 @@ async def add_project_member(
         display_name=target.display_name,
         role=payload.role,
         is_active=True,
+        account_active=True,
     )
 
 
@@ -436,6 +438,7 @@ async def update_project_member_role(
         display_name=member.display_name,
         role=membership.role,
         is_active=membership.is_active,
+        account_active=member.is_active,
     )
 
 
