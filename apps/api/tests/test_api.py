@@ -148,6 +148,54 @@ def test_readiness_returns_ready_only_when_all_dependencies_pass(monkeypatch) ->
     assert body["dependencies"] == {"database": "available", "redis": "available"}
 
 
+def test_readiness_logs_the_failure_reason_without_leaking_it(monkeypatch, caplog) -> None:
+    """An operator needs a server-side clue; the public body must stay coarse."""
+
+    async def refused(**kwargs):
+        raise ConnectionRefusedError(f"no route to {kwargs.get('host')}")
+
+    class RefusedRedisClient:
+        async def ping(self):
+            raise TimeoutError("redis unreachable")
+
+        async def aclose(self):
+            return None
+
+    class RefusedRedis:
+        @staticmethod
+        def from_url(_url, **kwargs):
+            return RefusedRedisClient()
+
+    monkeypatch.setattr(main.asyncpg, "connect", refused)
+    monkeypatch.setattr(main, "Redis", RefusedRedis)
+    monkeypatch.setattr(
+        main,
+        "get_settings",
+        lambda: Settings(
+            database_host="db.internal",
+            database_user="no7",
+            database_password="test-only",
+            database_name="no7",
+            redis_url="redis://redis:6379/0",
+        ),
+    )
+
+    with caplog.at_level("WARNING", logger="no7_api.readiness"):
+        code, body = request("/health/ready")
+
+    assert code == 503
+    assert body["dependencies"] == {"database": "unavailable", "redis": "unavailable"}
+    # the public body carries no reason at all
+    assert "error" not in str(body)
+    assert "db.internal" not in str(body)
+
+    logs = [record.getMessage() for record in caplog.records]
+    assert "dependency_unavailable dependency=database error=ConnectionRefusedError" in logs
+    assert "dependency_unavailable dependency=redis error=TimeoutError" in logs
+    # the logged line names the exception class only, never the address or driver text
+    assert all("db.internal" not in line and "no route to" not in line for line in logs)
+
+
 def test_readiness_fails_closed_when_dependencies_are_missing(monkeypatch) -> None:
     async def no_dependencies():
         return {"database": "not_configured", "redis": "not_configured"}

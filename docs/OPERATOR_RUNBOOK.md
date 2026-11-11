@@ -17,7 +17,9 @@ curl -fsS http://127.0.0.1:8000/api/v1/status    # non-sensitive runtime summary
 ```
 
 `/health/ready` returns `503` with a `dependencies` map when a dependency is missing. Never report the
-service as ready based on `/health/live` alone.
+service as ready based on `/health/live` alone. The body stays coarse (it is unauthenticated); the reason is
+logged server-side as `dependency_unavailable dependency=<database|redis> error=<ExceptionClass>` — an
+exception class only, never the host, the DSN or a driver message.
 
 ### One-command smoke check
 

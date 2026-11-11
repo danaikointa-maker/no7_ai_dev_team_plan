@@ -1,3 +1,4 @@
+import logging
 from contextlib import asynccontextmanager
 from typing import Annotated, Any
 
@@ -24,6 +25,10 @@ async def lifespan(_: FastAPI):
 
 
 PRODUCTION_ENVIRONMENTS = frozenset({"production", "prod"})
+
+# `/health/ready` is unauthenticated, so the response body stays coarse. The reason is logged
+# server-side as an exception class name only: no host, user, DSN or driver message.
+readiness_logger = logging.getLogger("no7_api.readiness")
 
 
 def docs_enabled(settings: Any | None = None) -> bool:
@@ -106,7 +111,11 @@ async def dependency_status() -> dict[str, str]:
             )
             await connection.close(timeout=1.5)
             result["database"] = "available"
-        except Exception:
+        except Exception as error:
+            readiness_logger.warning(
+                "dependency_unavailable dependency=database error=%s",
+                type(error).__name__,
+            )
             result["database"] = "unavailable"
 
     if settings.redis_url:
@@ -119,7 +128,11 @@ async def dependency_status() -> dict[str, str]:
             )
             await client.ping()
             result["redis"] = "available"
-        except Exception:
+        except Exception as error:
+            readiness_logger.warning(
+                "dependency_unavailable dependency=redis error=%s",
+                type(error).__name__,
+            )
             result["redis"] = "unavailable"
         finally:
             if client is not None:
