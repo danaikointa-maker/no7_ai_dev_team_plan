@@ -882,3 +882,45 @@ def test_audit_readout_sanitizes_preexisting_rows() -> None:
             assert len(details["long"]) == 200 + len("[truncated]")
 
     asyncio.run(scenario())
+
+
+def test_tenant_administrators_can_read_project_audit_without_membership() -> None:
+    async def scenario():
+        async with project_test_app() as (
+            client,
+            active_user,
+            user_a,
+            user_b,
+            _factory,
+            tenant_id,
+        ):
+            created = await client.post(
+                "/api/v1/projects",
+                json={"tenant_id": str(tenant_id), "name": "Tenant audited"},
+            )
+            project_id = created.json()["id"]
+
+            await client.post(
+                f"/api/v1/tenants/{tenant_id}/members",
+                json={"user_id": str(user_b.id), "role": "admin"},
+            )
+            active_user["id"] = user_b.id
+            tenant_admin_view = await client.get(f"/api/v1/projects/{project_id}/audit")
+            assert tenant_admin_view.status_code == 200
+            assert "project.created" in [row["action"] for row in tenant_admin_view.json()]
+
+            active_user["id"] = user_a.id
+            demoted = await client.patch(
+                f"/api/v1/tenants/{tenant_id}/members/{user_b.id}", json={"role": "member"}
+            )
+            assert demoted.status_code == 200
+            active_user["id"] = user_b.id
+            # A plain tenant member is answered like a stranger: the project is not disclosed.
+            hidden = await client.get(f"/api/v1/projects/{project_id}/audit")
+            assert hidden.status_code == 404
+            assert hidden.json()["detail"] == "project_not_found"
+
+            active_user["id"] = user_a.id
+            assert (await client.get(f"/api/v1/projects/{project_id}/audit")).status_code == 200
+
+    asyncio.run(scenario())
