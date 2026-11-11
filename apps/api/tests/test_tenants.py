@@ -395,7 +395,10 @@ def test_tenant_member_role_changes_are_owner_only_and_audited() -> None:
                     )
                 ).all()
                 assert len(audits) == 1
-                assert audits[0].details == {
+                details = dict(audits[0].details)
+                request_id = details.pop("request_id")
+                assert request_id
+                assert details == {
                     "user_id": str(user_b.id),
                     "previous_role": "member",
                     "role": "admin",

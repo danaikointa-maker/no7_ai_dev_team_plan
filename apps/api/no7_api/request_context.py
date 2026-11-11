@@ -9,12 +9,21 @@ request id; headers and bodies are never logged.
 import logging
 import re
 import time
+from contextvars import ContextVar
 from typing import Any
 from uuid import uuid4
 
 REQUEST_ID_HEADER = "x-request-id"
 REQUEST_ID_PATTERN = re.compile(r"\A[A-Za-z0-9._-]{8,64}\Z")
 access_logger = logging.getLogger("no7_api.request")
+
+# Carries the correlation id of the request being served so that audit rows written by a
+# handler can be joined back to the access-log line for the same request.
+request_id_context: ContextVar[str | None] = ContextVar("no7_request_id", default=None)
+
+
+def current_request_id() -> str | None:
+    return request_id_context.get()
 
 
 def _incoming_request_id(scope: dict[str, Any]) -> str:
@@ -53,9 +62,11 @@ class RequestContextMiddleware:
             await send(message)
 
         started = time.perf_counter()
+        token = request_id_context.set(request_id)
         try:
             await self.app(scope, receive, send_with_request_id)
         finally:
+            request_id_context.reset(token)
             duration_ms = round((time.perf_counter() - started) * 1000, 2)
             self.logger.info(
                 "method=%s path=%s status=%s duration_ms=%s request_id=%s",
