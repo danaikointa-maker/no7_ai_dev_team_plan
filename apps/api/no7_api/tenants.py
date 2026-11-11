@@ -27,6 +27,7 @@ from no7_api.schemas import (
     TenantMemberRoleUpdate,
     TenantOwnershipTransfer,
     TenantRead,
+    TenantStatusUpdate,
     TenantUpdate,
 )
 
@@ -46,6 +47,7 @@ def _tenant_read(tenant: Tenant, role: str) -> TenantRead:
         id=tenant.id,
         name=tenant.name,
         description=tenant.description,
+        status=tenant.status,
         created_at=tenant.created_at,
         role=role,
     )
@@ -106,7 +108,11 @@ async def list_tenants(
     result = await session.execute(
         select(Tenant, TenantMembership.role)
         .join(TenantMembership, TenantMembership.tenant_id == Tenant.id)
-        .where(TenantMembership.user_id == user.id, TenantMembership.is_active.is_(True))
+        .where(
+            TenantMembership.user_id == user.id,
+            TenantMembership.is_active.is_(True),
+            Tenant.status == "active",
+        )
         .order_by(Tenant.created_at.desc(), Tenant.id)
         .limit(limit)
         .offset(offset)
@@ -142,6 +148,33 @@ async def update_tenant(
     for key, value in changes.items():
         setattr(tenant, key, value)
     session.add(_audit(user, tenant, "tenant.updated", {"changed_fields": sorted(changes)}))
+    await session.commit()
+    await session.refresh(tenant)
+    return _tenant_read(tenant, role)
+
+
+@router.patch("/{tenant_id}/status", response_model=TenantRead)
+async def update_tenant_status(
+    tenant_id: UUID,
+    payload: TenantStatusUpdate,
+    session: Annotated[AsyncSession, Depends(get_db_session)],
+    user: Annotated[User, Depends(get_current_user)],
+) -> TenantRead:
+    """Suspending a tenant is a platform action; owners cannot lock their own tenant out."""
+    tenant = await _lock_tenant(session, tenant_id)
+    role = await require_tenant_role(session, tenant_id, user, {"super_admin"})
+    if tenant.status == payload.status:
+        raise HTTPException(status_code=409, detail=f"tenant_already_{payload.status}")
+    previous_status = tenant.status
+    tenant.status = payload.status
+    session.add(
+        _audit(
+            user,
+            tenant,
+            "tenant.status_changed",
+            {"previous_status": previous_status, "status": payload.status},
+        )
+    )
     await session.commit()
     await session.refresh(tenant)
     return _tenant_read(tenant, role)

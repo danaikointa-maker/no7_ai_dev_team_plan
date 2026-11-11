@@ -4,17 +4,21 @@ from fastapi import HTTPException, status
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from no7_api.models import Project, ProjectMembership, TenantMembership, User
+from no7_api.models import Project, ProjectMembership, Tenant, TenantMembership, User
 
 
 async def tenant_role(session: AsyncSession, tenant_id: UUID, user: User) -> str | None:
     if user.global_role == "super_admin":
         return "super_admin"
+    # A suspended tenant behaves like a missing tenant for everyone but a super admin.
     result = await session.execute(
-        select(TenantMembership.role).where(
+        select(TenantMembership.role)
+        .join(Tenant, Tenant.id == TenantMembership.tenant_id)
+        .where(
             TenantMembership.tenant_id == tenant_id,
             TenantMembership.user_id == user.id,
             TenantMembership.is_active.is_(True),
+            Tenant.status == "active",
         )
     )
     return result.scalar_one_or_none()
@@ -46,12 +50,14 @@ async def project_role(session: AsyncSession, project_id: UUID, user: User) -> s
             TenantMembership,
             TenantMembership.tenant_id == Project.tenant_id,
         )
+        .join(Tenant, Tenant.id == Project.tenant_id)
         .where(
             ProjectMembership.project_id == project_id,
             ProjectMembership.user_id == user.id,
             ProjectMembership.is_active.is_(True),
             TenantMembership.user_id == user.id,
             TenantMembership.is_active.is_(True),
+            Tenant.status == "active",
         )
     )
     return result.scalar_one_or_none()
