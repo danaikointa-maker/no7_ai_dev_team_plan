@@ -61,6 +61,22 @@ def test_value_redaction_happens_before_truncation() -> None:
     assert cleaned["note"].endswith("[truncated]")
 
 
+def test_oversized_details_keep_the_correlation_id() -> None:
+    """The size fallback must not drop the id that `?request_id=` and the access log rely on."""
+    oversized = {f"key{index}": "y" * 190 for index in range(40)}
+
+    with_id = redaction.sanitize_audit_details({**oversized, "request_id": "abc12345def6"})
+    assert with_id["truncated"] is True
+    assert with_id["request_id"] == "abc12345def6"
+    assert with_id["keys"] == sorted({*oversized, "request_id"})
+    assert len(with_id) == 3
+
+    without_id = redaction.sanitize_audit_details(oversized)
+    assert without_id["truncated"] is True
+    assert "request_id" not in without_id
+    assert without_id["keys"] == sorted(oversized)
+
+
 def test_long_values_lists_and_depth_are_truncated() -> None:
     cleaned = redaction.sanitize_audit_details(
         {

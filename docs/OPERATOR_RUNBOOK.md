@@ -114,7 +114,9 @@ All three accept the same filters and pagination:
 - `?since=<ISO-8601 with timezone>`, `?until=<ISO-8601 with timezone>` — naive timestamps are `422`.
 - `?limit=` 1–200 (default 100), `?offset=` ≥ 0.
 
-Rows are bounded and re-sanitized on read, so secrets and oversized payloads cannot leak even from rows
+Details larger than 4096 bytes are reduced to `{"truncated": true, "keys": [...]}` — and the
+`request_id` survives that reduction, so `?request_id=` and the access-log join keep working for a row
+whose details were too large to store. Rows are bounded and re-sanitized on read, so secrets and oversized payloads cannot leak even from rows
 written before the redaction guard existed. Dropping sensitive *keys* is not the whole guard: a credential
 pasted into an ordinary field (`note`, `reason`, an item in a list) is replaced too, because its shape gives
 it away — `Bearer <token>` becomes `[redacted:bearer]`, a JWT becomes `[redacted:jwt]`, and provider keys

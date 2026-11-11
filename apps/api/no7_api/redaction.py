@@ -33,6 +33,8 @@ MAX_DETAIL_STRING = 200
 MAX_DETAIL_ITEMS = 50
 MAX_DETAIL_DEPTH = 3
 MAX_DETAIL_BYTES = 4096
+# The correlation id is bounded by the request-id pattern, so a preserved copy stays small.
+MAX_REQUEST_ID_DETAIL = 64
 
 
 def _redact_secret_values(value: str) -> str:
@@ -74,7 +76,13 @@ def sanitize_audit_details(details: dict[str, Any] | None) -> dict[str, Any]:
         return {"value": cleaned}
     encoded = json.dumps(cleaned, default=str)
     if len(encoded.encode("utf-8")) > MAX_DETAIL_BYTES:
-        return {"truncated": True, "keys": sorted(cleaned)}
+        # Dropping everything but the key names would also drop the correlation id, which is how an
+        # operator joins a row back to its access-log line and how `?request_id=` finds it.
+        fallback: dict[str, Any] = {"truncated": True, "keys": sorted(cleaned)}
+        request_id = cleaned.get("request_id")
+        if isinstance(request_id, str) and request_id:
+            fallback["request_id"] = request_id[:MAX_REQUEST_ID_DETAIL]
+        return fallback
     return cleaned
 
 

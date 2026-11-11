@@ -59,6 +59,7 @@ Batch 5 (running):
 - 24 shipped: audit details redact credential-shaped values, not just sensitive key names.
 - 25 shipped: `docs/SECURITY_NOTES.md` summarises the enforced controls and the open gaps, and a test
   keeps the quoted limits equal to the code constants.
+- 26 shipped: oversized audit details keep `request_id` through the size fallback.
 -->
 
 **Progress:** project registry, tenant/workspace boundary, membership RBAC and audit foundations are implemented and locally tested; Phase 2 exit criteria are not met.

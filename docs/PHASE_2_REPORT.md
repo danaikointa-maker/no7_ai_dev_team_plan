@@ -23,6 +23,9 @@
 - The audit readouts sanitize `details` again on the way out, so rows written before the write-side guard existed (or by an older deployment) cannot leak keys like `api_token`/`password` or return oversized strings; the same truncation limits apply on read.
 - Audit rows now carry the correlation id of the request that produced them in `details.request_id`, taken from a context variable set by the request middleware. The value is the same `X-Request-ID` returned in the response and written to the access log, so an operator can join an audit entry to its log line (and vice versa) without a schema change. Client-supplied ids are already constrained to `[A-Za-z0-9._-]{8,64}` before they are accepted.
 - The time window is closed with `?until=<ISO-8601>`, so an operator can request an exact period (e.g. an incident window). Both bounds require a timezone (422 `since_must_include_timezone` / `until_must_include_timezone`) and an inverted window answers 422 `invalid_audit_window` before any tenant/project lookup happens.
+- When a detail payload exceeds the 4096-byte cap it is reduced to `truncated` + the key names, and
+  `request_id` is kept through that reduction; dropping it would have silently broken the documented
+  `?request_id=` correlation and the join to the access log for exactly the largest rows.
 - Audit details are also guarded by *value*, not just by key name: a `Bearer <token>`, a JWT or a
   provider-style `sk_live_…` key pasted into any field (including list items and nested values) is replaced
   with `[redacted:bearer]`/`[redacted:jwt]`/`[redacted:key]` before the string is truncated, so the audit
