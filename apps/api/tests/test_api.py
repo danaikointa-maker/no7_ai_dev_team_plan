@@ -1,7 +1,9 @@
 import asyncio
 
+import pytest
+from fastapi import HTTPException
 from httpx import ASGITransport, AsyncClient
-from no7_api import main
+from no7_api import database, main
 from no7_api.settings import Settings
 
 
@@ -15,6 +17,24 @@ def request(path: str) -> tuple[int, dict]:
             return response.status_code, response.json()
 
     return asyncio.run(_request())
+
+
+def test_database_session_fails_before_engine_creation_when_unconfigured(monkeypatch) -> None:
+    monkeypatch.setattr(database, "get_settings", lambda: Settings())
+    monkeypatch.setattr(
+        database,
+        "get_session_factory",
+        lambda: pytest.fail("unconfigured database must not create an engine"),
+    )
+
+    async def open_session():
+        return await anext(database.get_db_session())
+
+    with pytest.raises(HTTPException) as error:
+        asyncio.run(open_session())
+
+    assert error.value.status_code == 503
+    assert error.value.detail == "database_not_configured"
 
 
 def test_liveness_does_not_claim_workers_are_active() -> None:
