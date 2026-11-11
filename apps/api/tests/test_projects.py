@@ -465,3 +465,90 @@ def test_project_member_role_changes_are_owner_only_and_audited() -> None:
                 assert changes == {"reviewer", "owner", "viewer"}
 
     asyncio.run(scenario())
+
+
+def test_project_status_transitions_and_archived_write_guard() -> None:
+    async def scenario():
+        async with project_test_app() as (
+            client,
+            active_user,
+            _user_a,
+            user_b,
+            factory,
+            tenant_id,
+        ):
+            project = (
+                await client.post(
+                    "/api/v1/projects",
+                    json={"tenant_id": str(tenant_id), "name": "Lifecycle"},
+                )
+            ).json()
+            assert project["status"] == "registered"
+            path = f"/api/v1/projects/{project['id']}/status"
+
+            activated = await client.patch(path, json={"status": "active"})
+            assert activated.status_code == 200
+            assert activated.json()["status"] == "active"
+            assert (await client.patch(path, json={"status": "active"})).json()["detail"] == (
+                "project_already_active"
+            )
+
+            # The developer joins while the project is still active.
+            await client.post(
+                f"/api/v1/tenants/{tenant_id}/members",
+                json={"user_id": str(user_b.id), "role": "member"},
+            )
+            joined = await client.post(
+                f"/api/v1/projects/{project['id']}/members",
+                json={"user_id": str(user_b.id), "role": "developer"},
+            )
+            assert joined.status_code == 201
+
+            archived = await client.patch(path, json={"status": "archived"})
+            assert archived.status_code == 200
+            assert archived.json()["status"] == "archived"
+
+            blocked = await client.patch(
+                f"/api/v1/projects/{project['id']}", json={"name": "Renamed"}
+            )
+            assert blocked.status_code == 409
+            assert blocked.json()["detail"] == "project_archived"
+
+            member_blocked = await client.post(
+                f"/api/v1/projects/{project['id']}/members",
+                json={"user_id": str(user_b.id), "role": "developer"},
+            )
+            assert member_blocked.status_code == 409
+            assert member_blocked.json()["detail"] == "project_archived"
+
+            # A non-owner cannot change project lifecycle.
+            active_user["id"] = user_b.id
+            forbidden = await client.patch(path, json={"status": "active"})
+            assert forbidden.status_code == 403
+
+            active_user["id"] = _user_a.id
+            restored = await client.patch(path, json={"status": "active"})
+            assert restored.status_code == 200
+            assert restored.json()["status"] == "active"
+
+            invalid = await client.patch(path, json={"status": "registered"})
+            assert invalid.status_code == 422
+            not_found = await client.patch(
+                f"/api/v1/projects/{uuid4()}/status", json={"status": "active"}
+            )
+            assert not_found.status_code == 404
+
+            async with factory() as session:
+                actions = (
+                    await session.scalars(select(AuditLog.action).order_by(AuditLog.created_at))
+                ).all()
+                status_changes = [a for a in actions if a == "project.status_changed"]
+                assert len(status_changes) == 3
+                details = (
+                    await session.scalars(
+                        select(AuditLog.details).where(AuditLog.action == "project.status_changed")
+                    )
+                ).first()
+                assert details == {"previous_status": "registered", "status": "active"}
+
+    asyncio.run(scenario())
