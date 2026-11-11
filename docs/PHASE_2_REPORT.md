@@ -197,6 +197,13 @@
 - A failing readiness dependency now leaves a server-side trace
   (`dependency_unavailable dependency=database error=ConnectionRefusedError`) while the public body keeps
   reporting only `unavailable` — the endpoint is unauthenticated, so the reason must not travel with it.
+- The dashboard can now read the platform tenant registry without a login system: the operator pastes a
+  super-admin bearer token into an `Operator registry` panel and the page calls
+  `GET /api/v1/platform/tenants` with it. The token lives in component memory only (no storage, no cookie,
+  no URL, never rendered or logged), is sent only on that explicit call — never on the 30-second readiness
+  poll — and rejection is displayed as the API's own code. Rows show name, status, active members, projects
+  and creation date exactly as returned; nothing is fabricated when the call fails. This is **not** a login
+  UI and adds no session store.
 - The readiness panel re-reads all three endpoints every 30 seconds and stamps the time of the last
   check, because a panel that only updates on reload goes stale exactly when an operator is waiting for a
   dependency to come back; a manual refresh and the interval cannot overlap (one request pair at a time).
@@ -213,7 +220,7 @@ done are waiting on an owner decision, a credential or the target machine — no
 | Audit trail for tenant/project/account events | Done (local + CI) | Three readouts, filters, redaction on write **and** read, account rows from the CLI |
 | Operator procedures | Done | `scripts/provision_user.py` (provision, inventory, deactivate/reactivate, promote/demote), `scripts/db_maintenance.py` (backup, verify, restore), `docs/OPERATOR_RUNBOOK.md` |
 | Readiness/observability for the target | Partly done | `/health/live`, `/health/ready`, `/api/v1/status`, `scripts/smoke_check.py`, dashboard readiness panel; no metrics or log shipping yet |
-| Real OIDC issuer and browser sign-in | Not done | No provider selected, no credentials, no login/session UI (blockers 1 and 3) |
+| Real OIDC issuer and browser sign-in | Not done | No provider selected, no credentials, no login/session UI (blockers 1 and 3). An operator can paste a token into the dashboard to read the registry, but that is a manual step, not sign-in |
 | Compose + PostgreSQL 16 on the Proxmox VM | Not done | Docker and the VM are unavailable here (blocker 2); the copy-paste order and the evidence to record are in `docs/COMPOSE_BRINGUP.md`, but the sequence has never been executed |
 | Backup followed by a real restore drill | Not done | `verify` and the restore gate exist; the drill needs the target (blocker 2) |
 | Pilot repository onboarded end to end (D-05) | Not done | No approved repository; inspection is read-only and untested against a real one (blocker 6) |

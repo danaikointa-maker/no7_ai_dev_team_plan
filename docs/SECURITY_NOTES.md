@@ -27,6 +27,7 @@ repository in this build.
 | Input bounds | Request bodies are capped at 64 KiB before routing; pagination is bounded; the onboarding manifest is capped at 32 KiB and validated with `additionalProperties: false` | `apps/api/no7_api/request_limits.py`, `apps/api/no7_api/onboarding.py` |
 | Path safety | Manifest paths must stay inside the repository; manifests, dumps and the repository root must not be symlinks | `apps/api/no7_api/onboarding.py`, `scripts/db_maintenance.py` |
 | Failure throttle | 20 authentication failures in 60 seconds per client address answer `429` with `Retry-After`; the key store is bounded so cycling identities cannot grow memory | `apps/api/no7_api/rate_limit.py` |
+| Operator token in the dashboard | A pasted bearer token is kept in component memory only: no `localStorage`, `sessionStorage` or cookie, never in a URL or the rendered output, sent only on the explicit registry call (not on the readiness poll), and dropped by reload or “ล้าง token” | `apps/dashboard/src/App.tsx` |
 | Secret handling | `.env` is not committed (only `.env.example` placeholders), dumps live in a git-ignored `/backups/`, and the CLIs never accept or print bearer tokens | `.gitignore`, `scripts/provision_user.py` |
 | Docs exposure | `/docs`, `/redoc` and `/openapi.json` are off when `NO7_ENVIRONMENT` is production unless `NO7_EXPOSE_DOCS` overrides it | `apps/api/no7_api/main.py` |
 
@@ -40,7 +41,8 @@ four headers against the real service, and exits `1` when any of them is wrong.
   certificate, no proxy and no WAF. Exposing either port to a LAN or WAN needs a deployment security design
   first.
 - **A real identity provider and browser sign-in.** The API verifies bearer tokens, but no IdP has been
-  configured and there is no login page or session store, so nobody can sign in yet.
+  configured and there is no login page or session store, so nobody can sign in yet. The dashboard can send a
+  token an operator pastes into it (memory only), which is a manual step, not sign-in.
 - **A distributed rate limiter.** The throttle is per process. More than one API process needs a shared
   counter **and** an agreed trusted-proxy header, otherwise every client behind a proxy collapses into one
   key. Neither exists; see `docs/IMPLEMENTATION_BACKLOG.md` blocker 5.
