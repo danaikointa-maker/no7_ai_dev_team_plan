@@ -24,6 +24,47 @@ def test_liveness_does_not_claim_workers_are_active() -> None:
     assert "workers" not in body
 
 
+def test_readiness_returns_ready_only_when_all_dependencies_pass(monkeypatch) -> None:
+    settings = Settings(
+        database_host="db",
+        database_user="no7",
+        database_password="test-only",
+        database_name="no7",
+        redis_url="redis://cache",
+    )
+    monkeypatch.setattr(main, "get_settings", lambda: settings)
+
+    class HealthyConnection:
+        async def close(self, *, timeout):
+            assert timeout == 1.5
+
+    async def connect(**kwargs):
+        assert kwargs["timeout"] == 1.5
+        return HealthyConnection()
+
+    class HealthyRedisClient:
+        async def ping(self):
+            return True
+
+        async def aclose(self):
+            return None
+
+    class HealthyRedis:
+        @staticmethod
+        def from_url(_url, **kwargs):
+            assert kwargs == {"socket_connect_timeout": 1.5, "socket_timeout": 1.5}
+            return HealthyRedisClient()
+
+    monkeypatch.setattr(main.asyncpg, "connect", connect)
+    monkeypatch.setattr(main, "Redis", HealthyRedis)
+
+    code, body = request("/health/ready")
+
+    assert code == 200
+    assert body["status"] == "ready"
+    assert body["dependencies"] == {"database": "available", "redis": "available"}
+
+
 def test_readiness_fails_closed_when_dependencies_are_missing(monkeypatch) -> None:
     async def no_dependencies():
         return {"database": "not_configured", "redis": "not_configured"}
