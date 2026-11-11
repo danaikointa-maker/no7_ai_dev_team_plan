@@ -29,6 +29,38 @@ def test_sensitive_keys_are_dropped_at_any_depth() -> None:
     }
 
 
+def test_credentials_pasted_into_values_are_redacted() -> None:
+    """A token in an innocuous field ("note", "reason") must not survive the sanitizer."""
+    cleaned = redaction.sanitize_audit_details(
+        {
+            "note": "Authorization: Bearer abcdefgh12345678",
+            "reason": "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0In0.c2lnbmF0dXJlc2ln",
+            "key": "sk_live_abcdefgh1234",
+            "items": ["token=eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0In0.c2lnbmF0dXJlc2ln"],
+            "plain": "bearer of good news",
+            "number": 3,
+        }
+    )
+
+    assert cleaned == {
+        "note": "Authorization: [redacted:bearer]",
+        "reason": "[redacted:jwt]",
+        "key": "[redacted:key]",
+        "items": ["token=[redacted:jwt]"],
+        "plain": "bearer of good news",
+        "number": 3,
+    }
+
+
+def test_value_redaction_happens_before_truncation() -> None:
+    """Truncating first would leave a partial credential behind."""
+    cleaned = redaction.sanitize_audit_details({"note": "Bearer abcdefgh12345678 " + "y" * 300})
+
+    assert "abcdefgh12345678" not in cleaned["note"]
+    assert cleaned["note"].startswith("[redacted:bearer]")
+    assert cleaned["note"].endswith("[truncated]")
+
+
 def test_long_values_lists_and_depth_are_truncated() -> None:
     cleaned = redaction.sanitize_audit_details(
         {

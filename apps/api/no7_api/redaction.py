@@ -15,10 +15,31 @@ SENSITIVE_KEY_PATTERN = re.compile(
     r"token|secret|password|passwd|authorization|api[-_]?key|credential|cookie|session|bearer",
     re.IGNORECASE,
 )
+# Dropping sensitive keys is not enough: a token pasted into an innocuous field ("note",
+# "reason", a name) would still be persisted and served back by the audit readout. These match the
+# shapes a leaked credential takes inside a value, and leave ordinary prose alone.
+SENSITIVE_VALUE_PATTERNS = (
+    # `Authorization: Bearer abc...` copied into a detail string
+    (re.compile(r"(?i)\bbearer\s+[A-Za-z0-9._~+/=-]{8,}"), "[redacted:bearer]"),
+    # a JWT (header.payload.signature, base64url) anywhere in the value
+    (
+        re.compile(r"eyJ[A-Za-z0-9_-]{4,}\.[A-Za-z0-9_-]{4,}\.[A-Za-z0-9_-]{4,}"),
+        "[redacted:jwt]",
+    ),
+    # provider-style keys that are safe to recognise by prefix
+    (re.compile(r"\b(?:sk|pk|rk)_(?:live|test)_[A-Za-z0-9]{8,}"), "[redacted:key]"),
+)
 MAX_DETAIL_STRING = 200
 MAX_DETAIL_ITEMS = 50
 MAX_DETAIL_DEPTH = 3
 MAX_DETAIL_BYTES = 4096
+
+
+def _redact_secret_values(value: str) -> str:
+    """Replace credential-shaped substrings inside a value before any truncation happens."""
+    for pattern, replacement in SENSITIVE_VALUE_PATTERNS:
+        value = pattern.sub(replacement, value)
+    return value
 
 
 def _sanitize(value: Any, depth: int) -> Any:
@@ -37,9 +58,10 @@ def _sanitize(value: Any, depth: int) -> Any:
             items.append("[truncated:items]")
         return items
     if isinstance(value, str):
-        if len(value) > MAX_DETAIL_STRING:
-            return value[:MAX_DETAIL_STRING] + "[truncated]"
-        return value
+        redacted = _redact_secret_values(value)
+        if len(redacted) > MAX_DETAIL_STRING:
+            return redacted[:MAX_DETAIL_STRING] + "[truncated]"
+        return redacted
     if isinstance(value, (bool, int, float)) or value is None:
         return value
     return f"[redacted:{type(value).__name__}]"

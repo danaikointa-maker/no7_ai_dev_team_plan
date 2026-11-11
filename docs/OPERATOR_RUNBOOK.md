@@ -115,7 +115,11 @@ All three accept the same filters and pagination:
 - `?limit=` 1–200 (default 100), `?offset=` ≥ 0.
 
 Rows are bounded and re-sanitized on read, so secrets and oversized payloads cannot leak even from rows
-written before the redaction guard existed.
+written before the redaction guard existed. Dropping sensitive *keys* is not the whole guard: a credential
+pasted into an ordinary field (`note`, `reason`, an item in a list) is replaced too, because its shape gives
+it away — `Bearer <token>` becomes `[redacted:bearer]`, a JWT becomes `[redacted:jwt]`, and provider keys
+such as `sk_live_…` become `[redacted:key]`. Redaction runs before truncation so a cut string can never leave
+half a token behind.
 
 Account trail example:
 
