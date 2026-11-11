@@ -16,6 +16,7 @@ from no7_api.models import (
     TenantMembership,
     User,
 )
+from no7_api.pagination import DEFAULT_PAGE_SIZE, PageLimit, PageOffset
 from no7_api.policy import project_role, require_project_role, require_tenant_role
 from no7_api.schemas import (
     ProjectCreate,
@@ -116,9 +117,16 @@ async def create_project(
 async def list_projects(
     session: Annotated[AsyncSession, Depends(get_db_session)],
     user: Annotated[User, Depends(get_current_user)],
+    limit: PageLimit = DEFAULT_PAGE_SIZE,
+    offset: PageOffset = 0,
 ) -> list[ProjectRead]:
     if user.global_role == "super_admin":
-        result = await session.execute(select(Project).order_by(Project.created_at.desc()))
+        result = await session.execute(
+            select(Project)
+            .order_by(Project.created_at.desc(), Project.id)
+            .limit(limit)
+            .offset(offset)
+        )
         return [_project_read(project, "super_admin") for project in result.scalars()]
 
     result = await session.execute(
@@ -134,7 +142,9 @@ async def list_projects(
             ProjectMembership.is_active.is_(True),
             TenantMembership.is_active.is_(True),
         )
-        .order_by(Project.created_at.desc())
+        .order_by(Project.created_at.desc(), Project.id)
+        .limit(limit)
+        .offset(offset)
     )
     return [_project_read(project, role) for project, role in result.all()]
 

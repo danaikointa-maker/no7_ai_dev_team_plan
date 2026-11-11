@@ -194,3 +194,43 @@ def test_project_routes_fail_closed_without_oidc(monkeypatch) -> None:
             assert response.json()["detail"] == "identity_provider_not_configured"
 
     asyncio.run(scenario())
+
+
+def test_project_list_is_paginated_and_bounded() -> None:
+    async def scenario():
+        async with project_test_app() as (
+            client,
+            _active,
+            _user_a,
+            _user_b,
+            _factory,
+            tenant_id,
+        ):
+            project_ids = []
+            for name in ("One", "Two", "Three"):
+                created = await client.post(
+                    "/api/v1/projects",
+                    json={"tenant_id": str(tenant_id), "name": name},
+                )
+                assert created.status_code == 201
+                project_ids.append(created.json()["id"])
+
+            full = await client.get("/api/v1/projects")
+            assert full.status_code == 200
+            assert sorted(row["id"] for row in full.json()) == sorted(project_ids)
+
+            first_page = await client.get("/api/v1/projects", params={"limit": 2, "offset": 0})
+            second_page = await client.get("/api/v1/projects", params={"limit": 2, "offset": 2})
+            assert first_page.status_code == 200
+            assert second_page.status_code == 200
+            assert len(first_page.json()) == 2
+            assert len(second_page.json()) == 1
+            combined = [row["id"] for row in first_page.json() + second_page.json()]
+            assert sorted(combined) == sorted(project_ids)
+            assert len(set(combined)) == len(combined)
+
+            for params in ({"limit": 0}, {"limit": 201}, {"offset": -1}):
+                rejected = await client.get("/api/v1/projects", params=params)
+                assert rejected.status_code == 422
+
+    asyncio.run(scenario())

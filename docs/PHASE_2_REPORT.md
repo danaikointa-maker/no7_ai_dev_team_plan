@@ -13,6 +13,7 @@
 - Tenant API supports create/list/get/update, tenant member management and explicit owner transfer. Tenant roles are owner/admin/member; owners and global super-admins can transfer ownership, tenant admins cannot grant peer admin, and an active owner cannot be removed before transfer.
 - Project membership requires active tenant membership. Removing a tenant member deactivates their active project memberships and audits the number revoked; re-adding them does not restore project access automatically. Project writes lock the tenant row to serialize against revocation, including project creation; this favors authorization correctness over write concurrency within a single tenant. Tenant/project boundaries are enforced in service queries and composite database foreign keys.
 - Repository URL input accepts HTTPS only and rejects credentials, query and fragment; URL is stored only and is never fetched/cloned.
+- Project and tenant collections are paginated: `limit` (default 100, maximum 200) and `offset` are validated, ordering is stable by creation time plus id, and unbounded scans are not possible; out-of-range values are rejected with 422.
 - Operator-only provisioning CLI creates regular accounts by default; `--super-admin` is explicit. It requires configured HTTPS OIDC and DB, preserves the exact OIDC `sub` (rejecting surrounding whitespace), and never accepts or prints bearer tokens.
 - Compose now applies Alembic migration before API startup; optional OIDC settings are environment-only. Dashboard displays whether OIDC verification is configured.
 
@@ -21,7 +22,7 @@
 | Check | Result |
 |---|---|
 | Ruff lint/format | Passed for API, tests, and the new tenant migration |
-| pytest | Passed: 17 tests; SQLite async integration coverage with foreign-key enforcement includes OIDC verification, project/tenant isolation, RBAC, membership/audit, ownership protection, revocation/reactivation and provisioning rules |
+| pytest | Passed: 48 tests, 1 skipped; SQLite async integration coverage with foreign-key enforcement includes OIDC verification, project/tenant isolation, RBAC, membership/audit, ownership protection, revocation/reactivation provisioning rules, and bounded collection pagination |
 | Alembic PostgreSQL offline migration generation | Passed for both migrations, including tenant backfill and composite constraints; generated SQL with disposable test-only environment values |
 | `npm ci --workspace @no7/dashboard` / `npm audit` | Passed; 0 reported vulnerabilities |
 | Dashboard TypeScript/Vite build | Passed |
