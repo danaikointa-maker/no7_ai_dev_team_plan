@@ -79,6 +79,27 @@ async def provision_user(
     return user
 
 
+async def list_users(
+    session: AsyncSession,
+    *,
+    limit: int = 100,
+    offset: int = 0,
+) -> list[User]:
+    """Read-only inventory of provisioned accounts for operators.
+
+    Ordered by email so repeated listings are stable, and bounded like the API listings so a large
+    registry cannot flood an operator's terminal.
+    """
+    if not 1 <= limit <= 200:
+        raise ValueError("limit must be between 1 and 200")
+    if offset < 0:
+        raise ValueError("offset must be zero or positive")
+    result = await session.scalars(
+        select(User).order_by(User.email, User.id).limit(limit).offset(offset)
+    )
+    return list(result.all())
+
+
 async def set_user_active(
     session: AsyncSession,
     *,

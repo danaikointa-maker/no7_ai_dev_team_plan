@@ -7,7 +7,7 @@ import json
 
 from no7_api.auth import oidc_is_configured
 from no7_api.database import database_is_configured, get_engine, get_session_factory
-from no7_api.provisioning import provision_user, set_user_active
+from no7_api.provisioning import list_users, provision_user, set_user_active
 from no7_api.settings import get_settings
 
 
@@ -17,8 +17,24 @@ def parse_args() -> argparse.Namespace:
     )
     parser.add_argument(
         "--subject",
-        required=True,
-        help="Exact OIDC sub claim from the trusted IdP",
+        help="Exact OIDC sub claim from the trusted IdP; required for every mode except --list",
+    )
+    parser.add_argument(
+        "--list",
+        action="store_true",
+        help="List provisioned accounts (read-only, needs only the database) and exit",
+    )
+    parser.add_argument(
+        "--limit",
+        type=int,
+        default=100,
+        help="Maximum accounts returned by --list (1-200, default 100)",
+    )
+    parser.add_argument(
+        "--offset",
+        type=int,
+        default=0,
+        help="Skip this many accounts before listing",
     )
     parser.add_argument(
         "--email",
@@ -45,6 +61,28 @@ def parse_args() -> argparse.Namespace:
         help="Reactivate a previously deactivated account by --subject",
     )
     args = parser.parse_args()
+    if args.list:
+        conflicts = [
+            flag
+            for flag, value in (
+                ("--subject", args.subject),
+                ("--email", args.email),
+                ("--display-name", args.display_name),
+                ("--super-admin", args.super_admin),
+                ("--deactivate", args.deactivate),
+                ("--reactivate", args.reactivate),
+            )
+            if value
+        ]
+        if conflicts:
+            parser.error(f"--list cannot be combined with {', '.join(conflicts)}")
+        if not 1 <= args.limit <= 200:
+            parser.error("--limit must be between 1 and 200")
+        if args.offset < 0:
+            parser.error("--offset must be zero or positive")
+        return args
+    if not args.subject:
+        parser.error("--subject is required unless --list is used")
     if not args.deactivate and not args.reactivate and not (args.email and args.display_name):
         parser.error("--email and --display-name are required to provision a new account")
     return args
@@ -52,11 +90,32 @@ def parse_args() -> argparse.Namespace:
 
 async def run() -> None:
     args = parse_args()
+    if not database_is_configured():
+        raise SystemExit("Database settings are missing")
+    if args.list:
+        # The inventory is a database read: it must stay usable while the IdP is misconfigured.
+        async with get_session_factory()() as session:
+            accounts = await list_users(session, limit=args.limit, offset=args.offset)
+        print(
+            json.dumps(
+                [
+                    {
+                        "id": str(account.id),
+                        "email": account.email,
+                        "display_name": account.display_name,
+                        "global_role": account.global_role,
+                        "is_active": account.is_active,
+                    }
+                    for account in accounts
+                ]
+            )
+        )
+        await get_engine().dispose()
+        return
+
     settings = get_settings()
     if not oidc_is_configured(settings):
         raise SystemExit("OIDC HTTPS issuer, audience, and JWKS settings must be configured first")
-    if not database_is_configured():
-        raise SystemExit("Database settings are missing")
 
     if args.deactivate or args.reactivate:
         async with get_session_factory()() as session:
