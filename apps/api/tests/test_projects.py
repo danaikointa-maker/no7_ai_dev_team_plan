@@ -379,6 +379,17 @@ def test_project_audit_log_is_scoped_paginated_and_owner_only() -> None:
                 f"/api/v1/projects/{project_id}/audit", params={"action": "project.nope"}
             )
             assert unknown_action.json() == []
+            project_scope_only = await client.get(
+                f"/api/v1/projects/{project_id}/audit", params={"resource_type": "project"}
+            )
+            assert project_scope_only.json()
+            assert {row["resource_type"] for row in project_scope_only.json()} == {"project"}
+            assert (
+                await client.get(
+                    f"/api/v1/projects/{project_id}/audit", params={"resource_type": "tenant"}
+                )
+            ).json() == []
+
             traced = await client.get(
                 f"/api/v1/projects/{project_id}/audit",
                 params={"request_id": "trace-audit-0001"},

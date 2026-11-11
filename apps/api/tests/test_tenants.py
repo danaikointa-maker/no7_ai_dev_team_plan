@@ -290,6 +290,21 @@ def test_tenant_audit_log_is_scoped_paginated_and_role_limited() -> None:
                 rejected = await client.get(f"/api/v1/tenants/{tenant_id}/audit", params=params)
                 assert rejected.status_code == 422
 
+            project_rows = await client.get(
+                f"/api/v1/tenants/{tenant_id}/audit", params={"resource_type": "project"}
+            )
+            assert project_rows.json()
+            assert {row["resource_type"] for row in project_rows.json()} == {"project"}
+            tenant_rows = await client.get(
+                f"/api/v1/tenants/{tenant_id}/audit", params={"resource_type": "tenant"}
+            )
+            assert {row["resource_type"] for row in tenant_rows.json()} == {"tenant"}
+            assert (
+                await client.get(
+                    f"/api/v1/tenants/{tenant_id}/audit", params={"resource_type": "worker"}
+                )
+            ).status_code == 422
+
             created_only = await client.get(
                 f"/api/v1/tenants/{tenant_id}/audit", params={"action": "tenant.created"}
             )
