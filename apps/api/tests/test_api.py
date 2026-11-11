@@ -62,6 +62,57 @@ def test_database_readiness_bounds_connect_and_close_operations(monkeypatch) -> 
     assert close_timeouts == [1.5]
 
 
+def test_database_readiness_reports_connect_failure_as_unavailable(monkeypatch) -> None:
+    monkeypatch.setattr(
+        main,
+        "get_settings",
+        lambda: Settings(
+            database_host="db",
+            database_user="no7",
+            database_password="test-only",
+            database_name="no7",
+        ),
+    )
+
+    async def fail_connect(**_kwargs):
+        raise ConnectionError("PostgreSQL unavailable")
+
+    monkeypatch.setattr(main.asyncpg, "connect", fail_connect)
+
+    code, body = request("/health/ready")
+
+    assert code == 503
+    assert body["dependencies"]["database"] == "unavailable"
+
+
+def test_database_readiness_reports_close_failure_as_unavailable(monkeypatch) -> None:
+    monkeypatch.setattr(
+        main,
+        "get_settings",
+        lambda: Settings(
+            database_host="db",
+            database_user="no7",
+            database_password="test-only",
+            database_name="no7",
+        ),
+    )
+
+    class BrokenCloseConnection:
+        async def close(self, *, timeout):
+            assert timeout == 1.5
+            raise ConnectionError("PostgreSQL connection close failed")
+
+    async def connect(**_kwargs):
+        return BrokenCloseConnection()
+
+    monkeypatch.setattr(main.asyncpg, "connect", connect)
+
+    code, body = request("/health/ready")
+
+    assert code == 503
+    assert body["dependencies"]["database"] == "unavailable"
+
+
 def test_readiness_reports_redis_client_construction_failure_as_unavailable(monkeypatch) -> None:
     monkeypatch.setattr(main, "get_settings", lambda: Settings(redis_url="invalid redis url"))
 
