@@ -821,3 +821,53 @@ def test_deactivated_co_owner_does_not_satisfy_the_last_owner_guard() -> None:
             assert demoted.json()["role"] == "developer"
 
     asyncio.run(scenario())
+
+
+def test_audit_readout_sanitizes_preexisting_rows() -> None:
+    async def scenario():
+        async with project_test_app() as (
+            client,
+            _active_user,
+            user_a,
+            _user_b,
+            factory,
+            tenant_id,
+        ):
+            project = (
+                await client.post(
+                    "/api/v1/projects",
+                    json={"tenant_id": str(tenant_id), "name": "Legacy rows"},
+                )
+            ).json()
+            project_id = project["id"]
+
+            async with factory() as session:
+                # Simulates a row written before the write-side redaction guard existed.
+                session.add(
+                    AuditLog(
+                        actor_user_id=user_a.id,
+                        tenant_id=tenant_id,
+                        project_id=UUID(project_id),
+                        action="project.imported",
+                        resource_type="project",
+                        resource_id=project_id,
+                        details={
+                            "api_token": "should-never-be-returned",
+                            "nested": {"password": "hidden", "note": "kept"},
+                            "long": "x" * 500,
+                        },
+                    )
+                )
+                await session.commit()
+
+            response = await client.get(f"/api/v1/projects/{project_id}/audit")
+            assert response.status_code == 200
+            row = next(item for item in response.json() if item["action"] == "project.imported")
+            details = row["details"]
+            assert "api_token" not in details
+            assert "password" not in details["nested"]
+            assert details["nested"]["note"] == "kept"
+            assert details["long"].endswith("[truncated]")
+            assert len(details["long"]) == 200 + len("[truncated]")
+
+    asyncio.run(scenario())

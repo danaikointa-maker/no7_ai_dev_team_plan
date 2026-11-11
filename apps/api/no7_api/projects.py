@@ -11,6 +11,7 @@ from no7_api.audit import (
     AuditRequestIdFilter,
     AuditSinceFilter,
     AuditUntilFilter,
+    audit_log_read,
     audit_window,
 )
 from no7_api.auth import get_current_user
@@ -479,4 +480,4 @@ async def list_project_audit_log(
     result = await session.scalars(
         statement.order_by(AuditLog.created_at.desc(), AuditLog.id).limit(limit).offset(offset)
     )
-    return [AuditLogRead.model_validate(entry) for entry in result.all()]
+    return [audit_log_read(entry) for entry in result.all()]

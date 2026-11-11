@@ -44,6 +44,7 @@
 - **Implemented:** project, tenant, project-member and tenant-member list endpoints require bounded pagination (`limit` 1–200, default 100, plus `offset`) with stable ordering.
 - **Implemented:** audit rows record the `request_id` of the request that produced them, correlating the audit trail with the access log.
 - **Implemented:** `?action=` filtering on the tenant and project audit readouts, validated against a strict `domain.event` pattern.
+- **Implemented:** audit readouts re-sanitize `details`, covering rows persisted before the write-side redaction guard existed.
 - **Implemented:** last-owner guards (API demotion/removal and operator deactivation) count only owners whose account is active, so a deactivated co-owner cannot mask an orphaned tenant or project.
 - **Implemented:** promoting a deactivated account to project `owner` is refused (409 `user_not_active`), matching the tenant ownership-transfer rule.
 - **Implemented:** tenant ownership cannot be transferred to a deactivated account (409 `user_not_active`), preventing an unmanageable tenant.

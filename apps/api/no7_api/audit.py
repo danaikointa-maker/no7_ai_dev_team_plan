@@ -5,6 +5,10 @@ from typing import Annotated
 
 from fastapi import HTTPException, Query
 
+from no7_api.models import AuditLog
+from no7_api.redaction import sanitize_audit_details
+from no7_api.schemas import AuditLogRead
+
 # Audit actions look like "tenant.member_added" / "project.status_changed".
 AUDIT_ACTION_PATTERN = r"^[a-z][a-z0-9_]*\.[a-z0-9_]+$"
 
@@ -71,3 +75,21 @@ def audit_window(
     if since is not None and until is not None and since > until:
         raise HTTPException(status_code=422, detail="invalid_audit_window")
     return since, until
+
+
+def audit_log_read(entry: AuditLog) -> AuditLogRead:
+    """Re-sanitize details on read.
+
+    Rows written before the write-side guard existed (or by an older deployment) can still hold
+    secrets or oversized payloads, so the read path cleans them again instead of trusting storage.
+    """
+    return AuditLogRead(
+        id=entry.id,
+        actor_user_id=entry.actor_user_id,
+        project_id=entry.project_id,
+        action=entry.action,
+        resource_type=entry.resource_type,
+        resource_id=entry.resource_id,
+        details=sanitize_audit_details(entry.details or {}),
+        created_at=entry.created_at,
+    )
