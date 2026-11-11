@@ -3,12 +3,14 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import {
   bearerHeaders,
   detailFrom,
+  identityFrom,
   projectRows,
   registryQuery,
   registryRows,
   requestIdFrom,
   TENANT_STATUSES,
   type PlatformTenant,
+  type OperatorIdentity,
   type ProjectRow,
 } from './operator.ts'
 
@@ -83,6 +85,7 @@ export default function App() {
   const [projectsError, setProjectsError] = useState<string | null>(null)
   const [registryRequestId, setRegistryRequestId] = useState<string | null>(null)
   const [statusFilter, setStatusFilter] = useState<string>('')
+  const [identity, setIdentity] = useState<OperatorIdentity | null>(null)
 
   const loadSnapshot = useCallback(async () => {
     const [statusResult, liveResult, readyResult] = await Promise.all([
@@ -152,6 +155,14 @@ export default function App() {
       }
       setTenants(registryRows(body))
       setRegistryState('ok')
+      // Which token is loaded matters when an operator swaps between two of them: ask the API, do not guess.
+      try {
+        const meResponse = await fetch('/api/v1/me', { headers })
+        const meText = await meResponse.text()
+        setIdentity(meResponse.ok ? identityFrom(meText ? JSON.parse(meText) : null) : null)
+      } catch {
+        setIdentity(null)
+      }
       setProjectsError(null)
       try {
         const projectResponse = await fetch('/api/v1/projects?limit=50', { headers })
@@ -198,6 +209,7 @@ export default function App() {
     setProjects(null)
     setProjectsError(null)
     setRegistryRequestId(null)
+    setIdentity(null)
   }, [])
 
   useEffect(() => {
@@ -367,6 +379,12 @@ export default function App() {
               </button>
             </div>
           </form>
+          {identity && (
+            <p className="registry-identity">
+              token นี้คือ <strong>{identity.email}</strong> · role <code>{identity.role}</code>
+              {identity.active ? '' : ' · บัญชีถูกปิดใช้งาน'}
+            </p>
+          )}
           <p className="registry-note" id="operator-token-note">
             token ถูกเก็บในหน่วยความจำของหน้านี้เท่านั้น: ไม่เขียนลง localStorage/cookie, ไม่ขึ้นใน URL และไม่แสดงบนจอ · รีเฟรชหน้าหรือกด “ล้าง token” คือล้างทิ้ง · ยังไม่มีระบบ login/session ของจริง
           </p>

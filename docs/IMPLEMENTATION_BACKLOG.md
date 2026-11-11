@@ -74,8 +74,8 @@ that token for the membership-scoped Projects panel, 38 added `--check-fail-clos
 so the target bring-up records that authentication actually refuses, not just that the process is alive,
 39 put the request id into every authentication-failure log line so a refused request can be traced, 40
 shows that id in the dashboard when the registry call is refused, 41 added the registry status filter
-with a bounded page size, and 42 added `--check-dashboard` so a bring-up also proves the dashboard serves its
-page and can still reach the API through its own proxy.
+with a bounded page size, 42 added `--check-dashboard` so a bring-up also proves the dashboard serves its
+page and can still reach the API through its own proxy, and 43 shows which token is loaded.
 
 Batch 6 needs an owner input or the target machine, in this order:
 

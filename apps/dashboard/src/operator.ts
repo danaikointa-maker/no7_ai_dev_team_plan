@@ -81,3 +81,20 @@ export function registryQuery(status: string | null, limit: number = REGISTRY_PA
   }
   return `?${params.toString()}`
 }
+
+export type OperatorIdentity = {
+  email: string
+  role: string
+  active: boolean
+}
+
+// `GET /api/v1/me` answers five safe fields; the panel shows two of them (who this token is) and
+// refuses to guess when the shape is not what the API documents.
+export function identityFrom(body: unknown): OperatorIdentity | null {
+  if (!body || typeof body !== 'object') return null
+  const candidate = body as Record<string, unknown>
+  const { email, global_role: role, is_active: active } = candidate
+  if (typeof email !== 'string' || email.length === 0) return null
+  if (typeof role !== 'string' || role.length === 0) return null
+  return { email, role, active: active !== false }
+}

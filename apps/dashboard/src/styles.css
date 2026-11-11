@@ -23,3 +23,9 @@
 .registry-table td{padding:7px 8px;border-bottom:1px solid rgba(30,42,58,.7)}
 .registry-id{display:block;font:9px var(--mono);color:#6f7d91}
 .readiness-note{margin:0;color:#66768b;font-size:9px}
+
+.registry-identity {
+  margin: 0.35rem 0 0;
+  font-size: 0.85rem;
+  color: var(--text-muted, #9fb0c9);
+}
