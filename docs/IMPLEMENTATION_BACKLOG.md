@@ -47,6 +47,12 @@ Every remaining exit item needs an owner input (an OIDC provider, a pilot reposi
 rate-limit store) or the target machine. Further iterations therefore harden what executes today — a guard,
 a test or a document that keeps an existing guarantee honest — and must say which exit row they do *not*
 close.
+
+Batch 5 (running):
+
+- 20 shipped: `scripts/smoke_check.py` now checks the four security headers on a real response and turns an
+  unreachable API into one failed `http_reachable` row instead of a traceback.
+- 21 shipped: `scripts/provision_user.py --list` takes `--role user|super_admin` and `--inactive`.
 -->
 
 **Progress:** project registry, tenant/workspace boundary, membership RBAC and audit foundations are implemented and locally tested; Phase 2 exit criteria are not met.

@@ -94,9 +94,9 @@ docker compose -f infra/compose.yaml --env-file .env exec -T api \
 ```
 
 `apps/api/Dockerfile` copies `scripts/smoke_check.py`, `alembic.ini` and `infra/migrations` into the image, so
-the five checks run unchanged there: `health_live`, `health_ready` (every dependency `available`),
+the six checks run unchanged there: `health_live`, `health_ready` (every dependency `available`),
 `api_status` (service identified, `agent_execution` and `production_deployment` still `disabled`),
-`execution_disabled` and `migrations_at_head`. Expected output is one JSON document (`sort_keys`, two-space
+`execution_disabled`, `security_headers` (the four headers on a real response) and `migrations_at_head`. Expected output is one JSON document (`sort_keys`, two-space
 indent) with `"ok": true`. The command exits `1` on any failure and is safe inside `set -e`.
 
 From the host, with a tunnel, the same script runs without `--check-migrations`:
@@ -163,3 +163,4 @@ this stack stays "documented, not run".
 | `bind: address already in use` on 8000/5173 | A previous stack or a local dev server still holds the port | `docker compose ... ps`, then `down`; stop local `uvicorn`/`vite` |
 | `permission denied` on `/var/run/docker.sock` | User not in the `docker` group | `sudo usermod -aG docker "$USER"`, then re-login |
 | Dashboard shows `UNKNOWN` for everything | Tunnel closed or a proxy target mismatch | Re-open `ssh -L`; the Compose target is `http://api:8000` inside the network |
+| `security_headers` fails with `missing=[...]` | Something in front of the API strips headers (proxy) or the middleware was removed | Check `curl -D- -o /dev/null http://127.0.0.1:8000/health/live` and whatever sits in front; do not relax the check |

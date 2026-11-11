@@ -146,6 +146,7 @@ def test_main_reports_skipped_migrations_and_exit_codes(capsys, monkeypatch) -> 
         }
     )
     monkeypatch.setattr(module, "fetch_json", healthy)
+    monkeypatch.setattr(module, "fetch_headers", header_fetch(GOOD_HEADERS))
 
     assert module.main(["--base-url", "http://api.test"]) == 0
     payload = json.loads(capsys.readouterr().out)
@@ -175,6 +176,58 @@ def test_main_reports_skipped_migrations_and_exit_codes(capsys, monkeypatch) -> 
     payload = json.loads(capsys.readouterr().out)
     assert payload["checks"][-1]["name"] == "migrations_at_head"
     assert payload["checks"][-1]["status"] == "failed"
+
+
+GOOD_HEADERS = {
+    "cache-control": "no-store",
+    "x-content-type-options": "nosniff",
+    "x-frame-options": "deny",
+    "referrer-policy": "no-referrer",
+}
+
+
+def header_fetch(headers):
+    def fetch(url: str):
+        return 200, dict(headers)
+
+    return fetch
+
+
+def test_security_headers_check_passes_and_names_what_is_missing() -> None:
+    module = load_smoke_check()
+
+    passing = module.check_security_headers("http://api.test", fetch=header_fetch(GOOD_HEADERS))
+    assert [check["status"] for check in passing] == ["ok"]
+
+    stripped = {name: value for name, value in GOOD_HEADERS.items() if name != "x-frame-options"}
+    failing = module.check_security_headers("http://api.test", fetch=header_fetch(stripped))
+    assert failing[0]["name"] == "security_headers"
+    assert failing[0]["status"] == "failed"
+    assert "x-frame-options" in failing[0]["detail"]
+
+    wrong = {**GOOD_HEADERS, "cache-control": "public, max-age=60"}
+    mismatched = module.check_security_headers("http://api.test", fetch=header_fetch(wrong))
+    assert mismatched[0]["status"] == "failed"
+    assert "cache-control='public, max-age=60'" in mismatched[0]["detail"]
+
+
+def test_unreachable_api_is_one_failed_check_not_a_traceback(capsys, monkeypatch) -> None:
+    module = load_smoke_check()
+
+    def refuse(url: str):
+        raise OSError("connection refused")
+
+    monkeypatch.setattr(module, "fetch_json", refuse)
+    monkeypatch.setattr(module, "fetch_headers", refuse)
+
+    assert module.main(["--base-url", "http://api.test"]) == 1
+    payload = json.loads(capsys.readouterr().out)
+    assert payload["ok"] is False
+    assert [check["name"] for check in payload["checks"]] == [
+        "http_reachable",
+        "migrations_at_head",
+    ]
+    assert "connection refused" in payload["checks"][0]["detail"]
 
 
 def test_api_image_ships_what_the_documented_bringup_runs():

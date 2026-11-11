@@ -5,6 +5,7 @@ from uuid import UUID, uuid4
 
 from httpx import ASGITransport, AsyncClient
 from no7_api import auth, main
+from no7_api.audit import AUDIT_QUERY_PARAMETERS
 from no7_api.auth import get_current_user
 from no7_api.database import get_db_session
 from no7_api.models import AuditLog, Base, Tenant, TenantMembership, User
@@ -1145,3 +1146,24 @@ def test_tenant_administrators_can_read_project_members_without_membership() -> 
             assert hidden.json()["detail"] == "project_not_found"
 
     asyncio.run(scenario())
+
+
+def test_all_three_audit_readouts_expose_the_same_filter_contract() -> None:
+    """A new audit filter must land on every readout, not just the one being edited."""
+    schema = main.app.openapi()
+    query_parameters = {}
+    for path in (
+        "/api/v1/tenants/{tenant_id}/audit",
+        "/api/v1/projects/{project_id}/audit",
+        "/api/v1/platform/audit",
+    ):
+        operation = schema["paths"][path]["get"]
+        names = tuple(
+            parameter["name"]
+            for parameter in operation.get("parameters", [])
+            if parameter["in"] == "query"
+        )
+    query_parameters[path] = names
+
+    for path, names in query_parameters.items():
+        assert names == AUDIT_QUERY_PARAMETERS, path

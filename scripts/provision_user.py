@@ -43,6 +43,16 @@ def parse_args() -> argparse.Namespace:
         help="Skip this many accounts before listing",
     )
     parser.add_argument(
+        "--role",
+        choices=("user", "super_admin"),
+        help="With --list: only accounts holding this platform role",
+    )
+    parser.add_argument(
+        "--inactive",
+        action="store_true",
+        help="With --list: only deactivated accounts",
+    )
+    parser.add_argument(
         "--email",
         help="Verified email address from the IdP; required when provisioning a new account",
     )
@@ -107,6 +117,8 @@ def parse_args() -> argparse.Namespace:
         if args.offset < 0:
             parser.error("--offset must be zero or positive")
         return args
+    if args.role or args.inactive:
+        parser.error("--role and --inactive only apply to --list")
     if not args.subject:
         parser.error("--subject is required unless --list is used")
     if args.super_admin and (args.promote or args.demote):
@@ -138,7 +150,13 @@ async def run() -> None:
     if args.list:
         # The inventory is a database read: it must stay usable while the IdP is misconfigured.
         async with get_session_factory()() as session:
-            accounts = await list_users(session, limit=args.limit, offset=args.offset)
+            accounts = await list_users(
+                session,
+                limit=args.limit,
+                offset=args.offset,
+                global_role=args.role,
+                is_active=False if args.inactive else None,
+            )
         print(
             json.dumps(
                 [

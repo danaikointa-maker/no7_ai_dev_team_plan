@@ -120,24 +120,37 @@ async def resolve_actor_user_id(session: AsyncSession, oidc_subject: str) -> UUI
     return user.id
 
 
+USER_GLOBAL_ROLES = frozenset({"user", "super_admin"})
+
+
 async def list_users(
     session: AsyncSession,
     *,
     limit: int = 100,
     offset: int = 0,
+    global_role: str | None = None,
+    is_active: bool | None = None,
 ) -> list[User]:
     """Read-only inventory of provisioned accounts for operators.
 
     Ordered by email so repeated listings are stable, and bounded like the API listings so a large
-    registry cannot flood an operator's terminal.
+    registry cannot flood an operator's terminal. `global_role` and `is_active` narrow the listing
+    the way the member endpoints do, so an operator can find the super administrators or the
+    retired accounts without reading the whole registry.
     """
     if not 1 <= limit <= 200:
         raise ValueError("limit must be between 1 and 200")
     if offset < 0:
         raise ValueError("offset must be zero or positive")
-    result = await session.scalars(
-        select(User).order_by(User.email, User.id).limit(limit).offset(offset)
-    )
+    if global_role is not None and global_role not in USER_GLOBAL_ROLES:
+        raise ValueError(f"global_role must be one of {sorted(USER_GLOBAL_ROLES)}")
+    statement = select(User)
+    if global_role is not None:
+        statement = statement.where(User.global_role == global_role)
+    if is_active is not None:
+        statement = statement.where(User.is_active.is_(is_active))
+    statement = statement.order_by(User.email, User.id).limit(limit).offset(offset)
+    result = await session.scalars(statement)
     return list(result.all())
 
 

@@ -332,7 +332,24 @@ def test_operator_can_list_provisioned_accounts_in_a_stable_order() -> None:
             window = await list_users(session, limit=1, offset=1)
             assert [account.email for account in window] == ["b@example.test"]
 
-            for kwargs in ({"limit": 0}, {"limit": 201}, {"offset": -1}):
+            await set_user_global_role(session, oidc_subject="subject-a", global_role="super_admin")
+
+            operators = await list_users(session, global_role="super_admin")
+            assert [account.email for account in operators] == ["a@example.test"]
+
+            retired = await list_users(session, is_active=False)
+            assert [account.email for account in retired] == ["b@example.test"]
+
+            active_operators = await list_users(session, global_role="super_admin", is_active=True)
+            assert [account.email for account in active_operators] == ["a@example.test"]
+            assert await list_users(session, global_role="super_admin", is_active=False) == []
+
+            for kwargs in (
+                {"limit": 0},
+                {"limit": 201},
+                {"offset": -1},
+                {"global_role": "admin"},
+            ):
                 with pytest.raises(ValueError):
                     await list_users(session, **kwargs)
         await engine.dispose()
@@ -356,6 +373,15 @@ def test_provisioning_cli_arg_parsing_guards_list_mode(monkeypatch) -> None:
     args = module.parse_args()
     assert args.list is True
     assert (args.limit, args.offset) == (5, 2)
+    assert (args.role, args.inactive) == (None, False)
+
+    monkeypatch.setattr(
+        "sys.argv",
+        ["provision_user.py", "--list", "--role", "super_admin", "--inactive"],
+    )
+    filtered = module.parse_args()
+    assert filtered.list is True
+    assert (filtered.role, filtered.inactive) == ("super_admin", True)
 
     monkeypatch.setattr("sys.argv", ["provision_user.py", "--subject", "s", "--promote"])
     promote_args = module.parse_args()
@@ -370,6 +396,8 @@ def test_provisioning_cli_arg_parsing_guards_list_mode(monkeypatch) -> None:
         ["--subject", "s"],
         ["--subject", "s", "--super-admin", "--promote"],
         ["--subject", "s", "--deactivate", "--demote"],
+        ["--list", "--role", "admin"],
+        ["--subject", "s", "--demote", "--role", "user"],
     ):
         monkeypatch.setattr("sys.argv", ["provision_user.py", *invalid])
         with pytest.raises(SystemExit):
