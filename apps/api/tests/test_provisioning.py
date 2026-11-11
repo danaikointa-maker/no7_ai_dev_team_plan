@@ -243,3 +243,48 @@ def test_deactivation_refuses_to_orphan_tenants_and_projects() -> None:
         await engine.dispose()
 
     asyncio.run(scenario())
+
+
+def test_deactivated_co_owner_does_not_count_as_a_successor() -> None:
+    async def scenario():
+        engine = create_async_engine("sqlite+aiosqlite:///:memory:")
+        async with engine.begin() as connection:
+            await connection.run_sync(Base.metadata.create_all)
+        factory = async_sessionmaker(engine, expire_on_commit=False)
+        async with factory() as session:
+            owner = await provision_user(
+                session,
+                oidc_subject="owner-one",
+                email="owner-one@example.test",
+                display_name="Owner one",
+            )
+            dormant = await provision_user(
+                session,
+                oidc_subject="owner-two",
+                email="owner-two@example.test",
+                display_name="Owner two",
+            )
+            dormant.is_active = False
+            tenant = Tenant(name="Dormant successor", created_by=owner.id)
+            session.add(tenant)
+            await session.flush()
+            session.add_all(
+                [
+                    TenantMembership(tenant_id=tenant.id, user_id=owner.id, role="owner"),
+                    TenantMembership(tenant_id=tenant.id, user_id=dormant.id, role="owner"),
+                ]
+            )
+            await session.commit()
+
+            with pytest.raises(ValueError, match="last active owner"):
+                await set_user_active(session, oidc_subject="owner-one", is_active=False)
+
+            await set_user_active(session, oidc_subject="owner-two", is_active=True)
+            retired, changed = await set_user_active(
+                session, oidc_subject="owner-one", is_active=False
+            )
+            assert changed is True
+            assert retired.is_active is False
+        await engine.dispose()
+
+    asyncio.run(scenario())

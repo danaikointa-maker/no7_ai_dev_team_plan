@@ -761,3 +761,63 @@ def test_project_ownership_requires_an_active_account() -> None:
             active_user["id"] = user_a.id
 
     asyncio.run(scenario())
+
+
+def test_deactivated_co_owner_does_not_satisfy_the_last_owner_guard() -> None:
+    async def scenario():
+        async with project_test_app() as (
+            client,
+            active_user,
+            user_a,
+            user_b,
+            factory,
+            tenant_id,
+        ):
+            project = (
+                await client.post(
+                    "/api/v1/projects",
+                    json={"tenant_id": str(tenant_id), "name": "Co-owned"},
+                )
+            ).json()
+            project_id = project["id"]
+            await client.post(
+                f"/api/v1/tenants/{tenant_id}/members",
+                json={"user_id": str(user_b.id), "role": "member"},
+            )
+            second_owner = await client.post(
+                f"/api/v1/projects/{project_id}/members",
+                json={"user_id": str(user_b.id), "role": "owner"},
+            )
+            assert second_owner.status_code == 201
+
+            async with factory() as session:
+                retired = await session.get(User, user_b.id)
+                retired.is_active = False
+                await session.commit()
+
+            demote = await client.patch(
+                f"/api/v1/projects/{project_id}/members/{user_a.id}", json={"role": "advisor"}
+            )
+            assert demote.status_code == 422
+            demote_self = await client.patch(
+                f"/api/v1/projects/{project_id}/members/{user_a.id}", json={"role": "developer"}
+            )
+            assert demote_self.status_code == 409
+            assert demote_self.json()["detail"] == "project_requires_an_active_owner"
+            remove_self = await client.delete(f"/api/v1/projects/{project_id}/members/{user_a.id}")
+            assert remove_self.status_code == 409
+            assert remove_self.json()["detail"] == "project_requires_an_active_owner"
+
+            async with factory() as session:
+                restored = await session.get(User, user_b.id)
+                restored.is_active = True
+                await session.commit()
+
+            active_user["id"] = user_a.id
+            demoted = await client.patch(
+                f"/api/v1/projects/{project_id}/members/{user_a.id}", json={"role": "developer"}
+            )
+            assert demoted.status_code == 200
+            assert demoted.json()["role"] == "developer"
+
+    asyncio.run(scenario())

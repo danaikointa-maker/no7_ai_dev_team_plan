@@ -123,11 +123,16 @@ async def _last_owned_tenants(session: AsyncSession, user_id: UUID) -> list[str]
         TenantMembership.role == "owner",
         TenantMembership.is_active.is_(True),
     )
-    another_owner = select(TenantMembership.tenant_id).where(
-        TenantMembership.tenant_id.in_(owned),
-        TenantMembership.user_id != user_id,
-        TenantMembership.role == "owner",
-        TenantMembership.is_active.is_(True),
+    another_owner = (
+        select(TenantMembership.tenant_id)
+        .join(User, User.id == TenantMembership.user_id)
+        .where(
+            TenantMembership.tenant_id.in_(owned),
+            TenantMembership.user_id != user_id,
+            TenantMembership.role == "owner",
+            TenantMembership.is_active.is_(True),
+            User.is_active.is_(True),
+        )
     )
     result = await session.scalars(
         select(Tenant.name)
@@ -143,11 +148,16 @@ async def _last_owned_projects(session: AsyncSession, user_id: UUID) -> list[str
         ProjectMembership.role == "owner",
         ProjectMembership.is_active.is_(True),
     )
-    another_owner = select(ProjectMembership.project_id).where(
-        ProjectMembership.project_id.in_(owned),
-        ProjectMembership.user_id != user_id,
-        ProjectMembership.role == "owner",
-        ProjectMembership.is_active.is_(True),
+    another_owner = (
+        select(ProjectMembership.project_id)
+        .join(User, User.id == ProjectMembership.user_id)
+        .where(
+            ProjectMembership.project_id.in_(owned),
+            ProjectMembership.user_id != user_id,
+            ProjectMembership.role == "owner",
+            ProjectMembership.is_active.is_(True),
+            User.is_active.is_(True),
+        )
     )
     result = await session.scalars(
         select(Project.name)
