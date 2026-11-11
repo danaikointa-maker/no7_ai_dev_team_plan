@@ -297,3 +297,78 @@ def test_project_member_list_is_paginated_and_bounded() -> None:
                 assert rejected.status_code == 422
 
     asyncio.run(scenario())
+
+
+def test_project_audit_log_is_scoped_paginated_and_owner_only() -> None:
+    async def scenario():
+        async with project_test_app() as (
+            client,
+            active_user,
+            user_a,
+            user_b,
+            _factory,
+            tenant_id,
+        ):
+            project = (
+                await client.post(
+                    "/api/v1/projects",
+                    json={"tenant_id": str(tenant_id), "name": "Audited"},
+                )
+            ).json()
+            project_id = project["id"]
+            other_project = await client.post(
+                "/api/v1/projects",
+                json={"tenant_id": str(tenant_id), "name": "Other project"},
+            )
+            assert other_project.status_code == 201
+            other_id = other_project.json()["id"]
+            updated = await client.patch(f"/api/v1/projects/{project_id}", json={"name": "Renamed"})
+            assert updated.status_code == 200
+
+            audit = await client.get(f"/api/v1/projects/{project_id}/audit")
+            assert audit.status_code == 200
+            actions = [row["action"] for row in audit.json()]
+            assert actions.count("project.created") == 1
+            assert "project.updated" in actions
+            for row in audit.json():
+                assert row["project_id"] == project_id
+                assert row["actor_user_id"] == str(user_a.id)
+
+            first_page = await client.get(
+                f"/api/v1/projects/{project_id}/audit", params={"limit": 1, "offset": 0}
+            )
+            second_page = await client.get(
+                f"/api/v1/projects/{project_id}/audit", params={"limit": 1, "offset": 1}
+            )
+            assert len(first_page.json()) == 1
+            assert len(second_page.json()) == 1
+            assert first_page.json()[0]["id"] != second_page.json()[0]["id"]
+
+            beyond = await client.get(
+                f"/api/v1/projects/{project_id}/audit", params={"offset": 100}
+            )
+            assert beyond.json() == []
+            for params in ({"limit": 0}, {"limit": 201}, {"offset": -1}):
+                rejected = await client.get(f"/api/v1/projects/{project_id}/audit", params=params)
+                assert rejected.status_code == 422
+
+            tenant_member = await client.post(
+                f"/api/v1/tenants/{tenant_id}/members",
+                json={"user_id": str(user_b.id), "role": "member"},
+            )
+            assert tenant_member.status_code == 201
+            project_member = await client.post(
+                f"/api/v1/projects/{project_id}/members",
+                json={"user_id": str(user_b.id), "role": "viewer"},
+            )
+            assert project_member.status_code == 201
+            active_user["id"] = user_b.id
+            forbidden = await client.get(f"/api/v1/projects/{project_id}/audit")
+            assert forbidden.status_code == 403
+            assert forbidden.json()["detail"] == "project_role_insufficient"
+
+            cross_project = await client.get(f"/api/v1/projects/{other_id}/audit")
+            assert cross_project.status_code == 404
+            assert cross_project.json()["detail"] == "project_not_found"
+
+    asyncio.run(scenario())
