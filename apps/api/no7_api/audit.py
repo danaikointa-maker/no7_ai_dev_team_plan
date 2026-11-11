@@ -50,6 +50,22 @@ AuditRequestIdFilter = Annotated[
 # Resource ids are stored as text (UUID strings today), so they are pattern-checked as text.
 AUDIT_RESOURCE_ID_PATTERN = r"^[A-Za-z0-9._:-]{1,255}$"
 
+# The filter contract shared by every audit readout. The routes declare these parameters one by one;
+# `tests/test_projects.py` pins the OpenAPI schema of all three readouts to this tuple, so a filter
+# cannot be added to one endpoint and forgotten on the others.
+AUDIT_QUERY_PARAMETERS = (
+    "action",
+    "action_prefix",
+    "request_id",
+    "resource_type",
+    "resource_id",
+    "actor_user_id",
+    "since",
+    "until",
+    "limit",
+    "offset",
+)
+
 AuditResourceIdFilter = Annotated[
     str | None,
     Query(

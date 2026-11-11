@@ -58,6 +58,10 @@ PYTHONPATH=apps/api .venv/bin/python scripts/provision_user.py \
 # inventory (read-only, needs only the database, works while the IdP is misconfigured)
 PYTHONPATH=apps/api .venv/bin/python scripts/provision_user.py --list --limit 50
 
+# who holds the platform role, and which accounts were retired (before demoting or re-provisioning)
+PYTHONPATH=apps/api .venv/bin/python scripts/provision_user.py --list --role super_admin
+PYTHONPATH=apps/api .venv/bin/python scripts/provision_user.py --list --inactive
+
 # promote/demote the platform role of an existing account (audited as account.global_role_changed)
 PYTHONPATH=apps/api .venv/bin/python scripts/provision_user.py \
   --subject '<sub-claim>' --promote --actor-subject '<operator-sub>'
@@ -73,7 +77,8 @@ PYTHONPATH=apps/api .venv/bin/python scripts/provision_user.py \
 
 Rules the CLI enforces today:
 
-- `--list` cannot be combined with any mutating flag.
+- `--list` cannot be combined with any mutating flag, and `--role`/`--inactive` only apply to `--list`
+  (`--role` accepts `user` or `super_admin`; both compose with `--limit`/`--offset`).
 - Deactivation refuses to orphan a tenant or project (the last **active** owner is counted), and the last
   active super administrator cannot be deactivated.
 - Repeating the same mode reports `changed: false` instead of failing.
