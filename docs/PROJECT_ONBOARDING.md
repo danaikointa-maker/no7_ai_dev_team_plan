@@ -24,6 +24,27 @@ The validator enforces:
 
 Declared test commands are reported as data only. They are never executed during onboarding.
 
+## What the manifest may contain
+
+Every field is validated; none of them is executed during onboarding or inspection.
+
+| Field | Meaning | Enforced by |
+| --- | --- | --- |
+| `version` | Manifest format, currently `1` | Schema `const` |
+| `project.name` | Display name (1–120 characters) | Schema pattern/length |
+| `project.repository_url` | HTTPS URL without credentials | Schema pattern + `not` pattern |
+| `project.default_branch` | Branch scope agreed with the owner | Schema pattern |
+| `paths.source` / `paths.worktree_root` | Relative paths inside the repository | Schema + resolved-path check against the repository root |
+| `execution.shell_default` / `execution.production_deploy` | Must stay `deny` | Schema `const` |
+| `execution.test_commands` | **Data only** — the commands the owner declares for later phases | Schema bounds it (≤20 items, ≤200 characters each); no runtime module reads it |
+| `resources.max_parallel_tasks` / `max_run_minutes` | Bounds for a future executor | Schema ranges |
+
+`execution.test_commands` is the field most likely to be mistaken for an instruction, so it is guarded by a
+test: the suite scans every runtime module (`apps/api/no7_api/*.py`, `scripts/*.py`) and fails if any of them
+mentions `test_commands`. Another test declares `touch <file>` as a command, builds the report, and asserts
+the file was never created. If a future phase starts executing these commands, that test must be changed
+deliberately, in the same change that introduces the executor.
+
 ## Read-only inspection
 
 ```sh
