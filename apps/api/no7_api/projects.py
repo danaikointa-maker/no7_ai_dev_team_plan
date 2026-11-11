@@ -98,6 +98,9 @@ async def create_project(
     if tenant is None:
         raise HTTPException(status_code=404, detail="tenant_not_found")
     await require_tenant_role(session, payload.tenant_id, user, {"owner", "admin", "super_admin"})
+    # Suspension stops new work even for a super admin; restoring the tenant reopens creation.
+    if tenant.status != "active":
+        raise HTTPException(status_code=409, detail="tenant_suspended")
     tenant_membership = await session.scalar(
         select(TenantMembership).where(
             TenantMembership.tenant_id == payload.tenant_id,
