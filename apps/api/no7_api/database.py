@@ -31,6 +31,7 @@ def database_url() -> URL:
         username=settings.database_user,
         password=settings.database_password,
         host=settings.database_host,
+        port=settings.database_port,
         database=settings.database_name,
     )
 
