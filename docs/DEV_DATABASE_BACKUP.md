@@ -1,0 +1,41 @@
+# Development PostgreSQL backup and restore
+
+These helpers are **development-only** and target the PostgreSQL service in `infra/compose.yaml` (`no7` database, `no7` role). They do not back up Redis, Compose volumes, `.env`, or any Proxmox host configuration. They are not a production backup solution.
+
+## Prerequisites
+
+1. Run the Compose stack in the dedicated Linux VM with the development `.env` configured and the PostgreSQL service healthy.
+2. Install the Python development dependencies (`python -m pip install -r requirements-dev.lock`).
+3. Run commands from the repository root. The helpers invoke the configured Compose file and `.env`; they do not accept passwords on the command line.
+
+## Create a backup
+
+```sh
+PYTHONPATH=apps/api .venv/bin/python scripts/db_maintenance.py backup
+```
+
+The default destination is `backups/no7-<UTC timestamp>.dump`. Supply `--output /path/to/protected/location/no7.dump` to choose another destination. Files are custom-format `pg_dump` archives, created atomically with mode `0600`; an existing destination is never overwritten. The repository ignores `/backups/` because dump files can contain personal, project, and audit data.
+
+The utility does not encrypt backups. Keep them on a protected local disk for development; do not put them in Git, email, or an unapproved cloud folder. Production-like backups require a separately approved encryption, retention, off-site storage, and access-control design.
+
+## Validate and restore
+
+Validation is non-destructive and is the default:
+
+```sh
+PYTHONPATH=apps/api .venv/bin/python scripts/db_maintenance.py restore backups/no7-<timestamp>.dump
+```
+
+This runs `pg_restore --list` inside the Compose PostgreSQL container. It does not prove the archive can be fully restored or that an application can use the restored database.
+
+A restore drops/recreates objects in the development database. The command requires both an explicit apply switch and exact database confirmation:
+
+```sh
+PYTHONPATH=apps/api .venv/bin/python scripts/db_maintenance.py restore backups/no7-<timestamp>.dump --apply --confirm-database no7
+```
+
+Only run this against a disposable/development stack after verifying the database target and the backup contents. Never point it at a production database. The tool's confirmation is a guard against accidental use, not an authorization system.
+
+## Verification boundary
+
+Unit tests mock the Compose commands and verify archive validation, atomic backup behavior, file permissions, refusal to overwrite, and the restore confirmation gate. The full backup/restore drill has **not** been run in this sandbox because Docker/Compose is absent. Before any pilot, perform and document a backup followed by an actual restore and application health check in the approved Proxmox staging VM; separately design production backup/encryption/retention controls.

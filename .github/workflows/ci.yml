@@ -38,7 +38,7 @@ jobs:
           python-version: '3.11'
           cache: pip
       - run: python -m pip install -r requirements-dev.lock
-      - run: ruff check apps/api scripts/provision_user.py
+      - run: ruff check apps/api scripts/provision_user.py scripts/db_maintenance.py
       - name: Run Python tests
         run: PYTHONPATH=apps/api pytest --junitxml=/tmp/no7-pytest.xml
       - name: Surface Python test failures in check annotations

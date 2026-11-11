@@ -14,6 +14,7 @@
 - Contract/config validation for the event JSON Schema and team YAML; tests include example acceptance, rejection of unknown event fields, and missing-dependency readiness.
 - React + TypeScript/Vite dashboard shell with backend-sourced API status. Project/event/workers are not populated from fake data; disconnected state is explicit. Browser code uses relative URLs, proxied by Vite.
 - Development-only Compose definition for Postgres, Redis, API and dashboard. DB/cache have no published ports; API/dashboard bind to host loopback only; persistent volumes and health checks are defined.
+- Development-only PostgreSQL backup/restore helper: writes private custom-format dumps, refuses overwrite, validates archives before restore, and requires explicit apply/database confirmation for destructive restore; `/backups` is Git-ignored. See `docs/DEV_DATABASE_BACKUP.md`.
 - CI workflow for locked Python checks/tests and TypeScript build; `.env.example`, `.gitignore`, `scripts/dev.sh`, README setup notes.
 - npm audit finding in Vite 6.3.5 was fixed by updating to Vite 6.4.6 and refreshing lockfile.
 
@@ -30,6 +31,8 @@
 | PyYAML parse: team config, Compose, CI workflow | Passed |
 | JSON Schema validator with example event | Passed in unit tests |
 | `git diff --check` | Passed |
+| Backup/restore helper unit tests | Passed with mocked Compose commands; checks atomic backup, mode 0600, overwrite refusal, archive validation and restore confirmation |
+| Actual PostgreSQL backup/restore drill | Not run: Docker and Compose are not installed in the available Debian sandbox |
 | Docker Compose config/build/up/health | Not run: Docker and Compose are not installed in the available Debian sandbox |
 | Browser E2E / Windows / Proxmox deployment | Not run: target hosts are not accessible from this sandbox |
 

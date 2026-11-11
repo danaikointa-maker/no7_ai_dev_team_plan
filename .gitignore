@@ -16,6 +16,7 @@ apps/dashboard/dist/
 .env.*
 !.env.example
 
-# Runtime data/logs
+# Runtime data/logs and database backups (may contain sensitive user/project information)
 *.log
 *.sqlite3
+/backups/
