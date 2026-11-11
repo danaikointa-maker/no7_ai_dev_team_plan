@@ -46,3 +46,24 @@ export type ProjectRow = {
 export function projectRows(body: unknown): ProjectRow[] {
   return Array.isArray(body) ? (body as ProjectRow[]) : []
 }
+
+// Response headers, or anything header-like (the tests pass plain objects).
+type HeaderSource = { get(name: string): string | null } | Record<string, string> | null
+
+const REQUEST_ID_PATTERN = /^[A-Za-z0-9._-]{8,64}$/
+
+// The API puts its correlation id on every response. Showing it next to a refusal is what lets an
+// operator grep the server log for that one request — so it is read here and validated strictly,
+// never rendered as-is if it does not look like one of our ids.
+export function requestIdFrom(headers: HeaderSource): string | null {
+  if (!headers) return null
+  const raw =
+    typeof (headers as { get?: unknown }).get === 'function'
+      ? (headers as { get(name: string): string | null }).get('x-request-id')
+      : (headers as Record<string, string>)['x-request-id'] ??
+        (headers as Record<string, string>)['X-Request-ID'] ??
+        null
+  if (typeof raw !== 'string') return null
+  const candidate = raw.trim()
+  return REQUEST_ID_PATTERN.test(candidate) ? candidate : null
+}

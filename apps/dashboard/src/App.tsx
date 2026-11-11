@@ -5,6 +5,7 @@ import {
   detailFrom,
   projectRows,
   registryRows,
+  requestIdFrom,
   type PlatformTenant,
   type ProjectRow,
 } from './operator.ts'
@@ -78,6 +79,7 @@ export default function App() {
   const [registryError, setRegistryError] = useState<string | null>(null)
   const [projects, setProjects] = useState<ProjectRow[] | null>(null)
   const [projectsError, setProjectsError] = useState<string | null>(null)
+  const [registryRequestId, setRegistryRequestId] = useState<string | null>(null)
 
   const loadSnapshot = useCallback(async () => {
     const [statusResult, liveResult, readyResult] = await Promise.all([
@@ -123,6 +125,7 @@ export default function App() {
     if (!active) return
     setRegistryState('loading')
     setRegistryError(null)
+    setRegistryRequestId(null)
     const headers = bearerHeaders(active.token)
     if (!headers) {
       setSession(null)
@@ -138,6 +141,8 @@ export default function App() {
         setTenants(null)
         setRegistryState('error')
         setRegistryError(detailFrom(body, response.status))
+        // The correlation id from the refusal itself: grepping it in the API log finds the reason line.
+        setRegistryRequestId(requestIdFrom(response.headers))
         return
       }
       setTenants(registryRows(body))
@@ -187,6 +192,7 @@ export default function App() {
     setRegistryError(null)
     setProjects(null)
     setProjectsError(null)
+    setRegistryRequestId(null)
   }, [])
 
   useEffect(() => {
@@ -358,6 +364,9 @@ export default function App() {
               {registryError === 'identity_provider_not_configured' && ' — backend ยังไม่ได้ตั้ง OIDC จึงตรวจ token ไม่ได้'}
               {registryError === 'database_not_configured' && ' — backend ยังไม่ได้ตั้งค่าฐานข้อมูล จึงอ่าน registry ไม่ได้'}
               {registryError === 'invalid_identity_token' && ' — token ไม่ผ่านการตรวจ (ลายเซ็น/ผู้ออก/วันหมดอายุ)'}
+              {registryRequestId && (
+                <span className="registry-id"> · request {registryRequestId}</span>
+              )}
             </p>
           )}
           {registryState === 'ok' && tenants && (
