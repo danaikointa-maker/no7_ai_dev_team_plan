@@ -9,6 +9,8 @@ import json
 import re
 from typing import Any
 
+from no7_api.request_context import current_request_id
+
 SENSITIVE_KEY_PATTERN = re.compile(
     r"token|secret|password|passwd|authorization|api[-_]?key|credential|cookie|session|bearer",
     re.IGNORECASE,
@@ -52,3 +54,11 @@ def sanitize_audit_details(details: dict[str, Any] | None) -> dict[str, Any]:
     if len(encoded.encode("utf-8")) > MAX_DETAIL_BYTES:
         return {"truncated": True, "keys": sorted(cleaned)}
     return cleaned
+
+
+def attach_request_id(details: dict[str, Any]) -> dict[str, Any]:
+    """Tag audit details with the correlation id of the request that caused the change."""
+    request_id = current_request_id()
+    if request_id is None:
+        return details
+    return {**details, "request_id": request_id}

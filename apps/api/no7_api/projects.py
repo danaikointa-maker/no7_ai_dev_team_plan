@@ -19,7 +19,7 @@ from no7_api.models import (
 )
 from no7_api.pagination import DEFAULT_PAGE_SIZE, PageLimit, PageOffset
 from no7_api.policy import project_role, require_project_role, require_tenant_role
-from no7_api.redaction import sanitize_audit_details
+from no7_api.redaction import attach_request_id, sanitize_audit_details
 from no7_api.schemas import (
     AuditLogRead,
     ProjectCreate,
@@ -81,7 +81,7 @@ def _audit(actor: User, project: Project, action: str, details: dict) -> AuditLo
         action=action,
         resource_type="project",
         resource_id=str(project.id),
-        details=sanitize_audit_details(details),
+        details=sanitize_audit_details(attach_request_id(details)),
     )
 
 

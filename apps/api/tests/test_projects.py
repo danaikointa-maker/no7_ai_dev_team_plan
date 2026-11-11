@@ -574,6 +574,42 @@ def test_project_status_transitions_and_archived_write_guard() -> None:
                         select(AuditLog.details).where(AuditLog.action == "project.status_changed")
                     )
                 ).first()
-                assert details == {"previous_status": "registered", "status": "active"}
+                status_details = dict(details)
+                assert status_details.pop("request_id")
+                assert status_details == {"previous_status": "registered", "status": "active"}
+
+    asyncio.run(scenario())
+
+
+def test_audit_rows_carry_the_request_id() -> None:
+    async def scenario():
+        async with project_test_app() as (
+            client,
+            _active_user,
+            _user_a,
+            _user_b,
+            factory,
+            tenant_id,
+        ):
+            traced = await client.post(
+                "/api/v1/projects",
+                json={"tenant_id": str(tenant_id), "name": "Traced"},
+                headers={"X-Request-ID": "trace-12345678"},
+            )
+            assert traced.status_code == 201
+            assert traced.headers["X-Request-ID"] == "trace-12345678"
+
+            untraced = await client.post(
+                "/api/v1/projects",
+                json={"tenant_id": str(tenant_id), "name": "Untraced"},
+            )
+            generated = untraced.headers["X-Request-ID"]
+
+            async with factory() as session:
+                rows = (await session.scalars(select(AuditLog).order_by(AuditLog.created_at))).all()
+                by_name = {row.details.get("name"): row.details for row in rows}
+                assert by_name["Traced"]["request_id"] == "trace-12345678"
+                assert by_name["Untraced"]["request_id"] == generated
+                assert len(generated) == 32
 
     asyncio.run(scenario())
