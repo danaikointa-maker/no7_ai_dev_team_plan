@@ -23,7 +23,7 @@ def oidc_is_configured(settings: Settings | None = None) -> bool:
     if (
         not settings.oidc_issuer
         or not settings.oidc_audience
-        or not settings.oidc_audience.strip()
+        or settings.oidc_audience != settings.oidc_audience.strip()
         or not settings.oidc_jwks_url
     ):
         return False
@@ -38,8 +38,8 @@ def oidc_is_configured(settings: Settings | None = None) -> bool:
             or parsed.scheme != "https"
             or not parsed.hostname
             or any(character.isspace() for character in parsed.netloc)
-            or parsed.username
-            or parsed.password
+            or parsed.username is not None
+            or parsed.password is not None
             or parsed.query
             or parsed.fragment
             or (port is not None and not 1 <= port <= 65535)

@@ -31,6 +31,7 @@ def test_oidc_configuration_requires_https() -> None:
     "unsafe_url",
     [
         "https://user:secret@issuer.example.test/keys",
+        "https://@issuer.example.test/keys",
         "https://issuer.example.test:invalid/keys",
         "https://issuer.example.test:65536/keys",
         "https://issuer.example.test/keys?token=secret",
@@ -58,11 +59,12 @@ def test_oidc_configuration_rejects_malformed_or_unsafe_urls(unsafe_url: str) ->
     )
 
 
-def test_oidc_configuration_rejects_blank_audience() -> None:
+@pytest.mark.parametrize("audience", ["", "   ", " no7-api", "no7-api "])
+def test_oidc_configuration_rejects_blank_or_padded_audience(audience: str) -> None:
     assert not auth.oidc_is_configured(
         Settings(
             oidc_issuer="https://issuer.example.test",
-            oidc_audience="   ",
+            oidc_audience=audience,
             oidc_jwks_url="https://issuer.example.test/keys",
         )
     )
