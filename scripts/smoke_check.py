@@ -9,6 +9,8 @@ Two groups of checks:
 
 * HTTP — `/health/live`, `/health/ready` and `/api/v1/status`. `/health/ready` must report every
   dependency as `available`; a `503` is a failure even if the process is alive.
+* Headers — the security headers the API sets on every response (`no-store`, `nosniff`, `DENY`,
+  `no-referrer`) must still be there, so a proxy that strips them is caught here.
 * Alembic — the database revision reported by `alembic current` must equal the script head.
   This needs a reachable database, so it is optional (`--check-migrations`).
 
@@ -31,6 +33,7 @@ HTTP_TIMEOUT_SECONDS = 5.0
 COMMAND_TIMEOUT_SECONDS = 30.0
 
 Fetcher = Callable[[str], tuple[int, Any]]
+HeaderFetcher = Callable[[str], tuple[int, dict[str, str]]]
 
 
 def fetch_json(url: str, timeout: float = HTTP_TIMEOUT_SECONDS) -> tuple[int, Any]:
@@ -46,6 +49,48 @@ def fetch_json(url: str, timeout: float = HTTP_TIMEOUT_SECONDS) -> tuple[int, An
         except json.JSONDecodeError:
             payload = {"raw": body[:200]}
         return error.code, payload
+
+
+def fetch_headers(url: str, timeout: float = HTTP_TIMEOUT_SECONDS) -> tuple[int, dict[str, str]]:
+    """GET a URL for its headers only and return the status plus lowercased name/value pairs.
+
+    `HEAD` is not used: the API registers `GET` routes only, and a `405` would say nothing about
+    whether the security headers are still applied to real responses.
+    """
+    request = urllib.request.Request(url, headers={"Accept": "application/json"})
+    try:
+        with urllib.request.urlopen(request, timeout=timeout) as response:
+            pairs = response.headers.items()
+            return response.status, {name.lower(): value.lower() for name, value in pairs}
+    except urllib.error.HTTPError as error:  # a 401/503 still carries the middleware headers
+        pairs = (error.headers or {}).items()
+        return error.code, {name.lower(): value.lower() for name, value in pairs}
+    except OSError as error:
+        return 0, {"error": f"{type(error).__name__}: {error}"}
+
+
+SECURITY_HEADERS = {
+    "cache-control": "no-store",
+    "x-content-type-options": "nosniff",
+    "x-frame-options": "deny",
+    "referrer-policy": "no-referrer",
+}
+
+
+def check_security_headers(
+    base_url: str, fetch: HeaderFetcher | None = None
+) -> list[dict[str, str]]:
+    """The headers the API sets on every response must survive whatever sits in front of it."""
+    fetch = fetch or fetch_headers
+    status, headers = fetch(f"{base_url.rstrip('/')}/health/live")
+    missing = sorted(name for name in SECURITY_HEADERS if name not in headers)
+    mismatched = sorted(
+        f"{name}={headers[name]!r}"
+        for name, expected in SECURITY_HEADERS.items()
+        if name in headers and headers[name] != expected
+    )
+    detail = f"http {status} missing={missing or 'none'} mismatched={mismatched or 'none'}"
+    return [_check("security_headers", status == 200 and not missing and not mismatched, detail)]
 
 
 def _check(name: str, ok: bool, detail: str) -> dict[str, str]:
@@ -162,7 +207,10 @@ def build_parser() -> argparse.ArgumentParser:
 
 def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
-    checks = check_http(args.base_url)
+    try:
+        checks = check_http(args.base_url) + check_security_headers(args.base_url)
+    except OSError as error:  # nothing answered: one honest failure, not a traceback
+        checks = [_check("http_reachable", False, f"{type(error).__name__}: {error}")]
     if args.check_migrations:
         try:
             checks.extend(check_migrations(script_head(), database_revision()))

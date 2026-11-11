@@ -30,8 +30,11 @@ PYTHONPATH=apps/api .venv/bin/python scripts/smoke_check.py \
 It prints one JSON summary and exits `1` when any check fails. It asserts `/health/live` is alive,
 `/health/ready` reports **every** dependency as `available`, `/api/v1/status` identifies the service and
 still reports `agent_execution`/`production_deployment` as `disabled` (a re-enabled switch is a failure),
-and, with `--check-migrations`, that `alembic current` equals the script head. Without
-`--check-migrations` that row is reported as `skipped`, never as `ok`.
+that a real `/health/live` response still carries the four security headers (`Cache-Control: no-store`,
+`X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer` — a proxy that
+strips them fails the check), and, with `--check-migrations`, that `alembic current` equals the script head.
+Without `--check-migrations` that row is reported as `skipped`, never as `ok`. If nothing answers at all the
+script prints a single failed `http_reachable` check instead of a traceback.
 
 Starting the stack in the first place has one order and one page: `docs/COMPOSE_BRINGUP.md`
 (`docker compose up` → `alembic upgrade head` → `scripts/smoke_check.py --check-migrations`), including the
