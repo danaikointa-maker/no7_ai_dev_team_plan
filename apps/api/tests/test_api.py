@@ -5,6 +5,7 @@ from fastapi import HTTPException
 from httpx import ASGITransport, AsyncClient
 from no7_api import database, main
 from no7_api.settings import Settings
+from pydantic import ValidationError
 
 
 def request(path: str) -> tuple[int, dict]:
@@ -75,9 +76,39 @@ def test_liveness_does_not_claim_workers_are_active() -> None:
     assert "workers" not in body
 
 
+def test_database_url_uses_configured_port(monkeypatch) -> None:
+    monkeypatch.setattr(
+        database,
+        "get_settings",
+        lambda: Settings(
+            database_host="db",
+            database_port=6543,
+            database_user="no7",
+            database_password="test-only",
+            database_name="no7",
+        ),
+    )
+
+    assert database.database_url().port == 6543
+    assert database.database_url().get_backend_name() == "postgresql"
+
+
+def test_database_settings_reject_out_of_range_port() -> None:
+    for port in (0, 65536, -1):
+        with pytest.raises(ValidationError):
+            Settings(
+                database_host="db",
+                database_port=port,
+                database_user="no7",
+                database_password="test-only",
+                database_name="no7",
+            )
+
+
 def test_readiness_returns_ready_only_when_all_dependencies_pass(monkeypatch) -> None:
     settings = Settings(
         database_host="db",
+        database_port=6543,
         database_user="no7",
         database_password="test-only",
         database_name="no7",
@@ -90,6 +121,7 @@ def test_readiness_returns_ready_only_when_all_dependencies_pass(monkeypatch) ->
             assert timeout == 1.5
 
     async def connect(**kwargs):
+        assert kwargs["port"] == 6543
         assert kwargs["timeout"] == 1.5
         return HealthyConnection()
 

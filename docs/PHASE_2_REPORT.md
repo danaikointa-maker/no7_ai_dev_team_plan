@@ -22,11 +22,12 @@
 | Check | Result |
 |---|---|
 | Ruff lint/format | Passed for API, tests, and the new tenant migration |
-| pytest | Passed: 50 tests, 1 skipped; SQLite async integration coverage with foreign-key enforcement includes OIDC verification, project/tenant isolation, RBAC, membership/audit, ownership protection, revocation/reactivation provisioning rules, and bounded collection/member-list pagination |
+| pytest | Passed: 52 tests, 1 skipped; SQLite async integration coverage with foreign-key enforcement includes OIDC verification, project/tenant isolation, RBAC, membership/audit, ownership protection, revocation/reactivation provisioning rules, and bounded collection/member-list pagination |
 | Alembic PostgreSQL offline migration generation | Passed for both migrations, including tenant backfill and composite constraints; generated SQL with disposable test-only environment values |
 | `npm ci --workspace @no7/dashboard` / `npm audit` | Passed; 0 reported vulnerabilities |
 | Dashboard TypeScript/Vite build | Passed |
 | YAML parse for Compose / CI and JSON Schema parse | Passed |
+| PostgreSQL port configuration | `NO7_DATABASE_PORT` is now a validated setting (1–65535, default 5432) used by the API engine, readiness probe and Alembic URL; tests cover the URL/readiness port and rejection of out-of-range values |
 | `git diff --check` | Passed before final staging |
 | PostgreSQL 16 integration migration/API test | Passed in GitHub Actions against an ephemeral PostgreSQL 16 service: upgrades/backfills legacy project, membership, and audit rows; exercises tenant/project isolation, member revocation, and global super-admin access without fabricating tenant membership; races project creation against tenant-member revocation and confirms access is not restored; races project-owner removals and tenant-owner transfers while confirming one active owner remains; checks foreign-key enforcement and downgrade. Local sandbox has no PostgreSQL/Docker, so the test skips locally. |
 | Proxmox Compose deployment, backups, and target-specific checks | Not run: Docker/PostgreSQL unavailable in sandbox; target VM still requires operator-side validation |

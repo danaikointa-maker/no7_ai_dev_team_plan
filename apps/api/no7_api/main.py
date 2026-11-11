@@ -50,6 +50,7 @@ async def dependency_status() -> dict[str, str]:
         try:
             connection = await asyncpg.connect(
                 host=settings.database_host,
+                port=settings.database_port,
                 user=settings.database_user,
                 password=settings.database_password,
                 database=settings.database_name,
