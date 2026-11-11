@@ -134,7 +134,6 @@ def downgrade() -> None:
     op.drop_index("ix_audit_logs_tenant_id", table_name="audit_logs")
     op.drop_constraint("fk_audit_logs_tenant_id_tenants", "audit_logs", type_="foreignkey")
     op.drop_column("audit_logs", "tenant_id")
-    op.drop_constraint("fk_projects_tenant_id_tenants", "projects", type_="foreignkey")
     op.drop_index("ix_project_memberships_tenant_id", table_name="project_memberships")
     op.drop_constraint(
         "fk_project_memberships_tenant_user", "project_memberships", type_="foreignkey"

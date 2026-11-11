@@ -10,6 +10,27 @@ permissions:
 jobs:
   python:
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_DB: no7
+          POSTGRES_USER: no7
+          POSTGRES_PASSWORD: test-only
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U no7 -d no7"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 12
+    env:
+      NO7_DATABASE_HOST: 127.0.0.1
+      NO7_DATABASE_PORT: "5432"
+      NO7_DATABASE_USER: no7
+      NO7_DATABASE_PASSWORD: test-only
+      NO7_DATABASE_NAME: no7
+      NO7_TEST_POSTGRES: "1"
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -18,7 +39,22 @@ jobs:
           cache: pip
       - run: python -m pip install -r requirements-dev.lock
       - run: ruff check apps/api scripts/provision_user.py
-      - run: PYTHONPATH=apps/api pytest
+      - name: Run Python tests
+        run: PYTHONPATH=apps/api pytest --junitxml=/tmp/no7-pytest.xml
+      - name: Surface Python test failures in check annotations
+        if: failure()
+        run: |
+          python - <<'PY'
+          import xml.etree.ElementTree as ET
+
+          root = ET.parse('/tmp/no7-pytest.xml').getroot()
+          for case in root.findall('.//testcase'):
+              for failure in case.findall('failure') + case.findall('error'):
+                  message = (failure.get('message') or failure.text or 'test failed')
+                  message = ' '.join(message.split())[:500]
+                  name = case.get('name', 'pytest')
+                  print(f'::error title=pytest {name}::{message}')
+          PY
       - run: PYTHONPATH=apps/api NO7_DATABASE_HOST=localhost NO7_DATABASE_USER=no7 NO7_DATABASE_PASSWORD=test-only NO7_DATABASE_NAME=no7 alembic upgrade head --sql > /tmp/no7-migrations.sql
       - run: python -m json.tool config/event-schema.json > /dev/null
       - run: python -c "import yaml; yaml.safe_load(open('infra/compose.yaml'))"
