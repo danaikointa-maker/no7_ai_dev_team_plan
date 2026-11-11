@@ -136,6 +136,7 @@ class TenantMemberRead(BaseModel):
     display_name: str | None
     role: str
     is_active: bool
+    account_active: bool
 
 
 class ProjectCreate(BaseModel):
@@ -241,3 +242,4 @@ class ProjectMemberRead(BaseModel):
     display_name: str | None
     role: str
     is_active: bool
+    account_active: bool

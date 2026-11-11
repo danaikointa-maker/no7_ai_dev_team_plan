@@ -512,3 +512,55 @@ def test_suspended_tenant_hides_members_but_super_admin_can_restore_it() -> None
                 assert {"previous_status": "suspended", "status": "active"} in transitions
 
     asyncio.run(scenario())
+
+
+def test_member_readouts_distinguish_membership_and_account_state() -> None:
+    async def scenario():
+        async with tenant_test_app() as (client, active_user, user_a, user_b, factory):
+            tenant = (await client.post("/api/v1/tenants", json={"name": "Account state"})).json()
+            tenant_id = tenant["id"]
+            project = (
+                await client.post(
+                    "/api/v1/projects",
+                    json={"tenant_id": tenant_id, "name": "Account state project"},
+                )
+            ).json()
+            await client.post(
+                f"/api/v1/tenants/{tenant_id}/members",
+                json={"user_id": str(user_b.id), "role": "member"},
+            )
+            await client.post(
+                f"/api/v1/projects/{project['id']}/members",
+                json={"user_id": str(user_b.id), "role": "developer"},
+            )
+
+            members = (await client.get(f"/api/v1/tenants/{tenant_id}/members")).json()
+            by_email = {row["email"]: row for row in members}
+            assert by_email["tenant-b@example.test"]["account_active"] is True
+            assert by_email["tenant-b@example.test"]["is_active"] is True
+
+            async with factory() as session:
+                retired = await session.get(User, user_b.id)
+                retired.is_active = False
+                await session.commit()
+
+            members = (await client.get(f"/api/v1/tenants/{tenant_id}/members")).json()
+            by_email = {row["email"]: row for row in members}
+            assert by_email["tenant-b@example.test"]["account_active"] is False
+            assert by_email["tenant-b@example.test"]["is_active"] is True
+
+            project_members = (await client.get(f"/api/v1/projects/{project['id']}/members")).json()
+            project_by_email = {row["email"]: row for row in project_members}
+            assert project_by_email["tenant-b@example.test"]["account_active"] is False
+            assert project_by_email["tenant-a@example.test"]["account_active"] is True
+
+            # A deactivated account cannot be added back, even though its old membership is intact.
+            active_user["id"] = user_a.id
+            readd = await client.post(
+                f"/api/v1/projects/{project['id']}/members",
+                json={"user_id": str(user_b.id), "role": "developer"},
+            )
+            assert readd.status_code == 404
+            assert readd.json()["detail"] == "user_not_found"
+
+    asyncio.run(scenario())

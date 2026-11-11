@@ -75,6 +75,7 @@ async def _member_read(session: AsyncSession, membership: TenantMembership) -> T
         display_name=user.display_name,
         role=membership.role,
         is_active=membership.is_active,
+        account_active=user.is_active,
     )
 
 
