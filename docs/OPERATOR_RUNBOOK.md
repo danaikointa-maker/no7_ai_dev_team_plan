@@ -188,6 +188,9 @@ The dashboard has the same view: paste a super-admin bearer token into **Operato
 - Rejections are shown as the API's own code (`super_admin_required`, `user_not_provisioned`,
   `invalid_identity_token`, `identity_provider_not_configured`, `database_not_configured`), not as an
   invented "no data" state. There is still no login page or server-side session.
+- When the call is refused, the panel also shows the `request` id from the response's `X-Request-ID`, so the
+  same refusal can be found in the API log (see “Why was a request refused?” above) instead of guessing by
+  timestamp. The id is only displayed when it matches the API's own id pattern.
 - The same token loads the **Projects** panel (`GET /api/v1/projects?limit=50`). That list is scoped to the
   caller's memberships, so an empty table means *this token sees no projects*, not that the platform has none
   — the panel says which of the two it is, and a rejected call shows the API's code instead of an empty list.

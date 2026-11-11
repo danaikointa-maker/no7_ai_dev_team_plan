@@ -72,7 +72,8 @@ Batch 5 follow-ups landed after the close-out: 35 gave the dashboard its first t
 registry helpers), 36 added the in-memory operator token panel that reads the tenant registry, 37 reuses
 that token for the membership-scoped Projects panel, 38 added `--check-fail-closed` to the smoke check
 so the target bring-up records that authentication actually refuses, not just that the process is alive,
-and 39 put the request id into every authentication-failure log line so a refused request can be traced.
+39 put the request id into every authentication-failure log line so a refused request can be traced, and 40
+shows that id in the dashboard when the registry call is refused.
 
 Batch 6 needs an owner input or the target machine, in this order:
 

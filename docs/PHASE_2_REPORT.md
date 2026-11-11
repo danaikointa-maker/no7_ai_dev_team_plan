@@ -203,7 +203,8 @@
   super-admin bearer token into an `Operator registry` panel and the page calls
   `GET /api/v1/platform/tenants` with it. The token lives in component memory only (no storage, no cookie,
   no URL, never rendered or logged), is sent only on that explicit call — never on the 30-second readiness
-  poll — and rejection is displayed as the API's own code. Rows show name, status, active members, projects
+  poll — and rejection is displayed as the API's own code plus that response's `X-Request-ID`, so the refusal
+  can be found in the server log instead of guessed from a timestamp. Rows show name, status, active members, projects
   and creation date exactly as returned; nothing is fabricated when the call fails. This is **not** a login
   UI and adds no session store.
 - The same in-memory token also fills the Projects panel from `GET /api/v1/projects?limit=50`, which is

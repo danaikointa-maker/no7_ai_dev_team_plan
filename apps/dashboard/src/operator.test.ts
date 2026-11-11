@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
-import { bearerHeaders, detailFrom, projectRows, registryRows } from './operator.ts'
+import { bearerHeaders, detailFrom, projectRows, registryRows, requestIdFrom } from './operator.ts'
 
 test('detailFrom prefers the API detail code and falls back to the status', () => {
   assert.equal(detailFrom({ detail: 'super_admin_required' }, 403), 'super_admin_required')
@@ -60,4 +60,21 @@ test('projectRows only accepts a JSON array, so a rejected call cannot look like
     },
   ]
   assert.equal(projectRows(rows).length, 1)
+})
+
+test('requestIdFrom reads the correlation id strictly', () => {
+  const headers = new Headers({ 'x-request-id': 'req-0123456789ab' })
+  assert.equal(requestIdFrom(headers), 'req-0123456789ab')
+
+  assert.equal(requestIdFrom({ 'x-request-id': 'abcdefgh' }), 'abcdefgh')
+  assert.equal(requestIdFrom({ 'X-Request-ID': 'abcdefgh' }), 'abcdefgh')
+
+  // Nothing usable: absent, empty, too short, too long, or characters we never emit.
+  assert.equal(requestIdFrom(null), null)
+  assert.equal(requestIdFrom(new Headers()), null)
+  assert.equal(requestIdFrom({ 'x-request-id': '' }), null)
+  assert.equal(requestIdFrom({ 'x-request-id': 'short' }), null)
+  assert.equal(requestIdFrom({ 'x-request-id': 'a'.repeat(65) }), null)
+  assert.equal(requestIdFrom({ 'x-request-id': 'req 0123456789' }), null)
+  assert.equal(requestIdFrom({ 'x-request-id': '<script>x</script>' }), null)
 })
