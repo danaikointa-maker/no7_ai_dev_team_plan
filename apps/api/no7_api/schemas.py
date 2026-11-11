@@ -73,6 +73,20 @@ TenantStatusFilter = Annotated[
 ]
 
 
+TenantMemberRoleFilter = Annotated[
+    Literal["owner", "admin", "member"] | None,
+    Query(alias="role", description="Return only members with this tenant role."),
+]
+
+TenantMemberAccountActiveFilter = Annotated[
+    bool | None,
+    Query(
+        alias="account_active",
+        description="Return only members whose account is active (true) or deactivated (false).",
+    ),
+]
+
+
 class TenantStatusUpdate(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
