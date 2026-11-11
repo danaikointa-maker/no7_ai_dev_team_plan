@@ -108,7 +108,7 @@
 | Check | Result |
 |---|---|
 | Ruff lint/format | Passed for API, tests, and the new tenant migration |
-| pytest | Passed: 153 tests, 1 skipped; SQLite async integration coverage with foreign-key enforcement includes OIDC verification, project/tenant isolation, RBAC, membership/audit, ownership protection, revocation/reactivation provisioning rules, and bounded collection/member-list pagination |
+| pytest | Passed: 172 tests, 1 skipped; SQLite async integration coverage with foreign-key enforcement includes OIDC verification, project/tenant isolation, RBAC, membership/audit, ownership protection, revocation/reactivation provisioning rules, and bounded collection/member-list pagination |
 | Alembic PostgreSQL offline migration generation | Passed for both migrations, including tenant backfill and composite constraints; generated SQL with disposable test-only environment values |
 | `npm ci --workspace @no7/dashboard` / `npm audit` | Passed; 0 reported vulnerabilities |
 | Dashboard TypeScript/Vite build | Passed |
@@ -138,6 +138,10 @@
 | Operator account listing | `list_users` returns accounts ordered by email including deactivated ones, honours `limit`/`offset` and rejects out-of-range windows; the CLI accepts `--list --limit 5 --offset 2` and refuses `--list` combined with a mutation flag |
 | Audit resource-id filter | `?resource_id=<tenant>` returns only `tenant.created`, the project id returns only `project.created`, combining it with a mismatched `action` is empty, an unknown id is empty, and three malformed ids are 422 |
 | Audit filter contract | All three readouts expose exactly `AUDIT_QUERY_PARAMETERS` (action, action_prefix, request_id, resource_type, resource_id, actor_user_id, since, until, limit, offset) in the OpenAPI schema, so a filter cannot land on one endpoint only |
+| Audit window boundaries | A row created exactly at `since`, exactly at `until`, and inside a one-second window is returned; one second outside either end excludes it — the documented inclusive behaviour is pinned |
+| Audit size fallback | Details over 4096 bytes return `truncated` + key names **and** keep `request_id`, so `?request_id=` still finds the largest rows |
+| Credential-shaped values | `Bearer <token>`, a JWT and an `sk_live_…` key are replaced in `note`, `reason`, nested values and list items before truncation; `bearer of good news` survives |
+| Startup safety gates | A team config that flips `execution.shell_default` to `allow`, or is invalid YAML, stops startup; a bad `NO7_REDIS_URL` scheme fails settings load; the OIDC case is logged by setting name only |
 | Audit action-prefix filter | `?action_prefix=tenant.` returns only tenant events, `project.` only the project row, an unknown domain returns an empty list, combining it with a mismatched `action` is empty, and five malformed prefixes are 422 |
 | Audit actor indexes | Migration `20261110_05` creates both actor indexes, offline upgrade SQL and downgrade SQL both generate (`DROP INDEX` lines confirmed locally), and the model declares the `scope, actor_user_id, created_at, id` column order |
 | Audit actor filter | `?actor_user_id=` returns only the admin's `project.created` row, the owner's two rows, an empty list when combined with an action that account never performed, and 422 for a non-UUID value |

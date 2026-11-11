@@ -48,26 +48,35 @@ rate-limit store) or the target machine. Further iterations therefore harden wha
 a test or a document that keeps an existing guarantee honest — and must say which exit row they do *not*
 close.
 
-Batch 5 (running):
+Batch 5 outcome (items 20-33, all merged; every item kept the system working and shipped with tests):
 
-- 20 shipped: `scripts/smoke_check.py` now checks the four security headers on a real response and turns an
-  unreachable API into one failed `http_reachable` row instead of a traceback.
-- 21 shipped: `scripts/provision_user.py --list` takes `--role user|super_admin` and `--inactive`.
-- 22 shipped: all three audit readouts are pinned to one `AUDIT_QUERY_PARAMETERS` contract by an
-  OpenAPI-schema test.
-- 23 shipped: the smoke check survives non-JSON/proxy answers and requires the dependency map.
-- 24 shipped: audit details redact credential-shaped values, not just sensitive key names.
-- 25 shipped: `docs/SECURITY_NOTES.md` summarises the enforced controls and the open gaps, and a test
-  keeps the quoted limits equal to the code constants.
-- 26 shipped: oversized audit details keep `request_id` through the size fallback.
-- 27 shipped: the dashboard readiness panel re-checks every 30 s, shows the last check time and cannot
-  overlap two request pairs.
-- 28 shipped: the destructive restore is one transaction (`--single-transaction`).
-- 29 shipped: readiness failures are logged server-side by exception class; the public body stays coarse.
-- 30 shipped: the team config (the file that pins `execution.*` to `deny`) is validated at startup.
-- 31 shipped: `NO7_REDIS_URL` scheme is validated at settings load, not at readiness.
-- 32 shipped: startup states which OIDC case it is in (`provided=none` / `provided=<names>`).
-- 33 shipped: the audit `since`/`until` window is pinned as inclusive on both ends.
+- 20 smoke check reads the four security headers from a real response; an unreachable API is one failed
+  `http_reachable` row, not a traceback.
+- 21 `provision_user.py --list` takes `--role user|super_admin` and `--inactive`.
+- 22 all three audit readouts are pinned to `AUDIT_QUERY_PARAMETERS` by an OpenAPI-schema test.
+- 23 the smoke check survives HTML/proxy answers and requires the dependency map.
+- 24 audit details redact credential-shaped values, not only sensitive key names.
+- 25 `docs/SECURITY_NOTES.md` collects the enforced controls and the open gaps; a test keeps the quoted
+  limits equal to the code constants.
+- 26 oversized audit details keep `request_id` through the size fallback.
+- 27 the dashboard readiness panel re-checks every 30 s, shows the last check, cannot overlap.
+- 28 the destructive restore is one transaction (`--single-transaction`).
+- 29 readiness failures are logged server-side by exception class; the public body stays coarse.
+- 30 the team config that pins `execution.*` to `deny` is validated at startup.
+- 31 `NO7_REDIS_URL` scheme is validated at settings load instead of surfacing at readiness.
+- 32 startup states which OIDC case it is in (`provided=none` / `provided=<names>`), names only.
+- 33 the audit `since`/`until` window is pinned as inclusive on both ends.
+- 34 this close-out: the queue above is complete and the next items need something from outside the repo.
+
+Batch 6 needs an owner input or the target machine, in this order:
+
+1. OIDC provider, client audience and credentials, then the browser login/session UI (blocks the dashboard
+   registry view as well).
+2. The approved pilot repository under D-05, so onboarding runs against something real.
+3. The Proxmox staging VM: run `docs/COMPOSE_BRINGUP.md` end to end and store its evidence record; then the
+   backup -> restore drill with an application health check on top.
+4. A shared rate-limit store plus an agreed trusted-proxy header (blocker 5), and a retention decision
+   (ADR-006) before any audit prune path is written.
 -->
 
 **Progress:** project registry, tenant/workspace boundary, membership RBAC and audit foundations are implemented and locally tested; Phase 2 exit criteria are not met.
