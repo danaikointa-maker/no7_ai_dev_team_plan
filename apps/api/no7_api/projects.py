@@ -27,6 +27,7 @@ from no7_api.schemas import (
     ProjectMemberRead,
     ProjectMemberRoleUpdate,
     ProjectRead,
+    ProjectStatusFilter,
     ProjectStatusUpdate,
     ProjectUpdate,
 )
@@ -138,19 +139,20 @@ async def create_project(
 async def list_projects(
     session: Annotated[AsyncSession, Depends(get_db_session)],
     user: Annotated[User, Depends(get_current_user)],
+    project_status: ProjectStatusFilter = None,
     limit: PageLimit = DEFAULT_PAGE_SIZE,
     offset: PageOffset = 0,
 ) -> list[ProjectRead]:
     if user.global_role == "super_admin":
+        statement = select(Project)
+        if project_status is not None:
+            statement = statement.where(Project.status == project_status)
         result = await session.execute(
-            select(Project)
-            .order_by(Project.created_at.desc(), Project.id)
-            .limit(limit)
-            .offset(offset)
+            statement.order_by(Project.created_at.desc(), Project.id).limit(limit).offset(offset)
         )
         return [_project_read(project, "super_admin") for project in result.scalars()]
 
-    result = await session.execute(
+    statement = (
         select(Project, ProjectMembership.role)
         .join(ProjectMembership, ProjectMembership.project_id == Project.id)
         .join(
@@ -165,9 +167,11 @@ async def list_projects(
             TenantMembership.is_active.is_(True),
             Tenant.status == "active",
         )
-        .order_by(Project.created_at.desc(), Project.id)
-        .limit(limit)
-        .offset(offset)
+    )
+    if project_status is not None:
+        statement = statement.where(Project.status == project_status)
+    result = await session.execute(
+        statement.order_by(Project.created_at.desc(), Project.id).limit(limit).offset(offset)
     )
     return [_project_read(project, role) for project, role in result.all()]
 
