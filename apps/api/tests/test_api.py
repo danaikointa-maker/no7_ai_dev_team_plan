@@ -391,3 +391,33 @@ def test_oversized_request_bodies_are_rejected_before_routing() -> None:
             assert allowed.status_code != 413
 
     asyncio.run(scenario())
+
+
+def test_openapi_documentation_is_gated_by_environment() -> None:
+    assert main.docs_enabled(Settings(environment="development")) is True
+    assert main.docs_enabled(Settings(environment="staging")) is True
+    assert main.docs_enabled(Settings(environment="production")) is False
+    assert main.docs_enabled(Settings(environment=" PROD ")) is False
+    assert main.docs_enabled(Settings(environment="production", expose_docs=True)) is True
+    assert main.docs_enabled(Settings(environment="development", expose_docs=False)) is False
+
+
+def test_default_app_serves_the_schema_and_docs() -> None:
+    async def scenario():
+        async with AsyncClient(
+            transport=ASGITransport(app=main.app), base_url="http://test"
+        ) as client:
+            schema = await client.get("/openapi.json")
+            assert schema.status_code == 200
+            assert "/api/v1/me" in schema.json()["paths"]
+            docs = await client.get("/docs")
+            assert docs.status_code == 200
+
+    asyncio.run(scenario())
+
+
+def test_blank_expose_docs_setting_is_treated_as_unset() -> None:
+    assert Settings(expose_docs="").expose_docs is None
+    assert Settings(expose_docs="  ").expose_docs is None
+    assert main.docs_enabled(Settings(environment="production", expose_docs="")) is False
+    assert main.docs_enabled(Settings(environment="development", expose_docs="")) is True
