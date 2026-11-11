@@ -1038,3 +1038,66 @@ def test_project_listing_can_be_narrowed_to_one_tenant() -> None:
             assert super_admin_view.json()[0]["role"] == "super_admin"
 
     asyncio.run(scenario())
+
+
+def test_project_members_can_be_filtered_by_role_and_account_state() -> None:
+    async def scenario():
+        async with project_test_app() as (
+            client,
+            active_user,
+            user_a,
+            user_b,
+            factory,
+            tenant_id,
+        ):
+            await client.post(
+                f"/api/v1/tenants/{tenant_id}/members",
+                json={"user_id": str(user_b.id), "role": "member"},
+            )
+            created = await client.post(
+                "/api/v1/projects", json={"tenant_id": str(tenant_id), "name": "Filtered"}
+            )
+            project_id = created.json()["id"]
+            added = await client.post(
+                f"/api/v1/projects/{project_id}/members",
+                json={"user_id": str(user_b.id), "role": "developer"},
+            )
+            assert added.status_code == 201
+
+            owners = await client.get(
+                f"/api/v1/projects/{project_id}/members", params={"role": "owner"}
+            )
+            assert [row["user_id"] for row in owners.json()] == [str(user_a.id)]
+
+            developers = await client.get(
+                f"/api/v1/projects/{project_id}/members", params={"role": "developer"}
+            )
+            assert [row["user_id"] for row in developers.json()] == [str(user_b.id)]
+
+            assert (
+                await client.get(f"/api/v1/projects/{project_id}/members", params={"role": "admin"})
+            ).status_code == 422
+
+            async with factory() as session:
+                stored = await session.get(User, user_b.id)
+                stored.is_active = False
+                await session.commit()
+
+            deactivated = await client.get(
+                f"/api/v1/projects/{project_id}/members", params={"account_active": "false"}
+            )
+            assert [row["user_id"] for row in deactivated.json()] == [str(user_b.id)]
+            assert deactivated.json()[0]["account_active"] is False
+
+            active_only = await client.get(
+                f"/api/v1/projects/{project_id}/members", params={"account_active": "true"}
+            )
+            assert [row["user_id"] for row in active_only.json()] == [str(user_a.id)]
+
+            combined = await client.get(
+                f"/api/v1/projects/{project_id}/members",
+                params={"account_active": "false", "role": "owner"},
+            )
+            assert combined.json() == []
+
+    asyncio.run(scenario())
