@@ -26,7 +26,7 @@ from no7_api.models import (
     User,
 )
 from no7_api.pagination import DEFAULT_PAGE_SIZE, PageLimit, PageOffset
-from no7_api.policy import project_role, require_project_role, require_tenant_role
+from no7_api.policy import project_role, require_project_role, require_tenant_role, tenant_role
 from no7_api.redaction import attach_request_id, sanitize_audit_details
 from no7_api.schemas import (
     AuditLogRead,
@@ -467,9 +467,21 @@ async def list_project_audit_log(
     offset: PageOffset = 0,
 ) -> list[AuditLogRead]:
     since, until = audit_window(since, until)
-    if await session.get(Project, project_id) is None:
+    project = await session.get(Project, project_id)
+    if project is None:
         raise HTTPException(status_code=404, detail="project_not_found")
-    await require_project_role(session, project_id, user, {"owner", "super_admin"})
+    role = await project_role(session, project_id, user)
+    if role not in {"owner", "super_admin"}:
+        if role is not None:
+            raise HTTPException(status_code=403, detail="project_role_insufficient")
+        # A tenant administrator may audit any project in their tenant, matching the tenant trail
+        # that already exposes these events. Anyone else still gets the non-disclosing 404.
+        if await tenant_role(session, project.tenant_id, user) not in {
+            "owner",
+            "admin",
+            "super_admin",
+        }:
+            raise HTTPException(status_code=404, detail="project_not_found")
     statement = select(AuditLog).where(AuditLog.project_id == project_id)
     if action is not None:
         statement = statement.where(AuditLog.action == action)
