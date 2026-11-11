@@ -9,6 +9,7 @@
 - Migration `20261110_03` adds composite `audit_logs` indexes `(tenant_id, created_at, id)` and `(project_id, created_at, id)` matching the audit readouts, with a reversible downgrade.
 - PostgreSQL data model and Alembic migrations for `users`, `tenants`, `tenant_memberships`, `projects`, `project_memberships`, and `audit_logs`, including foreign keys, composite tenant/project/user constraints, unique constraints, role/status checks and indexes. The tenant migration backfills each existing project into a separate legacy tenant and carries forward its members.
 - Generic OIDC RS256 bearer-token verification configured by HTTPS issuer, audience and JWKS URL. Tokens require signature, issuer, audience, expiry, issued-at and subject checks; multi-audience `azp` is checked; user is resolved by exact OIDC `sub` and must already be provisioned/active.
+- Membership role changes: `PATCH /api/v1/tenants/{tenant_id}/members/{member_id}` (owner/super-admin only; the tenant owner must be replaced via transfer-owner) and `PATCH /api/v1/projects/{project_id}/members/{member_id}` (project owner/super-admin only, with last-active-owner protection). Both audit `previous_role` and the new role, and are no-ops when the role is unchanged.
 - Project API: create/list/get/update; add/list/remove members; roles owner/developer/reviewer/viewer; only owner/super-admin can change project details or membership; viewers do not get member email lists; inaccessible projects return 404; final active owner cannot be removed.
 - Project and tenant mutations write audit rows in the same DB transaction. Mutating membership operations lock the project or tenant row to serialize owner-count changes/transfers.
 - Tenant API supports create/list/get/update, tenant member management and explicit owner transfer.
@@ -24,7 +25,7 @@
 | Check | Result |
 |---|---|
 | Ruff lint/format | Passed for API, tests, and the new tenant migration |
-| pytest | Passed: 89 tests, 1 skipped; SQLite async integration coverage with foreign-key enforcement includes OIDC verification, project/tenant isolation, RBAC, membership/audit, ownership protection, revocation/reactivation provisioning rules, and bounded collection/member-list pagination |
+| pytest | Passed: 91 tests, 1 skipped; SQLite async integration coverage with foreign-key enforcement includes OIDC verification, project/tenant isolation, RBAC, membership/audit, ownership protection, revocation/reactivation provisioning rules, and bounded collection/member-list pagination |
 | Alembic PostgreSQL offline migration generation | Passed for both migrations, including tenant backfill and composite constraints; generated SQL with disposable test-only environment values |
 | `npm ci --workspace @no7/dashboard` / `npm audit` | Passed; 0 reported vulnerabilities |
 | Dashboard TypeScript/Vite build | Passed |
@@ -34,6 +35,7 @@
 | Audit read indexes | Migration `20261110_03` generates both composite indexes in offline SQL, the downgrade drops them, and the model declaration is asserted by a test; the PostgreSQL CI service verifies the indexes exist after `upgrade head` |
 | Audit readout | Tenant owners see tenant and project audit rows with actor and details; plain members get 403, non-members and other tenants get 404; pagination bounds and invalid values return 422. Project audit returns only that project's rows for owners/super-admins, with 403 for project members below owner and 404 for other projects | Tenant owners see tenant and project audit rows with actor and details; plain members get 403, non-members and other tenants get 404; pagination bounds and invalid values return 422 |
 | Onboarding report/CLI | The read-only report and CLI emit validated manifest data plus detection results, reject a manifest source that resolves outside the repository, and fail with exit code 2 without writing anything |
+| Membership role changes | Tenant roles promote/demote for owner/super-admin with audit; tenant admins get 403, the owner requires transfer-owner (409), unknown members 404 and invalid roles 422. Project roles change for owners/super-admin, the last active owner cannot be demoted (409), non-owner members get 403 |
 | Auth failure throttle | 20 failed token verifications per client address within 60 seconds return 429 `too_many_authentication_failures` with `Retry-After`; success clears the counter, denied-but-known users are not counted, keys are bounded, and the window expires |
 | Auth boundary behaviour | HTTP-level tests exercise the real auth dependency: missing/Basic credentials, oversized tokens (verification never invoked), invalid tokens, JWKS outage, unverified email, unprovisioned subject and the accepted provisioned path |
 | Provisioning input validation | Malformed emails (missing/duplicate `@`, empty local or domain, empty domain labels, whitespace) and unsafe display names (over-length, control characters) are rejected before any row is written |

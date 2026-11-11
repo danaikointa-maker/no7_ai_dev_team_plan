@@ -1,5 +1,6 @@
 import asyncio
 from contextlib import asynccontextmanager
+from uuid import uuid4
 
 from httpx import ASGITransport, AsyncClient
 from no7_api import auth, main
@@ -370,5 +371,97 @@ def test_project_audit_log_is_scoped_paginated_and_owner_only() -> None:
             cross_project = await client.get(f"/api/v1/projects/{other_id}/audit")
             assert cross_project.status_code == 404
             assert cross_project.json()["detail"] == "project_not_found"
+
+    asyncio.run(scenario())
+
+
+def test_project_member_role_changes_are_owner_only_and_audited() -> None:
+    async def scenario():
+        async with project_test_app() as (
+            client,
+            active_user,
+            user_a,
+            user_b,
+            factory,
+            tenant_id,
+        ):
+            project = (
+                await client.post(
+                    "/api/v1/projects",
+                    json={"tenant_id": str(tenant_id), "name": "Roles"},
+                )
+            ).json()
+            project_id = project["id"]
+            assert (
+                await client.post(
+                    f"/api/v1/tenants/{tenant_id}/members",
+                    json={"user_id": str(user_b.id), "role": "member"},
+                )
+            ).status_code == 201
+            assert (
+                await client.post(
+                    f"/api/v1/projects/{project_id}/members",
+                    json={"user_id": str(user_b.id), "role": "viewer"},
+                )
+            ).status_code == 201
+
+            promoted = await client.patch(
+                f"/api/v1/projects/{project_id}/members/{user_b.id}",
+                json={"role": "reviewer"},
+            )
+            assert promoted.status_code == 200
+            assert promoted.json()["role"] == "reviewer"
+            assert promoted.json()["email"] == user_b.email
+
+            last_owner = await client.patch(
+                f"/api/v1/projects/{project_id}/members/{user_a.id}",
+                json={"role": "developer"},
+            )
+            assert last_owner.status_code == 409
+            assert last_owner.json()["detail"] == "project_requires_an_active_owner"
+
+            co_owner = await client.patch(
+                f"/api/v1/projects/{project_id}/members/{user_b.id}",
+                json={"role": "owner"},
+            )
+            assert co_owner.status_code == 200
+            demoted = await client.patch(
+                f"/api/v1/projects/{project_id}/members/{user_a.id}",
+                json={"role": "viewer"},
+            )
+            assert demoted.status_code == 200
+            assert demoted.json()["role"] == "viewer"
+
+            active_user["id"] = user_a.id
+            viewer_attempt = await client.patch(
+                f"/api/v1/projects/{project_id}/members/{user_b.id}",
+                json={"role": "developer"},
+            )
+            assert viewer_attempt.status_code == 403
+            assert viewer_attempt.json()["detail"] == "project_role_insufficient"
+
+            active_user["id"] = user_b.id
+            unknown = await client.patch(
+                f"/api/v1/projects/{project_id}/members/{uuid4()}",
+                json={"role": "viewer"},
+            )
+            assert unknown.status_code == 404
+            assert unknown.json()["detail"] == "project_member_not_found"
+
+            invalid = await client.patch(
+                f"/api/v1/projects/{project_id}/members/{user_b.id}",
+                json={"role": "member"},
+            )
+            assert invalid.status_code == 422
+
+            async with factory() as session:
+                audits = (
+                    await session.scalars(
+                        select(AuditLog).where(AuditLog.action == "project.member_role_changed")
+                    )
+                ).all()
+                assert len(audits) == 3
+                changes = {audit.details["role"] for audit in audits}
+                assert changes == {"reviewer", "owner", "viewer"}
 
     asyncio.run(scenario())

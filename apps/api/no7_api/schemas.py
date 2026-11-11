@@ -81,6 +81,12 @@ class TenantMemberCreate(BaseModel):
     role: Literal["admin", "member"] = "member"
 
 
+class TenantMemberRoleUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    role: Literal["admin", "member"]
+
+
 class TenantOwnershipTransfer(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -184,6 +190,12 @@ class ProjectMemberCreate(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     user_id: UUID
+    role: ProjectRole
+
+
+class ProjectMemberRoleUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     role: ProjectRole
 
 

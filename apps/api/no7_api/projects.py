@@ -23,6 +23,7 @@ from no7_api.schemas import (
     ProjectCreate,
     ProjectMemberCreate,
     ProjectMemberRead,
+    ProjectMemberRoleUpdate,
     ProjectRead,
     ProjectUpdate,
 )
@@ -319,6 +320,68 @@ async def remove_project_member(
     session.add(_audit(user, project, "project.member_removed", {"user_id": str(member_id)}))
     await session.commit()
     return Response(status_code=204)
+
+
+@router.patch("/{project_id}/members/{member_id}", response_model=ProjectMemberRead)
+async def update_project_member_role(
+    project_id: UUID,
+    member_id: UUID,
+    payload: ProjectMemberRoleUpdate,
+    session: Annotated[AsyncSession, Depends(get_db_session)],
+    user: Annotated[User, Depends(get_current_user)],
+) -> ProjectMemberRead:
+    project = await _lock_project(session, project_id)
+    await require_project_role(session, project_id, user, {"owner", "super_admin"})
+    membership = (
+        await session.execute(
+            select(ProjectMembership).where(
+                ProjectMembership.project_id == project_id,
+                ProjectMembership.user_id == member_id,
+                ProjectMembership.is_active.is_(True),
+            )
+        )
+    ).scalar_one_or_none()
+    if membership is None:
+        raise HTTPException(status_code=404, detail="project_member_not_found")
+    if membership.role == "owner" and payload.role != "owner":
+        owner_count = await session.scalar(
+            select(func.count())
+            .select_from(ProjectMembership)
+            .where(
+                ProjectMembership.tenant_id == project.tenant_id,
+                ProjectMembership.project_id == project_id,
+                ProjectMembership.role == "owner",
+                ProjectMembership.is_active.is_(True),
+            )
+        )
+        if owner_count is not None and owner_count <= 1:
+            raise HTTPException(status_code=409, detail="project_requires_an_active_owner")
+    if membership.role != payload.role:
+        previous_role = membership.role
+        membership.role = payload.role
+        session.add(
+            _audit(
+                user,
+                project,
+                "project.member_role_changed",
+                {
+                    "user_id": str(member_id),
+                    "previous_role": previous_role,
+                    "role": payload.role,
+                },
+            )
+        )
+        await session.commit()
+    member = await session.get(User, member_id)
+    if member is None:
+        raise HTTPException(status_code=404, detail="project_member_not_found")
+    return ProjectMemberRead(
+        user_id=member.id,
+        email=member.email,
+        display_name=member.display_name,
+        role=membership.role,
+        is_active=membership.is_active,
+    )
 
 
 @router.get("/{project_id}/audit", response_model=list[AuditLogRead])

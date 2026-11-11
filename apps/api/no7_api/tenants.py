@@ -22,6 +22,7 @@ from no7_api.schemas import (
     TenantCreate,
     TenantMemberCreate,
     TenantMemberRead,
+    TenantMemberRoleUpdate,
     TenantOwnershipTransfer,
     TenantRead,
     TenantUpdate,
@@ -269,6 +270,47 @@ async def remove_tenant_member(
     )
     await session.commit()
     return Response(status_code=204)
+
+
+@router.patch("/{tenant_id}/members/{member_id}", response_model=TenantMemberRead)
+async def update_tenant_member_role(
+    tenant_id: UUID,
+    member_id: UUID,
+    payload: TenantMemberRoleUpdate,
+    session: Annotated[AsyncSession, Depends(get_db_session)],
+    user: Annotated[User, Depends(get_current_user)],
+) -> TenantMemberRead:
+    tenant = await _lock_tenant(session, tenant_id)
+    await require_tenant_role(session, tenant_id, user, {"owner", "super_admin"})
+    membership = (
+        await session.execute(
+            select(TenantMembership).where(
+                TenantMembership.tenant_id == tenant_id,
+                TenantMembership.user_id == member_id,
+            )
+        )
+    ).scalar_one_or_none()
+    if membership is None or not membership.is_active:
+        raise HTTPException(status_code=404, detail="tenant_member_not_found")
+    if membership.role == "owner":
+        raise HTTPException(status_code=409, detail="transfer_tenant_owner_before_role_change")
+    if membership.role != payload.role:
+        previous_role = membership.role
+        membership.role = payload.role
+        session.add(
+            _audit(
+                user,
+                tenant,
+                "tenant.member_role_changed",
+                {
+                    "user_id": str(member_id),
+                    "previous_role": previous_role,
+                    "role": payload.role,
+                },
+            )
+        )
+        await session.commit()
+    return await _member_read(session, membership)
 
 
 @router.post("/{tenant_id}/transfer-owner", response_model=TenantMemberRead)
