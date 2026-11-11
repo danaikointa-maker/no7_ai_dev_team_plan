@@ -55,7 +55,7 @@ async def dependency_status() -> dict[str, str]:
                 database=settings.database_name,
                 timeout=1.5,
             )
-            await connection.close()
+            await connection.close(timeout=1.5)
             result["database"] = "available"
         except Exception:
             result["database"] = "unavailable"
