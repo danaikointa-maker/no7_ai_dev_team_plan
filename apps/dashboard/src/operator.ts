@@ -1,0 +1,33 @@
+// Pure helpers for the operator registry panel: no React, no DOM, so `node --test` can pin them.
+
+export type PlatformTenant = {
+  id: string
+  name: string
+  status: string
+  created_at: string
+  active_member_count: number
+  project_count: number
+}
+
+// The API answers with a stable detail code (`super_admin_required`, `invalid_identity_token`, ...).
+// Showing that code is useful; showing anything the token could leak is not.
+export function detailFrom(body: unknown, status: number): string {
+  if (body && typeof body === 'object' && 'detail' in body) {
+    const detail = (body as { detail?: unknown }).detail
+    if (typeof detail === 'string' && detail.length > 0) return detail
+  }
+  return `http_${status}`
+}
+
+// A token pasted with stray spaces or a pasted "Bearer " prefix must still work, and the result must
+// only ever carry the token in the Authorization header — never in the URL or the body.
+export function bearerHeaders(rawToken: string): Record<string, string> | null {
+  const token = rawToken.trim().replace(/^Bearer\b\s*/i, '').trim()
+  if (!token) return null
+  return { Accept: 'application/json', Authorization: `Bearer ${token}` }
+}
+
+// Anything that is not a JSON array (an HTML proxy page, an object, null) means "no rows", not a guess.
+export function registryRows(body: unknown): PlatformTenant[] {
+  return Array.isArray(body) ? (body as PlatformTenant[]) : []
+}

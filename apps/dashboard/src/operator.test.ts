@@ -1,0 +1,45 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+
+import { bearerHeaders, detailFrom, registryRows } from './operator.ts'
+
+test('detailFrom prefers the API detail code and falls back to the status', () => {
+  assert.equal(detailFrom({ detail: 'super_admin_required' }, 403), 'super_admin_required')
+  assert.equal(detailFrom({ detail: '' }, 403), 'http_403')
+  assert.equal(detailFrom({ detail: ['nested'] }, 422), 'http_422')
+  assert.equal(detailFrom('<html>proxy</html>', 200), 'http_200')
+  assert.equal(detailFrom(null, 502), 'http_502')
+})
+
+test('bearerHeaders normalises the token and keeps it in one header only', () => {
+  assert.deepEqual(bearerHeaders('  abc123  '), {
+    Accept: 'application/json',
+    Authorization: 'Bearer abc123',
+  })
+  assert.deepEqual(bearerHeaders('Bearer abc123'), {
+    Accept: 'application/json',
+    Authorization: 'Bearer abc123',
+  })
+
+  const headers = bearerHeaders('secret-token-value')
+  assert.ok(headers)
+  // exactly one header may carry the token, and it must not be a URL or body field
+  const withToken = Object.entries(headers).filter(([, value]) => value.includes('secret-token-value'))
+  assert.deepEqual(withToken.map(([name]) => name), ['Authorization'])
+  assert.equal(Object.keys(headers).length, 2)
+})
+
+test('bearerHeaders refuses an empty or whitespace-only token', () => {
+  assert.equal(bearerHeaders(''), null)
+  assert.equal(bearerHeaders('   '), null)
+  assert.equal(bearerHeaders('Bearer '), null)
+})
+
+test('registryRows only accepts a JSON array', () => {
+  assert.deepEqual(registryRows([]), [])
+  assert.deepEqual(registryRows(null), [])
+  assert.deepEqual(registryRows({ items: [] }), [])
+  assert.deepEqual(registryRows('<html>proxy</html>'), [])
+  const rows = [{ id: 'a', name: 'Tenant', status: 'active', created_at: '2026-05-01T00:00:00Z', active_member_count: 1, project_count: 2 }]
+  assert.equal(registryRows(rows).length, 1)
+})

@@ -112,6 +112,7 @@
 | Alembic PostgreSQL offline migration generation | Passed for both migrations, including tenant backfill and composite constraints; generated SQL with disposable test-only environment values |
 | `npm ci --workspace @no7/dashboard` / `npm audit` | Passed; 0 reported vulnerabilities |
 | Dashboard TypeScript/Vite build | Passed |
+| Dashboard helpers (node --test) | `detailFrom` fallbacks, `bearerHeaders` normalisation and single-header rule, and `registryRows` rejecting non-array bodies — run by `npm run dashboard:test` in the `dashboard` CI job |
 | YAML parse for Compose / CI and JSON Schema parse | Passed |
 | PostgreSQL port configuration | `NO7_DATABASE_PORT` is now a validated setting (1–65535, default 5432) used by the API engine, readiness probe and Alembic URL; tests cover the URL/readiness port and rejection of out-of-range values |
 | Onboarding manifest and inspection | Valid example manifest accepted; unsafe settings rejected (shell/deploy allow, non-HTTPS or credentialed repository URLs, absolute/drive/backslash/traversal paths, unknown fields, blank names, over-limit command lists); oversized, missing, non-mapping and symlinked manifests rejected; inspection detects ecosystems and leaves the repository tree unchanged |

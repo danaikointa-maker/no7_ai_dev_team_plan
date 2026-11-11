@@ -1,9 +1,12 @@
 {
   "name": "no7-ai-dev-team-v2",
   "private": true,
-  "workspaces": ["apps/dashboard"],
+  "workspaces": [
+    "apps/dashboard"
+  ],
   "scripts": {
     "dashboard:dev": "npm --workspace @no7/dashboard run dev",
-    "dashboard:build": "npm --workspace @no7/dashboard run build"
+    "dashboard:build": "npm --workspace @no7/dashboard run build",
+    "dashboard:test": "npm --workspace @no7/dashboard run test"
   }
 }
