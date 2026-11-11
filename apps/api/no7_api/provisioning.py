@@ -167,12 +167,7 @@ async def set_user_active(
         if guard is not None:
             raise ValueError(guard)
     if not is_active and user.global_role == "super_admin":
-        active_super_admins = await session.scalar(
-            select(func.count())
-            .select_from(User)
-            .where(User.global_role == "super_admin", User.is_active.is_(True))
-        )
-        if active_super_admins is not None and active_super_admins <= 1:
+        if await _active_super_admin_count(session) <= 1:
             raise ValueError("cannot deactivate the last active super administrator")
     user.is_active = is_active
     session.add(
@@ -180,6 +175,54 @@ async def set_user_active(
             actor_user_id,
             "account.reactivated" if is_active else "account.deactivated",
             user,
+        )
+    )
+    await session.commit()
+    await session.refresh(user)
+    return user, True
+
+
+async def _active_super_admin_count(session: AsyncSession) -> int:
+    count = await session.scalar(
+        select(func.count())
+        .select_from(User)
+        .where(User.global_role == "super_admin", User.is_active.is_(True))
+    )
+    return count or 0
+
+
+async def set_user_global_role(
+    session: AsyncSession,
+    *,
+    oidc_subject: str,
+    global_role: str,
+    actor_user_id: UUID | None = None,
+) -> tuple[User, bool]:
+    """Promote or demote a provisioned account; returns the user and whether it changed.
+
+    The platform role is the only global power in the system, so demoting the last active super
+    administrator is refused for the same reason deactivating it is: nobody could restore it.
+    """
+    if global_role not in {"user", "super_admin"}:
+        raise ValueError("global role is invalid")
+    subject = oidc_subject.strip()
+    if not subject:
+        raise ValueError("OIDC subject is required")
+    user = await session.scalar(select(User).where(User.oidc_subject == subject))
+    if user is None:
+        raise ValueError("no user is provisioned with that OIDC subject")
+    if user.global_role == global_role:
+        return user, False
+    previous_role = user.global_role
+    if previous_role == "super_admin" and await _active_super_admin_count(session) <= 1:
+        raise ValueError("cannot demote the last active super administrator")
+    user.global_role = global_role
+    session.add(
+        _account_audit(
+            actor_user_id,
+            "account.global_role_changed",
+            user,
+            {"previous_global_role": previous_role},
         )
     )
     await session.commit()
