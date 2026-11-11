@@ -27,7 +27,7 @@
 | Dashboard TypeScript/Vite build | Passed |
 | YAML parse for Compose / CI and JSON Schema parse | Passed |
 | `git diff --check` | Passed before final staging |
-| PostgreSQL 16 integration migration/backfill test | Added as a CI service-backed test; pending this branch's GitHub Actions run. It executes both Alembic revisions against legacy project, membership, and audit rows and checks the resulting tenant scope/foreign keys. Local sandbox has no PostgreSQL/Docker, so the test skips locally. |
+| PostgreSQL 16 integration migration/backfill test | Passed in GitHub Actions against an ephemeral PostgreSQL 16 service: upgrades legacy project, membership, and audit rows; verifies backfilled tenant scope and foreign-key enforcement; downgrades to the previous revision. Local sandbox has no PostgreSQL/Docker, so the test skips locally. |
 | Proxmox Compose live migration and DB concurrency checks | Not run: Docker/PostgreSQL unavailable in sandbox; target VM still requires operator-side validation |
 | Real OIDC provider, browser sign-in, Proxmox VM and Windows bridge | Not run: no provider/host details or credentials were supplied |
 
@@ -47,7 +47,7 @@
 2. Run the Compose stack and Alembic migration against PostgreSQL 16 on the dedicated Proxmox VM; verify health, rollback, backup and restore.
 3. Implement the browser OIDC sign-in/callback/session flow only after provider and redirect-origin requirements are approved; keep dashboard API calls same-origin.
 4. Define tenant invitations/provisioning, audit retention, global-admin procedures, and role lifecycle; review these API boundaries with PostgreSQL Row-Level Security as a possible defense-in-depth layer.
-5. Add PostgreSQL integration and concurrency tests (including simultaneous last-owner removal), auth rate limits and security review before connecting Windows/VS Code.
+5. Add PostgreSQL concurrency tests (including simultaneous last-owner removal), auth rate limits and security review before connecting Windows/VS Code.
 6. Add read-only repository inspection and onboarding manifest after the user selects an approved pilot repository/path.
 
 **Next safe loop:** validate migrations/Compose on the Proxmox Linux VM; then configure the approved IdP and test a provisioned user end-to-end. Keep shell/agent execution and production deployment disabled until subsequent phases pass their gates.
