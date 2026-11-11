@@ -2,7 +2,7 @@ import asyncio
 
 import pytest
 from no7_api.models import Base, Project, ProjectMembership, Tenant, TenantMembership, User
-from no7_api.provisioning import provision_user, set_user_active
+from no7_api.provisioning import list_users, provision_user, set_user_active
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
@@ -288,3 +288,67 @@ def test_deactivated_co_owner_does_not_count_as_a_successor() -> None:
         await engine.dispose()
 
     asyncio.run(scenario())
+
+
+def test_operator_can_list_provisioned_accounts_in_a_stable_order() -> None:
+    async def scenario():
+        engine = create_async_engine("sqlite+aiosqlite:///:memory:")
+        async with engine.begin() as connection:
+            await connection.run_sync(Base.metadata.create_all)
+        factory = async_sessionmaker(engine, expire_on_commit=False)
+        async with factory() as session:
+            for subject, email in (
+                ("subject-c", "c@example.test"),
+                ("subject-a", "a@example.test"),
+                ("subject-b", "b@example.test"),
+            ):
+                await provision_user(
+                    session, oidc_subject=subject, email=email, display_name=email.split("@")[0]
+                )
+            await set_user_active(session, oidc_subject="subject-b", is_active=False)
+
+            everyone = await list_users(session)
+            assert [account.email for account in everyone] == [
+                "a@example.test",
+                "b@example.test",
+                "c@example.test",
+            ]
+            assert [account.is_active for account in everyone] == [True, False, True]
+
+            window = await list_users(session, limit=1, offset=1)
+            assert [account.email for account in window] == ["b@example.test"]
+
+            for kwargs in ({"limit": 0}, {"limit": 201}, {"offset": -1}):
+                with pytest.raises(ValueError):
+                    await list_users(session, **kwargs)
+        await engine.dispose()
+
+    asyncio.run(scenario())
+
+
+def test_provisioning_cli_arg_parsing_guards_list_mode(monkeypatch) -> None:
+    import importlib.util
+    from pathlib import Path
+
+    script = Path(__file__).resolve().parents[3] / "scripts" / "provision_user.py"
+    spec = importlib.util.spec_from_file_location("no7_provision_cli", script)
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+
+    monkeypatch.setattr(
+        "sys.argv", ["provision_user.py", "--list", "--limit", "5", "--offset", "2"]
+    )
+    args = module.parse_args()
+    assert args.list is True
+    assert (args.limit, args.offset) == (5, 2)
+
+    for invalid in (
+        ["--list", "--subject", "s"],
+        ["--list", "--limit", "0"],
+        ["--list", "--offset", "-1"],
+        ["--email", "a@example.test", "--display-name", "A"],
+    ):
+        monkeypatch.setattr("sys.argv", ["provision_user.py", *invalid])
+        with pytest.raises(SystemExit):
+            module.parse_args()

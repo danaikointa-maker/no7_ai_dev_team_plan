@@ -62,6 +62,7 @@
 - **Implemented:** tenant/project member readouts report `account_active` separately from the membership flag, so deactivated accounts are visible to operators.
 - **Implemented:** `/docs`, `/redoc` and `/openapi.json` are disabled in production by default, with `NO7_EXPOSE_DOCS` as an explicit override.
 - **Implemented:** deactivation refuses to orphan a tenant or project by retiring its last active owner, mirroring the API last-owner guards.
+- **Implemented:** read-only operator account inventory (`scripts/provision_user.py --list`, bounded by `--limit`/`--offset`), usable without a working IdP.
 - **Implemented:** operator account deactivation/reactivation (`--deactivate`/`--reactivate`), with last-super-admin protection and reversible, idempotent semantics.
 - **Implemented:** access-log values derived from the request are stripped of control characters and truncated, preventing encoded-newline log forging and oversized-path log flooding.
 - **Implemented:** `?status=` filtering on `GET /api/v1/projects`, matching the tenant list filter and the project lifecycle.
