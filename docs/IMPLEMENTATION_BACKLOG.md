@@ -18,7 +18,7 @@
 | ID | งาน | Depends on | Acceptance evidence |
 |---|---|---|---|
 | P1-01 | สร้าง monorepo folders, Python/TypeScript package manifests และ pinned dependencies | P0 target selected | **Implemented**; `requirements.lock`, `requirements-dev.lock`, `package-lock.json` checked in; local install/build passed |
-| P1-02 | เพิ่ม format/lint/typecheck/unit-test commands และ shared CI checks | P1-01 | **Implemented locally**; Ruff + 7 pytest tests + TS build pass; remote CI still needs run |
+| P1-02 | เพิ่ม format/lint/typecheck/unit-test commands และ shared CI checks | P1-01 | **Implemented and enforced in CI**; Ruff lint + format check, `pip check`, pytest with a PostgreSQL 16 service, Alembic offline SQL, schema/YAML parsing and the dashboard build/audit run on every push and PR; no Python type checker is configured yet |
 | P1-03 | สร้าง config loader/validator สำหรับ team config | P1-01 | **Implemented** for example team YAML; project/model/policy config loaders remain future work |
 | P1-04 | สร้าง event contract validator จาก JSON Schema | P1-01 | **Implemented**; valid sample and unknown-field rejection tested |
 | P1-05 | สร้าง API skeleton, health/readiness, versioned OpenAPI และ safe status | P1-01 | **Implemented**; readiness fails closed and seven local tests pass; production auth/logging remain future work |
