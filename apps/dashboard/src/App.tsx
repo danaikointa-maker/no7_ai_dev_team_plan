@@ -1,6 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 
-import { bearerHeaders, detailFrom, registryRows, type PlatformTenant } from './operator.ts'
+import {
+  bearerHeaders,
+  detailFrom,
+  projectRows,
+  registryRows,
+  type PlatformTenant,
+  type ProjectRow,
+} from './operator.ts'
 
 type RuntimeStatus = {
   service: string
@@ -69,6 +76,8 @@ export default function App() {
   const [tenants, setTenants] = useState<PlatformTenant[] | null>(null)
   const [registryState, setRegistryState] = useState<RegistryState>('idle')
   const [registryError, setRegistryError] = useState<string | null>(null)
+  const [projects, setProjects] = useState<ProjectRow[] | null>(null)
+  const [projectsError, setProjectsError] = useState<string | null>(null)
 
   const loadSnapshot = useCallback(async () => {
     const [statusResult, liveResult, readyResult] = await Promise.all([
@@ -133,6 +142,21 @@ export default function App() {
       }
       setTenants(registryRows(body))
       setRegistryState('ok')
+      setProjectsError(null)
+      try {
+        const projectResponse = await fetch('/api/v1/projects?limit=50', { headers })
+        const projectText = await projectResponse.text()
+        const projectBody: unknown = projectText ? JSON.parse(projectText) : null
+        if (!projectResponse.ok) {
+          setProjects(null)
+          setProjectsError(detailFrom(projectBody, projectResponse.status))
+        } else {
+          setProjects(projectRows(projectBody))
+        }
+      } catch {
+        setProjects(null)
+        setProjectsError('network_error')
+      }
     } catch {
       // A network failure or an unparseable body: report it, never render a guess.
       setTenants(null)
@@ -161,6 +185,8 @@ export default function App() {
     setTenants(null)
     setRegistryState('idle')
     setRegistryError(null)
+    setProjects(null)
+    setProjectsError(null)
   }, [])
 
   useEffect(() => {
@@ -363,8 +389,30 @@ export default function App() {
 
         <section className="lower-grid">
           <article className="panel project-panel">
-            <div className="panel-heading"><div><h2>Projects</h2><p>Project registry will appear here</p></div><span className="count-pill">—</span></div>
-            <div className="empty-state"><span className="empty-orbit">⌂</span><strong>No projects registered</strong><p>Project onboarding is planned for Phase 2.<br />No project data is fabricated in this view.</p><span className="phase-label">AVAILABLE IN PHASE 2</span></div>
+            <div className="panel-heading"><div><h2>Projects</h2><p>GET /api/v1/projects · เฉพาะที่ token นี้มองเห็น</p></div><span className="count-pill">{projects ? projects.length : '—'}</span></div>
+            {projectsError ? (
+              <p className="registry-error" role="alert">API ปฏิเสธรายการโปรเจกต์: <code>{projectsError}</code></p>
+            ) : projects === null ? (
+              <div className="empty-state"><span className="empty-orbit">⌂</span><strong>ยังไม่ได้โหลดรายการโปรเจกต์</strong><p>ใส่ token ในแผง Operator registry ด้านบน<br />หน้านี้ไม่สร้างข้อมูลโปรเจกต์ขึ้นเอง</p><span className="phase-label">ต้องมี token</span></div>
+            ) : projects.length === 0 ? (
+              <div className="empty-state"><span className="empty-orbit">⌂</span><strong>token นี้ยังไม่เห็นโปรเจกต์ใด</strong><p>API ตอบรายการว่างสำหรับบัญชีนี้<br />ไม่ได้หมายความว่าระบบยังไม่มีโปรเจกต์</p><span className="phase-label">EMPTY FROM API</span></div>
+            ) : (
+              <table className="registry-table">
+                <thead>
+                  <tr><th scope="col">Project</th><th scope="col">Status</th><th scope="col">Role</th><th scope="col">Created</th></tr>
+                </thead>
+                <tbody>
+                  {projects.map((project) => (
+                    <tr key={project.id}>
+                      <td>{project.name}<span className="registry-id">{project.id.slice(0, 8)}</span></td>
+                      <td>{project.status}</td>
+                      <td>{project.role ?? 'tenant admin'}</td>
+                      <td>{new Date(project.created_at).toISOString().slice(0, 10)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
           </article>
           <article className="panel activity-panel">
             <div className="panel-heading"><div><h2>Recent activity</h2><p>Durable event stream · latest first</p></div><span className="phase-label">NOT CONFIGURED</span></div>

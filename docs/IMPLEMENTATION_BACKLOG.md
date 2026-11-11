@@ -69,7 +69,8 @@ Batch 5 outcome (items 20-33, all merged; every item kept the system working and
 - 34 this close-out: the queue above is complete and the next items need something from outside the repo.
 
 Batch 5 follow-ups landed after the close-out: 35 gave the dashboard its first tests (`node --test` on the
-registry helpers) and 36 added the in-memory operator token panel that reads the tenant registry.
+registry helpers), 36 added the in-memory operator token panel that reads the tenant registry, and 37 reuses
+that token for the membership-scoped Projects panel.
 
 Batch 6 needs an owner input or the target machine, in this order:
 

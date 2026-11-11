@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 
-import { bearerHeaders, detailFrom, registryRows } from './operator.ts'
+import { bearerHeaders, detailFrom, projectRows, registryRows } from './operator.ts'
 
 test('detailFrom prefers the API detail code and falls back to the status', () => {
   assert.equal(detailFrom({ detail: 'super_admin_required' }, 403), 'super_admin_required')
@@ -42,4 +42,22 @@ test('registryRows only accepts a JSON array', () => {
   assert.deepEqual(registryRows('<html>proxy</html>'), [])
   const rows = [{ id: 'a', name: 'Tenant', status: 'active', created_at: '2026-05-01T00:00:00Z', active_member_count: 1, project_count: 2 }]
   assert.equal(registryRows(rows).length, 1)
+})
+
+test('projectRows only accepts a JSON array, so a rejected call cannot look like an empty registry', () => {
+  assert.deepEqual(projectRows(null), [])
+  assert.deepEqual(projectRows({ detail: 'super_admin_required' }), [])
+  assert.deepEqual(projectRows('<html>proxy</html>'), [])
+
+  const rows = [
+    {
+      id: 'p1',
+      tenant_id: 't1',
+      name: 'Pilot project',
+      status: 'active',
+      role: 'owner',
+      created_at: '2026-05-01T00:00:00Z',
+    },
+  ]
+  assert.equal(projectRows(rows).length, 1)
 })

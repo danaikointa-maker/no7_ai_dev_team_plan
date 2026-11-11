@@ -205,6 +205,9 @@
   poll — and rejection is displayed as the API's own code. Rows show name, status, active members, projects
   and creation date exactly as returned; nothing is fabricated when the call fails. This is **not** a login
   UI and adds no session store.
+- The same in-memory token also fills the Projects panel from `GET /api/v1/projects?limit=50`, which is
+  membership-scoped, so the panel distinguishes "this token sees no projects" from "the call was rejected"
+  and never substitutes an empty table for an error.
 - The readiness panel re-reads all three endpoints every 30 seconds and stamps the time of the last
   check, because a panel that only updates on reload goes stale exactly when an operator is waiting for a
   dependency to come back; a manual refresh and the interval cannot overlap (one request pair at a time).
