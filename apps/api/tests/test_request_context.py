@@ -9,6 +9,23 @@ from no7_api import main
 HEX_ID = re.compile(r"\A[0-9a-f]{32}\Z")
 
 
+@pytest.fixture
+def access_log(caplog):
+    """Capture access records even when another component disabled existing loggers.
+
+    The PostgreSQL migration test runs Alembic's ``fileConfig``, which disables loggers that
+    already exist; that must not make these assertions order-dependent.
+    """
+    logger = logging.getLogger("no7_api.request")
+    previously_disabled = logger.disabled
+    logger.disabled = False
+    caplog.set_level(logging.INFO, logger="no7_api.request")
+    try:
+        yield caplog
+    finally:
+        logger.disabled = previously_disabled
+
+
 def request(path: str, headers: dict[str, str] | None = None):
     async def _request():
         async with AsyncClient(
@@ -20,14 +37,12 @@ def request(path: str, headers: dict[str, str] | None = None):
     return asyncio.run(_request())
 
 
-def test_every_response_carries_a_generated_request_id(caplog) -> None:
-    caplog.set_level(logging.INFO, logger="no7_api.request")
-
+def test_every_response_carries_a_generated_request_id(access_log) -> None:
     response = request("/health/live")
 
     request_id = response.headers["x-request-id"]
     assert HEX_ID.match(request_id)
-    records = [record for record in caplog.records if record.name == "no7_api.request"]
+    records = [record for record in access_log.records if record.name == "no7_api.request"]
     assert records
     record = records[-1]
     assert record.request_id == request_id
@@ -53,17 +68,15 @@ def test_client_request_ids_are_reused_only_when_they_match_the_pattern() -> Non
         assert HEX_ID.match(rejected.headers["x-request-id"])
 
 
-def test_access_log_omits_query_strings_and_records_error_status(caplog) -> None:
-    caplog.set_level(logging.INFO, logger="no7_api.request")
-
+def test_access_log_omits_query_strings_and_records_error_status(access_log) -> None:
     missing = request("/does-not-exist?token=super-secret")
     assert missing.status_code == 404
 
-    record = [entry for entry in caplog.records if entry.name == "no7_api.request"][-1]
+    record = [entry for entry in access_log.records if entry.name == "no7_api.request"][-1]
     assert record.path == "/does-not-exist"
     assert record.status == 404
-    assert "super-secret" not in caplog.text
-    assert "token=" not in caplog.text
+    assert "super-secret" not in access_log.text
+    assert "token=" not in access_log.text
 
 
 def test_oversized_body_rejection_still_reports_a_request_id() -> None:
