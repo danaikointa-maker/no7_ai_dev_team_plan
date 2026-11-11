@@ -19,6 +19,19 @@ curl -fsS http://127.0.0.1:8000/api/v1/status    # non-sensitive runtime summary
 `/health/ready` returns `503` with a `dependencies` map when a dependency is missing. Never report the
 service as ready based on `/health/live` alone.
 
+### One-command smoke check
+
+```bash
+PYTHONPATH=apps/api .venv/bin/python scripts/smoke_check.py --base-url http://127.0.0.1:8000
+PYTHONPATH=apps/api .venv/bin/python scripts/smoke_check.py --check-migrations   # needs the database
+```
+
+It prints one JSON summary and exits `1` when any check fails. It asserts `/health/live` is alive,
+`/health/ready` reports **every** dependency as `available`, `/api/v1/status` identifies the service and
+still reports `agent_execution`/`production_deployment` as `disabled` (a re-enabled switch is a failure),
+and, with `--check-migrations`, that `alembic current` equals the script head. Without
+`--check-migrations` that row is reported as `skipped`, never as `ok`.
+
 ## 2. Accounts
 
 Provisioning requires an HTTPS OIDC issuer, audience and JWKS URL to be configured first, because the

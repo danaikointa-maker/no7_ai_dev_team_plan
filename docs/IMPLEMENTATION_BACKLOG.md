@@ -38,7 +38,6 @@ Batch 3 (queued, same rules):
 12. Dashboard: surface the platform tenant registry read-only, with the same "unverified = not ready" wording.
 13. Audit: expose the account rows in the operator runbook examples once a super-admin token flow exists.
 14. Onboarding: extend the manifest schema (test commands as data only) and keep `report_version` in sync.
-15. Compose smoke script that asserts `/health/ready` and a migration head match, runnable only where Docker exists.
 -->
 
 **Progress:** project registry, tenant/workspace boundary, membership RBAC and audit foundations are implemented and locally tested; Phase 2 exit criteria are not met.
@@ -59,6 +58,8 @@ Batch 3 (queued, same rules):
 - **Implemented:** audit rows record the `request_id` of the request that produced them, correlating the audit trail with the access log.
 - **Implemented:** `?action=` filtering on the tenant and project audit readouts, validated against a strict `domain.event` pattern.
 - **Implemented:** `GET /api/v1/projects/{id}` is readable by tenant owners/admins with `role: null`, matching the tenant project listing.
+- **Implemented:** read-only smoke check (`scripts/smoke_check.py`) covering health, the disabled execution switches and the Alembic head; CI now lints all of `scripts/`.
+- **Blocked (needs the login/session UI):** the dashboard cannot show the platform tenant registry yet because the API requires a super-admin bearer token and there is no login UI; adding it before that exists would mean fabricating data, so it stays queued.
 - **Decision recorded:** ADR-006 (audit retention) is Proposed, listing the questions the owner must answer before any delete path is written.
 - **Implemented:** super-admin `GET /api/v1/platform/tenants` registry view with member/project counts and a status filter.
 - **Implemented:** versioned onboarding report (`report_version: 1`) with a documented, test-guarded shape and a `--compact` single-line mode.

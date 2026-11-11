@@ -1,0 +1,196 @@
+#!/usr/bin/env python3
+"""Read-only smoke check for a running No7 API.
+
+Prints one JSON summary and exits non-zero when anything is wrong. It never writes to the database,
+never authenticates and never fabricates a result: a check that cannot run is reported as `skipped`,
+not as `ok`.
+
+Two groups of checks:
+
+* HTTP — `/health/live`, `/health/ready` and `/api/v1/status`. `/health/ready` must report every
+  dependency as `available`; a `503` is a failure even if the process is alive.
+* Alembic — the database revision reported by `alembic current` must equal the script head.
+  This needs a reachable database, so it is optional (`--check-migrations`).
+
+Only the Python standard library and the runtime dependencies are used.
+"""
+
+import argparse
+import json
+import subprocess
+import sys
+import urllib.error
+import urllib.request
+from collections.abc import Callable
+from pathlib import Path
+from typing import Any
+
+REPO_ROOT = Path(__file__).resolve().parents[1]
+ALEMBIC_INI = REPO_ROOT / "alembic.ini"
+HTTP_TIMEOUT_SECONDS = 5.0
+COMMAND_TIMEOUT_SECONDS = 30.0
+
+Fetcher = Callable[[str], tuple[int, Any]]
+
+
+def fetch_json(url: str, timeout: float = HTTP_TIMEOUT_SECONDS) -> tuple[int, Any]:
+    """GET a JSON document. HTTP error statuses are returned, not raised."""
+    request = urllib.request.Request(url, headers={"Accept": "application/json"})
+    try:
+        with urllib.request.urlopen(request, timeout=timeout) as response:
+            return response.status, json.loads(response.read().decode("utf-8") or "{}")
+    except urllib.error.HTTPError as error:  # a 503 readiness response is still a real answer
+        body = error.read().decode("utf-8", errors="replace")
+        try:
+            payload = json.loads(body or "{}")
+        except json.JSONDecodeError:
+            payload = {"raw": body[:200]}
+        return error.code, payload
+
+
+def _check(name: str, ok: bool, detail: str) -> dict[str, str]:
+    return {"name": name, "status": "ok" if ok else "failed", "detail": detail}
+
+
+def check_http(base_url: str, fetch: Fetcher | None = None) -> list[dict[str, str]]:
+    fetch = fetch or fetch_json
+    base = base_url.rstrip("/")
+    results: list[dict[str, str]] = []
+
+    status, payload = fetch(f"{base}/health/live")
+    results.append(
+        _check(
+            "health_live",
+            status == 200 and payload.get("status") == "alive",
+            f"http {status} status={payload.get('status')!r}",
+        )
+    )
+
+    status, payload = fetch(f"{base}/health/ready")
+    dependencies = payload.get("dependencies") or {}
+    unavailable = sorted(name for name, value in dependencies.items() if value != "available")
+    results.append(
+        _check(
+            "health_ready",
+            status == 200 and not unavailable,
+            f"http {status} unavailable={unavailable or 'none'}",
+        )
+    )
+
+    status, payload = fetch(f"{base}/api/v1/status")
+    results.append(
+        _check(
+            "api_status",
+            status == 200 and payload.get("service") == "no7-api",
+            f"http {status} service={payload.get('service')!r}",
+        )
+    )
+    results.append(
+        _check(
+            "execution_disabled",
+            payload.get("agent_execution") == "disabled"
+            and payload.get("production_deployment") == "disabled",
+            f"agent_execution={payload.get('agent_execution')!r} "
+            f"production_deployment={payload.get('production_deployment')!r}",
+        )
+    )
+    return results
+
+
+def script_head() -> str | None:
+    """Read the head revision from the migration scripts; no database connection is opened."""
+    sys.path.insert(0, str(REPO_ROOT / "apps" / "api"))
+    try:
+        from alembic.config import Config
+        from alembic.script import ScriptDirectory
+    finally:
+        sys.path.pop(0)
+    return ScriptDirectory.from_config(Config(str(ALEMBIC_INI))).get_current_head()
+
+
+def database_revision(runner: Callable[..., subprocess.CompletedProcess] = subprocess.run) -> str:
+    """Ask Alembic which revision the database is on (`alembic current`)."""
+    try:
+        result = runner(
+            [sys.executable, "-m", "alembic", "current"],
+            cwd=str(REPO_ROOT),
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=COMMAND_TIMEOUT_SECONDS,
+        )
+    except subprocess.TimeoutExpired as error:
+        raise RuntimeError("alembic current timed out") from error
+    if result.returncode != 0:
+        message = (result.stderr or "").strip().splitlines()
+        raise RuntimeError(f"alembic current failed: {message[-1] if message else 'unknown error'}")
+    revision = (result.stdout or "").strip().splitlines()
+    if not revision:
+        raise RuntimeError("alembic current reported no revision (database is not migrated)")
+    return revision[-1].split(" ")[0]
+
+
+def check_migrations(
+    head: str | None,
+    current: str,
+) -> list[dict[str, str]]:
+    if head is None:
+        return [{"name": "alembic_head", "status": "failed", "detail": "no head revision found"}]
+    return [
+        _check(
+            "migrations_at_head",
+            current == head,
+            f"database={current} head={head}",
+        )
+    ]
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--base-url",
+        default="http://127.0.0.1:8000",
+        help="API base URL (default: http://127.0.0.1:8000)",
+    )
+    parser.add_argument(
+        "--check-migrations",
+        action="store_true",
+        help="also require the database revision to equal the Alembic head (needs a database)",
+    )
+    return parser
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = build_parser().parse_args(argv)
+    checks = check_http(args.base_url)
+    if args.check_migrations:
+        try:
+            checks.extend(check_migrations(script_head(), database_revision()))
+        except (OSError, RuntimeError, ValueError) as error:
+            checks.append({"name": "migrations_at_head", "status": "failed", "detail": str(error)})
+    else:
+        checks.append(
+            {
+                "name": "migrations_at_head",
+                "status": "skipped",
+                "detail": "--check-migrations was not requested",
+            }
+        )
+
+    ok = all(check["status"] in {"ok", "skipped"} for check in checks)
+    print(
+        json.dumps(
+            {
+                "ok": ok,
+                "base_url": args.base_url,
+                "checks": checks,
+            },
+            indent=2,
+            sort_keys=True,
+        )
+    )
+    return 0 if ok else 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
