@@ -21,6 +21,8 @@ SETTINGS_ENV = {f"NO7_{name.upper()}" for name in Settings.model_fields}
 COMPOSE_ONLY_ENV = {"NO7_POSTGRES_PASSWORD"}
 # `NO7_API` is a shell variable in the runbook (`$NO7_API/api/v1/...`), not configuration.
 SHELL_VARIABLES = {"NO7_API"}
+# Switches the test suite reads, not the application: an operator may be told how to turn them on.
+TEST_ONLY_VARIABLES = {"NO7_TEST_POSTGRES", "NO7_TEST_REDIS", "NO7_TEST_REDIS_URL"}
 # Documents an operator acts on. Historical reports and blueprints are allowed to discuss
 # hypothetical variables, so they are out of scope here.
 OPERATIONAL_DOCS = (
@@ -133,7 +135,7 @@ def test_no_operational_document_names_an_unknown_setting() -> None:
         text = operational_text(document)
         # A name ending in `_` is a wildcard such as `NO7_OIDC_*`, not a variable.
         named = {name for name in ENV_VAR.findall(text) if not name.endswith("_")}
-        extra = named - SETTINGS_ENV - COMPOSE_ONLY_ENV - SHELL_VARIABLES
+        extra = named - SETTINGS_ENV - COMPOSE_ONLY_ENV - SHELL_VARIABLES - TEST_ONLY_VARIABLES
         if extra:
             unknown[document] = extra
 

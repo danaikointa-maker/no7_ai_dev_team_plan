@@ -233,6 +233,10 @@ INFO no7_api.startup auth_failure_limiter backend=redis
 - `backend=in_process` — each process counts on its own, so N processes allow roughly N× the failures
   (20 failures / 60 s per client address by default). Fine for a single process, not for a scaled one.
 
+The Redis path is exercised against a real `redis:7-alpine` service in CI (`NO7_TEST_REDIS=1`): hashed keys,
+a TTL set once per window, two clients sharing one window, a success clearing both, and a refused connection
+falling back without raising. That still does not prove the target VM — check the startup line there.
+
 If Redis becomes unreachable while `backend=redis`, the limiter falls back to the in-process counter and logs
 `failure_limiter_fallback_backend=redis` at most once a minute: requests are still throttled, none are let
 through. Investigate with `GET /health/ready` (the `redis` dependency will read `unavailable`).

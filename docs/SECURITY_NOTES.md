@@ -50,10 +50,12 @@ the probe cannot create data even when the deployment is broken.
 - **A real identity provider and browser sign-in.** The API verifies bearer tokens, but no IdP has been
   configured and there is no login page or session store, so nobody can sign in yet. The dashboard can send a
   token an operator pastes into it (memory only), which is a manual step, not sign-in.
-- **A distributed rate limiter that has been run against a real Redis.** The Redis-backed limiter exists and
-  is selected whenever `NO7_REDIS_URL` is set (`auth_failure_limiter backend=redis` at startup), but it has
-  only been unit-tested with a fake client — no Redis has been reachable in this sandbox. Until it is proven
-  on the target, assume the per-process figure. The old note stands for the in-process path: more than one
+- **A distributed rate limiter on the target VM.** The Redis-backed limiter is selected whenever
+  `NO7_REDIS_URL` is set (`auth_failure_limiter backend=redis` at startup), and CI now runs it against a real
+  `redis:7-alpine` service (`NO7_TEST_REDIS=1`): hashed keys, a TTL on the counter, one window shared by two
+  clients, a success clearing it for both, and a refused connection degrading to the in-process limiter. What is
+  still missing is the target: nobody has seen `backend=redis` on the Proxmox VM, so until then assume the
+  per-process figure there. The old note stands for the in-process path: more than one
   API process needs the shared store,
   counter **and** an agreed trusted-proxy header, otherwise every client behind a proxy collapses into one
   key. Neither exists; see `docs/IMPLEMENTATION_BACKLOG.md` blocker 5.
