@@ -226,6 +226,7 @@ def test_unreachable_api_is_one_failed_check_not_a_traceback(capsys, monkeypatch
     assert [check["name"] for check in payload["checks"]] == [
         "http_reachable",
         "fail_closed_me",  # skipped, because --check-fail-closed was not requested
+        "metrics_endpoint",  # skipped, because --check-metrics was not requested
         "dashboard_page",  # skipped, because --check-dashboard was not requested
         "migrations_at_head",
     ]
@@ -426,3 +427,45 @@ def test_dashboard_check_reports_a_wrong_route_and_a_broken_proxy() -> None:
     assert by_name["dashboard_page"]["status"] == "ok"
     assert by_name["dashboard_api_proxy"]["status"] == "failed"
     assert "http 500" in by_name["dashboard_api_proxy"]["detail"]
+
+
+METRICS_BODY = (
+    "# HELP no7_http_requests_total Requests handled, by response status class.\n"
+    "# TYPE no7_http_requests_total counter\n"
+    'no7_http_requests_total{class="2xx"} 3\n'
+    "# HELP no7_auth_failures_total Authn/authz refusals by reason code.\n"
+    "# TYPE no7_auth_failures_total counter\n"
+    "# TYPE no7_auth_failure_limiter gauge\n"
+    'no7_auth_failure_limiter{backend="redis"} 1\n'
+)
+
+
+def metrics_fetch(status: int, body: str):
+    def fetch(url: str):
+        assert url.endswith("/metrics"), url
+        return status, body
+
+    return fetch
+
+
+def test_metrics_check_passes_when_every_documented_counter_is_there() -> None:
+    module = load_smoke_check()
+    checks = module.check_metrics(
+        "http://api.test", fetch_text_url=metrics_fetch(200, METRICS_BODY)
+    )
+    assert [check["status"] for check in checks] == ["ok"]
+
+
+def test_metrics_check_names_a_missing_counter() -> None:
+    module = load_smoke_check()
+    body = METRICS_BODY.replace("# TYPE no7_auth_failures_total counter\n", "")
+    checks = module.check_metrics("http://api.test", fetch_text_url=metrics_fetch(200, body))
+    assert checks[0]["status"] == "failed"
+    assert "no7_auth_failures_total" in checks[0]["detail"]
+
+
+def test_metrics_check_explains_the_production_404() -> None:
+    module = load_smoke_check()
+    checks = module.check_metrics("http://api.test", fetch_text_url=metrics_fetch(404, ""))
+    assert checks[0]["status"] == "failed"
+    assert "NO7_METRICS_ENABLED" in checks[0]["detail"]
