@@ -183,6 +183,9 @@ Rules the CLI enforces today:
 
 ```bash
 PYTHONPATH=apps/api .venv/bin/python scripts/db_maintenance.py audit-age --older-than-days 365
+
+# What a cutoff would actually touch, month by month and by subject, before anyone decides:
+PYTHONPATH=apps/api .venv/bin/python scripts/db_maintenance.py audit-retention-plan --older-than-days 365
 ```
 
 Read-only: it prints `total`, `older_than_days`, `older_than_cutoff`, `oldest` and `newest` for `audit_logs`

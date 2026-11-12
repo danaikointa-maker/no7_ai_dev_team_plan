@@ -397,3 +397,113 @@ def test_audit_age_rejects_a_bad_cutoff_and_surfaces_failures() -> None:
 
     with pytest.raises(RuntimeError, match="unexpected shape"):
         db_maintenance.audit_age(runner=odd_runner)
+
+
+def test_the_retention_plan_is_read_only_and_totals_its_buckets() -> None:
+    from no7_api import db_maintenance
+
+    seen: list[list[str]] = []
+
+    def runner(command, **kwargs):
+        seen.append(command)
+        assert kwargs["capture_output"] is True
+        # A real psql answer: month | resource_type | rows | rows with a request_id.
+        return subprocess.CompletedProcess(
+            command,
+            0,
+            stdout=("2024-01-01|tenant|40|38\n2024-01-01|project|60|59\n2024-02-01|tenant|5|0\n"),
+            stderr="",
+        )
+
+    plan = db_maintenance.audit_retention_plan(older_than_days=365, runner=runner)
+
+    assert plan["older_than_days"] == "365"
+    assert plan["buckets"] == 3
+    assert plan["rows"] == "105"
+    assert plan["with_request_id"] == "97"
+    assert plan["months"][0] == {
+        "month": "2024-01-01",
+        "resource_type": "tenant",
+        "rows": "40",
+        "with_request_id": "38",
+    }
+
+    command = seen[0]
+    assert "psql" in command
+    assert "--set=days=365" in command
+    sql = next(part for part in command if part.startswith("--command=")).upper()
+    for verb in ("DELETE", "UPDATE", "DROP", "TRUNCATE", "INSERT"):
+        assert verb not in sql, verb
+    # The decision needs shape, not just a total: month and subject are grouped.
+    assert "DATE_TRUNC" in sql
+    assert "RESOURCE_TYPE" in sql
+    assert "REQUEST_ID" in sql
+
+
+def test_the_retention_plan_rejects_a_bad_cutoff_and_surfaces_failures() -> None:
+    from no7_api import db_maintenance
+
+    with pytest.raises(ValueError, match="at least 1"):
+        db_maintenance.audit_retention_plan(older_than_days=0, runner=lambda *a, **k: None)
+
+    def failing_runner(command, **kwargs):
+        return subprocess.CompletedProcess(command, 1, stdout="", stderr="permission denied")
+
+    with pytest.raises(RuntimeError, match="permission denied"):
+        db_maintenance.audit_retention_plan(runner=failing_runner)
+
+    def odd_runner(command, **kwargs):
+        return subprocess.CompletedProcess(command, 0, stdout="2024-01-01|tenant|40\n", stderr="")
+
+    with pytest.raises(RuntimeError, match="unexpected shape"):
+        db_maintenance.audit_retention_plan(runner=odd_runner)
+
+    def text_runner(command, **kwargs):
+        return subprocess.CompletedProcess(
+            command, 0, stdout="2024-01-01|tenant|many|1\n", stderr=""
+        )
+
+    with pytest.raises(RuntimeError, match="non-numeric"):
+        db_maintenance.audit_retention_plan(runner=text_runner)
+
+
+def test_the_retention_plan_command_prints_buckets_and_says_nothing_was_deleted(
+    capsys, monkeypatch
+) -> None:
+    module = load_cli()
+
+    monkeypatch.setattr(
+        module,
+        "audit_retention_plan",
+        lambda older_than_days: {
+            "older_than_days": str(older_than_days),
+            "buckets": 1,
+            "rows": "100",
+            "with_request_id": "97",
+            "months": [
+                {
+                    "month": "2024-01-01",
+                    "resource_type": "tenant",
+                    "rows": "100",
+                    "with_request_id": "97",
+                }
+            ],
+        },
+    )
+
+    assert module.main(["audit-retention-plan", "--older-than-days", "400"]) == 0
+    out = capsys.readouterr().out
+    assert "rows=100" in out and "with_request_id=97" in out
+    assert "2024-01-01" in out and "tenant" in out
+    assert "Read-only: nothing was deleted" in out
+
+
+def load_cli():
+    import importlib.util
+
+    script = Path(__file__).resolve().parents[3] / "scripts" / "db_maintenance.py"
+    spec = importlib.util.spec_from_file_location("no7_db_maintenance_cli_plan", script)
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module

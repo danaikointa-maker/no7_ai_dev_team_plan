@@ -5,7 +5,13 @@ import argparse
 import sys
 from pathlib import Path
 
-from no7_api.db_maintenance import audit_age, create_backup, restore_backup, verify_backup
+from no7_api.db_maintenance import (
+    audit_age,
+    audit_retention_plan,
+    create_backup,
+    restore_backup,
+    verify_backup,
+)
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -46,6 +52,17 @@ def build_parser() -> argparse.ArgumentParser:
         default=365,
         help="cutoff in days, at least 1 (default: 365)",
     )
+
+    plan = commands.add_parser(
+        "audit-retention-plan",
+        help="read-only month-by-month view of a retention cutoff (deletes nothing)",
+    )
+    plan.add_argument(
+        "--older-than-days",
+        type=int,
+        default=365,
+        help="cutoff in days, at least 1 (default: 365)",
+    )
     return parser
 
 
@@ -67,6 +84,21 @@ def main(argv: list[str] | None = None) -> int:
                 f"older_than_cutoff={report['older_than_cutoff']} "
                 f"oldest={report['oldest']} newest={report['newest']}"
             )
+            print("Read-only: nothing was deleted. See docs/ARCHITECTURE_DECISIONS.md (ADR-006).")
+            return 0
+
+        if args.command == "audit-retention-plan":
+            plan = audit_retention_plan(older_than_days=args.older_than_days)
+            print(
+                "audit_logs older than "
+                f"{plan['older_than_days']} days: rows={plan['rows']} "
+                f"with_request_id={plan['with_request_id']} buckets={plan['buckets']}"
+            )
+            for bucket in plan["months"]:
+                print(
+                    f"  {bucket['month']}  {bucket['resource_type']:<8} "
+                    f"rows={bucket['rows']:>8}  with_request_id={bucket['with_request_id']:>8}"
+                )
             print("Read-only: nothing was deleted. See docs/ARCHITECTURE_DECISIONS.md (ADR-006).")
             return 0
 

@@ -127,6 +127,94 @@ FROM audit_logs;
 """
 
 
+# The grouping a retention decision needs: how much a cutoff would affect, split by month and by
+# subject. Read-only by construction: no DELETE/UPDATE/DROP appears in the statement.
+AUDIT_RETENTION_QUERY = """
+SELECT
+    date_trunc('month', created_at)::date::text AS month,
+    coalesce(resource_type, 'none') AS resource_type,
+    count(*) AS rows,
+    count(*) FILTER (WHERE details ? 'request_id') AS with_request_id
+FROM audit_logs
+WHERE created_at < now() - make_interval(days => :days)
+GROUP BY 1, 2
+ORDER BY 1, 2;
+"""
+
+
+def audit_retention_plan(
+    *,
+    older_than_days: int = 365,
+    runner: CommandRunner = subprocess.run,
+) -> dict[str, object]:
+    """Read-only plan for ADR-006: what a retention cutoff would touch, month by month.
+
+    `audit_age` answers "how many rows are older than N days". A decision also needs shape: which
+    months carry the weight, what the rows are about (`resource_type`) and how many still hold a
+    `request_id` that ties them to an access-log line. Nothing is deleted, no row content is
+    printed, and the cutoff travels as a psql variable, never inside the SQL text.
+    """
+    if older_than_days < 1:
+        raise ValueError("older_than_days must be at least 1")
+
+    try:
+        result = runner(
+            _compose_exec(
+                "psql",
+                "--username=no7",
+                f"--dbname={DATABASE_NAME}",
+                "--no-psqlrc",
+                "--quiet",
+                "--tuples-only",
+                "--field-separator=|",
+                "--set=days=" + str(older_than_days),
+                "--command=" + AUDIT_RETENTION_QUERY.strip(),
+            ),
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=COMMAND_TIMEOUT_SECONDS,
+        )
+    except subprocess.TimeoutExpired as error:
+        raise RuntimeError("audit retention query timed out") from error
+    if result.returncode != 0:
+        message = (result.stderr or "").strip().splitlines()
+        raise RuntimeError(
+            f"audit retention query failed: {message[-1] if message else 'unknown error'}"
+        )
+
+    months: list[dict[str, str]] = []
+    for line in (result.stdout or "").splitlines():
+        if not line.strip():
+            continue
+        fields = [field.strip() for field in line.split("|")]
+        if len(fields) != 4:
+            raise RuntimeError("audit retention query returned an unexpected shape")
+        month, resource_type, rows, with_request_id = fields
+        months.append(
+            {
+                "month": month,
+                "resource_type": resource_type,
+                "rows": rows,
+                "with_request_id": with_request_id,
+            }
+        )
+
+    def total(key: str) -> int:
+        try:
+            return sum(int(row[key]) for row in months)
+        except ValueError as error:
+            raise RuntimeError("audit retention query returned a non-numeric count") from error
+
+    return {
+        "older_than_days": str(older_than_days),
+        "buckets": len(months),
+        "rows": str(total("rows")),
+        "with_request_id": str(total("with_request_id")),
+        "months": months,
+    }
+
+
 def audit_age(
     *,
     older_than_days: int = 365,
