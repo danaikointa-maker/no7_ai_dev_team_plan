@@ -145,6 +145,15 @@ undocumented and is now written down. The README gained a fourteenth diagram: ba
 with the two free stop points and the single step that changes the database. No exit row moves — the drill
 still needs the target machine.
 
+Item 57 closed the documentation family with the onboarding page: `test_onboarding_docs_claims.py` pins
+`docs/PROJECT_ONBOARDING.md` to `onboarding.py` and `config/project-manifest.schema.json` — the 32 KiB cap,
+the `.no7/project.yaml` path, the loaded schema file, the report shape against the page's JSON example, the
+schema bounds the page quotes, and the `deny` constants — while `SECURITY_NOTES.md` must keep quoting the same
+size limit. The README gained a fifteenth diagram: what onboarding reads, what it refuses, and the two things
+it deliberately does not do (call a model, execute `execution.test_commands`). The three operator pages that
+quote numbers (runbook, backup, onboarding) now each have a test that fails when those numbers stop matching
+the code. No exit row moves.
+
 Batch 6 needs an owner input or the target machine, in this order:
 
 1. OIDC provider, client audience and credentials, then the browser login/session UI. The dashboard registry
