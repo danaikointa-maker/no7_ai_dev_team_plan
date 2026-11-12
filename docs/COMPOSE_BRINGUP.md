@@ -7,6 +7,20 @@ This page is the copy-paste sequence for starting the development stack on the a
 3. `scripts/smoke_check.py --check-migrations` (run inside the api container: proves readiness and that the
    schema is at head, with the container's own database settings).
 
+Step 0 is a read-only preflight, because the usual reason step 1 fails is boring: a missing path, a `.env`
+that is world-readable or short of a variable the compose file refuses to default, or Docker installed without
+the Compose v2 plugin.
+
+```bash
+PYTHONPATH=apps/api .venv/bin/python scripts/preflight.py
+```
+
+It prints one row per check (`repository`, `compose_file`, `env_file`, `docker`, `docker_compose`, `backups`,
+`migrations`) and exits `1` when any row failed. The required variable names are read out of
+`infra/compose.yaml` itself (`${NAME:?...}`), so this list cannot drift from the file the stack runs, and no
+value is ever printed — only names. `migrations` is `skipped` on purpose: it needs the stack, which is step 3.
+Passing preflight proves nothing about the target; it only says the preconditions are ready.
+
 The same order as a diagram — every "no" branch sends you back to the failing gate, never past it:
 
 ```mermaid

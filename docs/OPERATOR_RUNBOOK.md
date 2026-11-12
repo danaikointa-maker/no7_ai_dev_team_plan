@@ -397,6 +397,24 @@ newest dump, dumps older than the cutoff, dumps readable by group or others, fil
 archives, unreadable files and `*.dump` symlinks — and exits `1` on those problems, so an over-shared or
 truncated dump is caught before it is copied or restored.
 
+## Before a bring-up on the target VM
+
+`scripts/preflight.py` is the cheap, read-only go/no-go that runs *before* anything starts. Every row is a
+question that otherwise costs an afternoon:
+
+| Row | Question | What a failure means |
+| --- | --- | --- |
+| `repository` | Are `infra/compose.yaml`, `apps/api/Dockerfile`, `infra/migrations` and `alembic.ini` present? | The checkout is incomplete or you are not in the repository root |
+| `compose_file` | Does `yaml.safe_load` accept it, and which services does it declare? | A YAML error, or an empty `services:` map |
+| `env_file` | Does `.env` exist with mode `600`, and does it define every `${NAME:?...}` the compose file demands? | The missing names are printed; values never are |
+| `docker`, `docker_compose` | Do `docker --version` and `docker compose version` answer? | Docker is absent, or only Compose v1 is installed |
+| `backups` | Does the dump directory hold anything that should not be trusted? | Names the dump that is over-shared, not an archive, unreadable or a symlink |
+| `migrations` | Deliberately `skipped`: this needs the stack | Run `scripts/smoke_check.py --check-migrations` after step 3 of the bring-up |
+
+Add `--json` for a single object (exit code still carries the verdict). `--env-file`, `--compose-file` and
+`--backup-directory` point the checks elsewhere, which is how the tests run them against a fake repository.
+Preflight is read-only: it starts no container, writes nothing and proves nothing about the target.
+
 ## 5. Known gaps (do not claim these are done)
 
 The enforced controls, their code locations and this same gap list are collected in
