@@ -48,7 +48,7 @@ PYTHONPATH=apps/api .venv/bin/python scripts/smoke_check.py \
   --check-dashboard --dashboard-url http://127.0.0.1:5173
 
 # 4) ทดสอบ
-.venv/bin/python -m pytest -q                    # 331 tests, 1 skipped without PostgreSQL
+.venv/bin/python -m pytest -q                    # 336 tests, 1 skipped without PostgreSQL
 npm run dashboard:test                           # 51 tests
 ```
 
@@ -60,7 +60,7 @@ npm run dashboard:test                           # 51 tests
 | คำถาม | คำตอบสั้น ๆ |
 | --- | --- |
 | นี่คืออะไร | ฐานราก (foundation) ของแพลตฟอร์มจัดการหลายโปรเจกต์ + ทีม AI: identity, tenant/workspace, project registry, สิทธิ์, audit, dashboard, limiter, metrics และเครื่องมือ operator |
-| สถานะ | Phase 1 foundation เสร็จ + Phase 2 ส่วน registry/RBAC/OIDC/audit เสร็จและทดสอบในเครื่อง (331 tests) |
+| สถานะ | Phase 1 foundation เสร็จ + Phase 2 ส่วน registry/RBAC/OIDC/audit เสร็จและทดสอบในเครื่อง (336 tests) |
 | ยังไม่มีอะไร | worker/orchestration, หน้า login/session, Compose ที่ยืนยันแล้วบน Proxmox, TLS/reverse proxy, metrics backend, log shipping, RLS, retention |
 | รันที่ไหนได้ | Linux VM (แนะนำ); ทุกพอร์ตผูกกับ loopback เท่านั้น — **ห้ามเปิดสู่อินเทอร์เน็ต** |
 | ใครใช้ไฟล์นี้ | operator ที่ต้องดูแล stack, developer ที่จะทำ Phase ถัดไป, และเจ้าของระบบที่ต้องอนุมัติ ADR |
@@ -383,7 +383,7 @@ PYTHONPATH=apps/api .venv/bin/python scripts/db_maintenance.py audit-age --older
 # 7) ถ้าจะตัดสินใจเก็บนานเท่าใด: ดูรายเดือน/ราย resource_type/แถวที่มี request_id (ยังไม่ลบอะไร)
 PYTHONPATH=apps/api .venv/bin/python scripts/db_maintenance.py audit-retention-plan --older-than-days 365 --json
 
-# 8) drill การกู้คืน: restore ลงฐานข้อมูลชั่วคราวแล้วเทียบจำนวนแถว (ฐานจริงถูกอ่านเท่านั้น)
+# 8) drill การกู้คืน: restore ลงฐานข้อมูลชั่วคราวแล้วเทียบจำนวนแถว + alembic_version (ฐานจริงถูกอ่านเท่านั้น)
 PYTHONPATH=apps/api .venv/bin/python scripts/db_maintenance.py restore-drill --backup /backups/no7-manual.dump \
   --report /backups/drill-2026-11-10.json
 
@@ -397,9 +397,14 @@ PYTHONPATH=apps/api .venv/bin/python scripts/db_maintenance.py list-backups --di
 (ค่าเริ่มต้น `backups/no7-<UTC timestamp>.dump`) — `test_operator_surface.py` ตรวจว่าทุกธงที่เอกสาร
 บอกให้ใช้มีอยู่จริงในสคริปต์ และทุกธงในสคริปต์มีที่ไหนสักแห่งในเอกสารที่บอกวิธีใช้
 
+`restore-drill` ไม่ได้เทียบแค่จำนวนแถว: มันอ่าน `alembic_version` ของฐานจริงและของฐานชั่วคราวด้วย แล้วรายงาน
+`live_revision` / `restored_revision` / `schema_matched` — เพราะ dump ที่ถ่ายก่อน migration อาจมีจำนวนแถวตรงเป๊ะ
+แต่ schema ที่กู้กลับมาใช้กับโค้ดปัจจุบันไม่ได้ และถ้าอ่าน revision ไม่ได้ (ไม่มีตาราง `alembic_version`)
+ผลคือ `schema_matched: false` ไม่ใช่ "ผ่าน" — คำสั่งจะ exit 1 พร้อมข้อความ "Schema revisions differ"
+
 `--report PATH` ของ `restore-drill` เขียนผล drill เป็นไฟล์ JSON หลักฐาน (mode 0600) ที่เก็บไว้นอก Git
-ข้าง ๆ dump: มี `report_version`, `tool`, `recorded_at`, path ของ dump, ตัวเลข `live`/`restored` ทั้งสามตาราง
-และ `matched` — ไฟล์นี้ **ไม่ถูกเขียนทับ** ถ้า path มีอยู่แล้ว คำสั่งจะจบด้วย exit 2 และบอกว่าไม่ยอมทับ
+ข้าง ๆ dump: มี `report_version`, `tool`, `recorded_at`, path ของ dump, ตัวเลข `live`/`restored` ทั้งสามตาราง,
+`live_revision`/`restored_revision`/`schema_matched` และ `matched` — ไฟล์นี้ **ไม่ถูกเขียนทับ** ถ้า path มีอยู่แล้ว คำสั่งจะจบด้วย exit 2 และบอกว่าไม่ยอมทับ
 หลักฐานเดิม และกรณีจำนวนแถวไม่ตรงก็ยังเขียนไฟล์ไว้ (พร้อม exit 1) เพราะหลักฐานว่า backup ไม่ reproduce
 ฐานจริงคือสิ่งที่ต้องเก็บไว้ ไม่ใช่สิ่งที่ต้องกลบ
 
@@ -430,7 +435,8 @@ flowchart TD
 
 อ่านภาพที่ 7: มีสองจุดที่ **หยุดได้ฟรี** (ตรวจ dump, และ `restore` แบบไม่ใส่ `--apply`) และมีจุดเดียวที่
 เปลี่ยนฐานข้อมูลจริง (`--apply --confirm-database no7`) ซึ่งอยู่ใน transaction เดียวจึงย้อนกลับได้ทั้งก้อน —
-และตั้งแต่ไอเท็ม 79 มีคำสั่ง `restore-drill` ที่ทำ drill ให้อัตโนมัติ (restore ลงฐานชั่วคราว + เทียบจำนวนแถว) แต่ยังไม่มีใครเคยรันบนเครื่องเป้าหมาย (`docs/DEV_DATABASE_BACKUP.md` บอกไว้ตรง ๆ)
+และตั้งแต่ไอเท็ม 79 มีคำสั่ง `restore-drill` ที่ทำ drill ให้อัตโนมัติ (restore ลงฐานชั่วคราว + เทียบจำนวนแถว
++ เทียบ `alembic_version` สองฝั่ง) แต่ยังไม่มีใครเคยรันบนเครื่องเป้าหมาย (`docs/DEV_DATABASE_BACKUP.md` บอกไว้ตรง ๆ)
 
 **ภาพที่ 8 — ตรวจ dump อย่างเดียวไม่พอ: drill ที่พิสูจน์ว่าข้อมูลกลับมา**
 
@@ -441,20 +447,20 @@ flowchart TD
     dump -->|"มี"| guard{"ฐานจริงมีข้อมูลไหม"}
     take --> guard
     guard -->|"ว่าง"| refuse(["หยุด: drill กับฐานว่างไม่พิสูจน์อะไร"])
-    guard -->|"มี"| counts["นับ tenants · projects · audit_logs<br/>จากฐานจริง (อ่านเท่านั้น)"]
+    guard -->|"มี"| counts["นับ tenants · projects · audit_logs<br/>และอ่าน alembic_version จากฐานจริง (อ่านเท่านั้น)"]
     counts --> drop["DROP DATABASE IF EXISTS no7_restore_drill"]
     drop --> create["CREATE DATABASE no7_restore_drill"]
     create --> restore["pg_restore --exit-on-error --single-transaction<br/>--dbname=no7_restore_drill"]
-    restore --> recount["นับสามตารางเดิมในฐานชั่วคราว"]
+    restore --> recount["นับสามตารางเดิม + อ่าน alembic_version<br/>ในฐานชั่วคราว"]
     recount --> cleanup["finally: DROP ฐานชั่วคราวอีกครั้ง<br/>(ล้มกลางทางก็ยังล้าง)"]
-    cleanup --> compare{"ตัวเลขตรงกันไหม"}
+    cleanup --> compare{"แถวและ schema ตรงกันไหม"}
     compare -->|"ตรง"| evidence{"ระบุ --report PATH ไหม"}
     compare -->|"ไม่ตรง"| evidence
     evidence -->|"ระบุ"| save["เขียน JSON หลักฐาน mode 0600<br/>ไฟล์มีอยู่แล้ว = exit 2 ไม่ยอมทับ"]
     evidence -->|"ไม่ระบุ"| verdict{"ผล drill"}
     save --> verdict
     verdict -->|"ตรง"| ok(["exit 0 — เก็บตัวเลขหรือไฟล์ JSON คู่กับ path ของ dump"])
-    verdict -->|"ไม่ตรง"| fail(["exit 1 — backup ไม่ reproduce ฐานจริง (ยังเขียนหลักฐานไว้)"])
+    verdict -->|"ไม่ตรง"| fail(["exit 1 — แถวหรือ revision ไม่ตรง (ยังเขียนหลักฐานไว้)"])
 ```
 
 อ่านภาพที่ 8: ฐานจริงถูก **อ่านเท่านั้น** (dump + นับแถว) การเขียนทั้งหมดเกิดในฐานชั่วคราวที่ถูกล้างทิ้ง
@@ -687,7 +693,7 @@ curl -fsS -H "Authorization: Bearer $TOKEN" "http://127.0.0.1:8000/api/v1/platfo
 python3 -m venv .venv && .venv/bin/pip install -r requirements-dev.lock
 .venv/bin/python -m ruff check apps/api scripts
 .venv/bin/python -m ruff format --check apps/api scripts
-.venv/bin/python -m pytest -q          # 331 tests, 1 skipped without PostgreSQL
+.venv/bin/python -m pytest -q          # 336 tests, 1 skipped without PostgreSQL
 .venv/bin/python -m pip check
 
 # dashboard (dependency อยู่ที่ root เพราะเป็น npm workspace)
@@ -697,7 +703,7 @@ npm run dashboard:build                # tsc -b && vite build
 npm audit --audit-level=moderate
 ```
 
-> ตัวเลข `331 tests` ในหัวข้อ 2/12/13 ไม่ได้พิมพ์ค้างไว้เฉย ๆ — `test_readme_diagrams.py` เทียบกับจำนวนที่ pytest
+> ตัวเลข `336 tests` ในหัวข้อ 2/12/13 ไม่ได้พิมพ์ค้างไว้เฉย ๆ — `test_readme_diagrams.py` เทียบกับจำนวนที่ pytest
 > เก็บได้จริงในรอบนั้น (นับครั้งเดียวใน `conftest.py`) ดังนั้นคนที่เพิ่มหรือลบ test ต้องอัปเดตตัวเลขให้ตรง
 > ไม่งั้น CI จะ fail พร้อมบอกทั้งสองค่า; ถ้ารันแบบบางส่วน (`pytest -k`, ไฟล์เดียว) การเทียบนี้จะถูก skip
 
@@ -767,7 +773,7 @@ flowchart LR
 | --- | --- | --- |
 | lint | `ruff check apps/api scripts` | import/รูปแบบ/ชื่อที่ผิด (รวม E501 100 คอลัมน์ ซึ่งเข้มกับข้อความไทยผสมอังกฤษ) |
 | format | `ruff format --check apps/api scripts` | ไฟล์ที่ไม่ได้ format (บังคับให้ diff ไม่ปนเรื่องจัดหน้า) |
-| unit + integration | `pytest -q` | 331 tests (1 skipped เมื่อไม่มี PostgreSQL) — รวม migrations บน PostgreSQL 16 จริงใน CI; ตัวเลขในเอกสารถูกตรวจโดย `test_readme_diagrams.py` |
+| unit + integration | `pytest -q` | 336 tests (1 skipped เมื่อไม่มี PostgreSQL) — รวม migrations บน PostgreSQL 16 จริงใน CI; ตัวเลขในเอกสารถูกตรวจโดย `test_readme_diagrams.py` |
 | surface | `test_route_surface.py` | route ใหม่/หาย หรือ route ที่เผื่อเปิดโดยไม่ต้องยืนยันตัวตน |
 | dependency hygiene | `pip check`, `npm audit --audit-level=moderate` | dependency ขัดกัน/CVE ระดับ moderate ขึ้นไป |
 | dashboard | `npm ci` → `npm run dashboard:test` → `npm run dashboard:build` | ตรรกะที่แตะ token/error code (`node --test`) + type check + bundle |

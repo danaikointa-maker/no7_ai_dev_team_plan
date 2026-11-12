@@ -138,3 +138,12 @@ def test_the_page_lists_every_field_the_drill_report_writes(tmp_path: Path) -> N
     assert not missing, f"the backup page never names these report fields: {missing}"
     assert module.DRILL_REPORT_VERSION >= 1
     assert "`report_version`" in text
+
+
+def test_the_page_documents_the_schema_revision_check() -> None:
+    from no7_api import db_maintenance
+
+    assert "alembic_version" in db_maintenance.RESTORE_DRILL_REVISION_QUERY
+    assert "alembic_version" in doc()
+    for field in ("live_revision", "restored_revision", "schema_matched"):
+        assert f"`{field}`" in doc(), f"the backup page never names `{field}`"

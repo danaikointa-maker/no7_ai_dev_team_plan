@@ -379,7 +379,9 @@ git-ignored because dumps contain personal and audit data.
 
 **Not yet verified:** an actual backup followed by a restore and an application health check on the
 approved Proxmox staging VM. `scripts/db_maintenance.py restore-drill` automates the restore-into-a-scratch-
-database comparison, but it has not been run against the target either. That drill is a Phase 2 exit item; do
+database comparison — row counts for `tenants`, `projects` and `audit_logs`, plus the `alembic_version` revision
+on both sides, because a dump taken before a migration can match row for row and still restore a schema this
+code cannot use — but it has not been run against the target either. That drill is a Phase 2 exit item; do
 not record it as done until it runs against the target. When it does run, keep the result: add
 `--report /backups/drill-<timestamp>.json` to `restore-drill` and the JSON file (mode `0600`, never
 overwritten) records the dump path, the live and restored counts and whether they matched — the pair of dump

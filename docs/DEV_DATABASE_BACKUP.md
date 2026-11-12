@@ -41,10 +41,14 @@ PYTHONPATH=apps/api .venv/bin/python scripts/db_maintenance.py restore-drill --b
 
 The steps, in order: read row counts from the live database (`tenants`, `projects`, `audit_logs`), drop any
 stale scratch database named `no7_restore_drill`, create it, `pg_restore` the dump into **it** with
-`--exit-on-error --single-transaction`, count the same three tables in the scratch database, then drop the
-scratch database again — including when the restore failed, so the next run never starts from a half state.
-The live database is only read. The command exits `1` when the counts differ, and it refuses to run against an
-empty database, because an empty restore "matching" an empty source proves nothing.
+`--exit-on-error --single-transaction`, count the same three tables in the scratch database, read the Alembic
+revision (`alembic_version`) on both sides, then drop the scratch database again — including when the restore
+failed, so the next run never starts from a half state.
+The live database is only read. Matching counts are not enough: a dump taken before a migration can carry the
+same rows and still restore a schema the running code cannot use, so the drill compares the revision too.
+It exits `1` when the counts differ **or** when `schema_matched` is false, and it refuses to run against an
+empty database, because an empty restore "matching" an empty source proves nothing. A revision that cannot be
+read (no `alembic_version` table) is reported as `null` and counts as a mismatch, never as a pass.
 
 Record the counts next to the dump path — or let the drill write them down for you:
 
@@ -54,7 +58,8 @@ PYTHONPATH=apps/api .venv/bin/python scripts/db_maintenance.py restore-drill \
 ```
 
 `--report` writes one JSON object: `report_version`, `tool`, `recorded_at` (UTC, seconds), `backup` (the dump
-path), `database` and `scratch_database`, the `live` and `restored` counts for all three tables, and `matched`.
+path), `database` and `scratch_database`, the `live` and `restored` counts for all three tables, `live_revision`
+and `restored_revision` (the Alembic revisions, or `null` when unreadable), `schema_matched` and `matched`.
 The file is created with mode `0600` and `O_EXCL`, so it is never overwritten: a second run with the same path
 fails with exit `2` and says why, which keeps earlier evidence intact. A mismatch is recorded too (the command
 still exits `1`) — evidence that the backup did not reproduce the database is exactly what must be kept, not
