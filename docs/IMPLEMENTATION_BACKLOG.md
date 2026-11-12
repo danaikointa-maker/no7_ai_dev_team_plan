@@ -222,6 +222,15 @@ README gained a row in the section 7 table and the dashboard diagram gained the 
 running stack that the route refuses without a database and still returns `x-request-id`; **the panel has not
 rendered a real audit row, because no PostgreSQL is reachable here**. No exit row moves.
 
+Item 64 tied the page to the API by test. The dashboard now calls eight paths and nothing checked that
+they still exist, that the README table describes them, or that the browser can reach them.
+`test_dashboard_endpoints.py` scans the TypeScript sources and compares both directions with
+`app.openapi()`: a call to a removed route fails, a panel the README promises but the page never calls fails,
+each prefix must be proxied, no file may set a request method or body (the page stays a viewer), and
+`VITE_API_PROXY_TARGET` must still agree with the Compose file. Running it immediately caught two
+normalisation bugs in the test itself — query templates were being read as path segments — which is the same
+class of mistake the file exists to catch. No exit row moves.
+
 Batch 6 needs an owner input or the target machine, in this order:
 
 1. OIDC provider, client audience and credentials, then the browser login/session UI. The dashboard registry
