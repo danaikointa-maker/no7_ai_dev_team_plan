@@ -9,7 +9,12 @@ from fastapi.responses import JSONResponse
 from redis.asyncio import Redis
 
 from no7_api import __version__
-from no7_api.auth import get_current_user, oidc_is_configured
+from no7_api.auth import (
+    get_current_user,
+    install_failure_limiter,
+    limiter_backend,
+    oidc_is_configured,
+)
 from no7_api.contracts import load_team_config
 from no7_api.models import User
 from no7_api.platform import router as platform_router
@@ -19,6 +24,27 @@ from no7_api.request_limits import RequestBodyLimitMiddleware
 from no7_api.schemas import CurrentUserRead
 from no7_api.settings import get_settings
 from no7_api.tenants import router as tenants_router
+
+startup_logger = logging.getLogger("no7_api.startup")
+
+APP_LOG_FORMAT = "%(levelname)s %(name)s %(message)s"
+
+
+def configure_app_logging(level: int = logging.INFO) -> None:
+    """Make this application's own log lines visible.
+
+    Uvicorn configures its own loggers and leaves the root logger without a handler, so every
+    `no7_api.*` INFO line (the startup OIDC explanation, the limiter backend) would otherwise be
+    dropped in a container. Only the `no7_api` logger is touched: an existing handler wins, and the
+    record still propagates so `caplog` and an external `--log-config` keep working.
+    """
+    logger = logging.getLogger("no7_api")
+    if logger.level > level or logger.level == logging.NOTSET:
+        logger.setLevel(level)
+    if not logger.handlers and not logging.getLogger().handlers:
+        handler = logging.StreamHandler()
+        handler.setFormatter(logging.Formatter(APP_LOG_FORMAT))
+        logger.addHandler(handler)
 
 
 def validate_team_config_at_startup(settings: Any | None = None) -> None:
@@ -62,8 +88,12 @@ def warn_about_oidc_configuration(settings: Any | None = None) -> None:
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
+    configure_app_logging()
     validate_team_config_at_startup()
     warn_about_oidc_configuration()
+    install_failure_limiter()
+    # This line decides whether the failure limit survives a second API process.
+    startup_logger.info("auth_failure_limiter backend=%s", limiter_backend())
     yield
 
 

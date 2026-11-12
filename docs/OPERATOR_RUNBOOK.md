@@ -132,6 +132,23 @@ Rules the CLI enforces today:
 - Only creating a new account requires a configured HTTPS OIDC issuer; `--list`, `--promote`, `--demote`,
   `--deactivate` and `--reactivate` work with just the database.
 
+### Which rate limit is in force?
+
+The API logs exactly one line at startup:
+
+```
+INFO no7_api.startup auth_failure_limiter backend=redis
+```
+
+- `backend=redis` — failures are counted in `NO7_REDIS_URL`, shared by every API process. This is what a
+  multi-process target must show.
+- `backend=in_process` — each process counts on its own, so N processes allow roughly N× the failures
+  (20 failures / 60 s per client address by default). Fine for a single process, not for a scaled one.
+
+If Redis becomes unreachable while `backend=redis`, the limiter falls back to the in-process counter and logs
+`failure_limiter_fallback_backend=redis` at most once a minute: requests are still throttled, none are let
+through. Investigate with `GET /health/ready` (the `redis` dependency will read `unavailable`).
+
 ## 3. Audit trail
 
 Every mutation writes one row with `action = domain.event`, `resource_type` (`tenant`, `project` or

@@ -108,12 +108,13 @@
 | Check | Result |
 |---|---|
 | Ruff lint/format | Passed for API, tests, and the new tenant migration |
-| pytest | Passed: 180 tests, 1 skipped; SQLite async integration coverage with foreign-key enforcement includes OIDC verification, project/tenant isolation, RBAC, membership/audit, ownership protection, revocation/reactivation provisioning rules, and bounded collection/member-list pagination |
+| pytest | Passed: 187 tests, 1 skipped; SQLite async integration coverage with foreign-key enforcement includes OIDC verification, project/tenant isolation, RBAC, membership/audit, ownership protection, revocation/reactivation provisioning rules, and bounded collection/member-list pagination |
 | Alembic PostgreSQL offline migration generation | Passed for both migrations, including tenant backfill and composite constraints; generated SQL with disposable test-only environment values |
 | `npm ci --workspace @no7/dashboard` / `npm audit` | Passed; 0 reported vulnerabilities |
 | Dashboard TypeScript/Vite build | Passed |
 | Smoke check fail-closed probes | `--check-fail-closed` passes only when all four protected `GET` probes return a known refusal code on 401/403/429/503; a `2xx`, an unknown code or a wrong status fails; a `503 database_not_configured` becomes `skipped`, never `ok`. Verified over real HTTP against a refusing stub (`ok: true`) and against a local API without a database (four `skipped` rows) |
 | Smoke check dashboard probes | `--check-dashboard` fails unless the dashboard serves a page with a mount point and a module script *and* answers `/health/live` through its own proxy. Verified against a real Vite dev server + this API (both rows `ok`) and against the API port used as the dashboard URL (`dashboard_page failed http 404 missing=[id="root", type="module"]`) |
+| Redis failure limiter (unit) | Fixed-window counter in Redis with hashed keys, TTL set once per window, success clearing the counter; an unreachable Redis degrades to the in-process counter and logs one warning per interval; `build_failure_limiter` builds a client without connecting, so a wrong URL cannot stop startup. **Verified with a fake client only — no real Redis has been reachable** |
 | Dashboard helpers (node --test) | `detailFrom` fallbacks, `bearerHeaders` normalisation and single-header rule, and `registryRows` rejecting non-array bodies — run by `npm run dashboard:test` in the `dashboard` CI job |
 | YAML parse for Compose / CI and JSON Schema parse | Passed |
 | PostgreSQL port configuration | `NO7_DATABASE_PORT` is now a validated setting (1–65535, default 5432) used by the API engine, readiness probe and Alembic URL; tests cover the URL/readiness port and rejection of out-of-range values |

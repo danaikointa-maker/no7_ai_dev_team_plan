@@ -31,7 +31,7 @@
 | คำถาม | คำตอบสั้น ๆ |
 | --- | --- |
 | นี่คืออะไร | ฐานราก (foundation) ของแพลตฟอร์มจัดการหลายโปรเจกต์ + ทีม AI: identity, tenant/workspace, project registry, สิทธิ์, audit, dashboard และเครื่องมือ operator |
-| สถานะ | Phase 1 foundation เสร็จ + Phase 2 ส่วน registry/RBAC/OIDC/audit เสร็จและทดสอบในเครื่อง (180 tests) |
+| สถานะ | Phase 1 foundation เสร็จ + Phase 2 ส่วน registry/RBAC/OIDC/audit เสร็จและทดสอบในเครื่อง (187 tests) |
 | ยังไม่มีอะไร | worker/orchestration, หน้า login/session, Compose ที่ยืนยันแล้วบน Proxmox, TLS/reverse proxy, metrics, RLS, retention |
 | รันที่ไหนได้ | Linux VM (แนะนำ); ทุกพอร์ตผูกกับ loopback เท่านั้น — **ห้ามเปิดสู่อินเทอร์เน็ต** |
 | ภาษา | เอกสาร/คอมมิต/PR เป็นภาษาไทย; โค้ด ตัวแปร และชื่อฟังก์ชันเป็นภาษาอังกฤษ |
@@ -69,7 +69,7 @@
 
 1. **Dashboard** — เรียบง่ายโดยตั้งใจ: ไม่มี state store, ไม่มี router, ไม่มี session เก็บ token ไม่ได้ เรียก API ด้วย relative path เท่านั้น (`/api/v1/...`) เบราว์เซอร์จึงไม่เคยต้องรู้ที่อยู่ backend
 2. **Middleware** — `RequestContextMiddleware` ให้ `X-Request-ID` ทุก response (รับค่าจาก client เฉพาะเมื่อตรง pattern `[A-Za-z0-9._-]{8,64}`), log แบบไม่เกินข้อมูลที่ปลอดภัย, และติด security headers (`no-store`, `nosniff`, `DENY`, `no-referrer`)
-3. **Auth dependency** — `get_current_user` เป็นจุดเดียวที่ตรวจ token: ตรวจว่า OIDC ถูกตั้งค่าหรือยัง → ต้องมี bearer → เช็ค rate limiter → ตรวจ RS256 กับ JWKS → ตรวจ `sub`/`email_verified` → หา user ที่ provision แล้ว ข้อผิดพลาดทุกแบบตอบด้วย **รหัสคงที่** ที่ไม่รั่วข้อมูล
+3. **Auth dependency** — `get_current_user` เป็นจุดเดียวที่ตรวจ token: ตรวจว่า OIDC ถูกตั้งค่าหรือยัง → ต้องมี bearer → เช็ค failure limiter (Redis ถ้าตั้ง `NO7_REDIS_URL`, ไม่งั้น in-process) → ตรวจ RS256 กับ JWKS → ตรวจ `sub`/`email_verified` → หา user ที่ provision แล้ว ข้อผิดพลาดทุกแบบตอบด้วย **รหัสคงที่** ที่ไม่รั่วข้อมูล
 4. **Policy** — สิทธิ์ถูกตรวจในระดับ tenant และ project โดยอ่านจาก membership ที่ยัง active; super admin ข้ามการตรวจ membership แต่ไม่ข้ามการยืนยันตัวตน
 5. **Audit** — ทุกการเปลี่ยนสถานะเขียนแถว audit ที่ผูก `tenant_id`/`project_id`/`actor_user_id` และ `details.request_id`
 6. **Storage** — PostgreSQL เป็นแหล่งข้อมูลจริง ผ่าน SQLAlchemy async; Redis ใช้ใน readiness และเป็นที่สำหรับงานถัดไป
@@ -104,7 +104,7 @@ apps/api/                 FastAPI service
   no7_api/provisioning.py   provision/แก้ role/ปิดบัญชี (ใช้โดย CLI เท่านั้น)
   no7_api/onboarding.py     ตรวจ .no7/project.yaml แบบ read-only
   no7_api/db_maintenance.py backup/verify/restore (dev-only)
-  no7_api/rate_limit.py     failure limiter แบบ in-process, มีขอบเขต
+  no7_api/rate_limit.py     failure limiter: in-process (มีขอบเขต) หรือ Redis เมื่อตั้ง NO7_REDIS_URL
   no7_api/request_limits.py เพดานขนาด body/header
   no7_api/redaction.py      ล้างข้อมูลอ่อนไหว + attach_request_id
   tests/                    pytest (SQLite async + PostgreSQL migration test)
@@ -246,7 +246,7 @@ cp .env.example .env       # ตั้ง NO7_POSTGRES_PASSWORD เป็นค�
 | `NO7_ENVIRONMENT` | `development`/`production` (มีผลกับ `/docs`) | `development` |
 | `NO7_EXPOSE_DOCS` | เปิด/ปิด `/docs`, `/openapi.json` | ปิดเองเมื่อ production |
 | `NO7_DATABASE_HOST` / `_PORT` / `_USER` / `_PASSWORD` / `_NAME` | เชื่อม PostgreSQL (ต้องครบทั้ง 4 ตัวแรก + name) | ว่าง = ยังไม่ตั้งค่า |
-| `NO7_REDIS_URL` | Redis (`redis://…`) | ว่าง |
+| `NO7_REDIS_URL` | Redis (`redis://…`) — ใช้ทั้ง readiness และ **failure limiter แบบใช้ร่วมกันทุก process** | ว่าง = limiter เป็นแบบ in-process |
 | `NO7_OIDC_ISSUER` / `NO7_OIDC_AUDIENCE` / `NO7_OIDC_JWKS_URL` | ตรวจ bearer token; ต้องครบทั้งสาม | ว่าง = ปฏิเสธทุกคำขอที่ต้องยืนยันตัวตน |
 | `NO7_CONFIG_PATH` | team config ที่ตรวจตอน startup | `config/team.example.yaml` |
 | `NO7_POSTGRES_PASSWORD` | ใช้โดย Compose เท่านั้น | — (ต้องตั้งเอง) |
@@ -287,7 +287,7 @@ curl -fsS -H "Authorization: Bearer $TOKEN" "http://127.0.0.1:8000/api/v1/platfo
 python3 -m venv .venv && .venv/bin/pip install -r requirements-dev.lock
 .venv/bin/python -m ruff check apps/api scripts
 .venv/bin/python -m ruff format --check apps/api scripts
-.venv/bin/python -m pytest -q          # 180 passed, 1 skipped
+.venv/bin/python -m pytest -q          # 187 passed, 1 skipped
 .venv/bin/python -m pip check
 
 # dashboard (dependency อยู่ที่ root เพราะเป็น npm workspace)
@@ -309,6 +309,10 @@ CI (`.github/workflows/ci.yml`) มี 2 job: `python` (PostgreSQL 16 service + 
 - **Security headers** — `no-store`, `nosniff`, `X-Frame-Options: DENY`, `no-referrer`
 - **Bounded everything** — `limit`/`offset` (1–200), body ไม่เกิน 64 KiB (เกิน = `413`), ความยาว token
   ไม่เกิน 8 KiB, failure limiter ที่มีขอบเขตจำนวน key และตัดรายการที่หมดอายุ
+- **Failure limit ใช้ร่วมกันได้** — เมื่อตั้ง `NO7_REDIS_URL` ตัวนับความล้มเหลวอยู่ที่ Redis (แชร์ทุก process,
+  key ถูก hash); ถ้า Redis ล่ม บังคับใช้ด้วยตัวนับใน process ต่อและ log เตือนนาทีละครั้ง — ไม่ปล่อยผ่าน
+- **Log ที่อ่านได้จริง** — `no7_api.*` ทำงานที่ระดับ INFO และมี handler ของตัวเอง เพราะ uvicorn ปล่อย root
+  logger ไว้ไม่มี handler (ก่อนหน้านี้บรรทัด startup/OIDC จึงถูกทิ้งในคอนเทนเนอร์)
 - **Secrets** — `.env` ไม่ถูกคอมมิต, CLI ไม่รับ/ไม่พิมพ์ token, dump อยู่ใน `/backups/` ที่ถูก ignore
 - **Dashboard token** — memory-only ตามหัวข้อ [แดชบอร์ด](#6-แดชบอร์ด)
 
@@ -318,7 +322,9 @@ CI (`.github/workflows/ci.yml`) มี 2 job: `python` (PostgreSQL 16 service + 
 - **Worker/orchestration** — ยังไม่มี task queue, model routing, skills, memory, approvals, event ingestion
 - **Compose/PostgreSQL 16 บน Proxmox** — ยังไม่ได้รัน end-to-end; backup→restore drill ก็ยังไม่ได้ทำ
 - **Pilot repository (D-05)** — ยังไม่มี repo จริงที่ onboard; `onboard_project.py` เป็น read-only inspection เท่านั้น
-- **Distributed rate limiter** — ตัวปัจจุบันเป็น in-process (หลาย process = หลายขีดจำกัด)
+- **Distributed rate limiter ที่พิสูจน์กับ Redis จริง** — โค้ด Redis มีแล้วและถูกเลือกอัตโนมัติเมื่อตั้ง
+  `NO7_REDIS_URL` แต่ทดสอบด้วย fake client เท่านั้น (sandbox ไม่มี Redis) — บนเครื่องเป้าหมายต้องดูบรรทัด
+  `auth_failure_limiter backend=redis` ก่อนเชื่อว่าขีดจำกัดใช้ร่วมกันจริง
 - **TLS/reverse proxy, metrics, log shipping, DB RLS, audit retention (ADR-006)** — ยังไม่มี
 - **Postgres-only** — แอปรันกับ SQLite ไม่ได้ (tests ใช้ SQLite แต่ runtime ต้อง PostgreSQL)
 
@@ -345,7 +351,7 @@ CI (`.github/workflows/ci.yml`) มี 2 job: `python` (PostgreSQL 16 service + 
 1. OIDC provider + audience/credentials จริง แล้วต่อด้วยหน้า login/session
 2. Pilot repository ตาม D-05 เพื่อ onboard ของจริง
 3. Proxmox staging VM: รัน `docs/COMPOSE_BRINGUP.md` end-to-end + backup→restore drill แล้วเก็บหลักฐาน
-4. Distributed rate limiter (Redis) + ADR-006 (audit retention)
+4. พิสูจน์ Redis limiter บนเครื่องจริง (ดู `backend=redis` + ยิง 429 ข้าม process) + ADR-006 (audit retention)
 
 ## 15. การร่วมพัฒนาและสัญญาอนุญาต
 

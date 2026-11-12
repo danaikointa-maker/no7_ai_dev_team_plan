@@ -14,17 +14,37 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from no7_api.database import get_db_session
 from no7_api.models import User
-from no7_api.rate_limit import FailureLimiter
+from no7_api.rate_limit import (
+    FailureLimiter,
+    FailureLimiterProtocol,
+    RedisFailureLimiter,
+    build_failure_limiter,
+)
 from no7_api.request_context import current_request_id
 from no7_api.settings import Settings, get_settings
 
 auth_logger = logging.getLogger("no7_api.auth")
 
+
+def install_failure_limiter(settings: Settings | None = None) -> FailureLimiterProtocol:
+    """Pick the limiter for this process: shared Redis when configured, in-process otherwise."""
+    global AUTH_FAILURE_LIMITER
+    resolved = settings if settings is not None else get_settings()
+    AUTH_FAILURE_LIMITER = build_failure_limiter(resolved)
+    return AUTH_FAILURE_LIMITER
+
+
+def limiter_backend() -> str:
+    """`redis` when the failure counter is shared by every process, `in_process` otherwise."""
+    return "redis" if isinstance(AUTH_FAILURE_LIMITER, RedisFailureLimiter) else "in_process"
+
+
 bearer_scheme = HTTPBearer(auto_error=False)
 # Bound the credential before any base64/JWKS work; real tokens are far smaller.
 MAX_BEARER_TOKEN_LENGTH = 8192
-# Single-process failure throttle; see no7_api.rate_limit for the distributed limitation.
-AUTH_FAILURE_LIMITER = FailureLimiter()
+# Failure throttle for repeated authentication failures. `install_failure_limiter()` swaps in the
+# Redis-backed implementation at startup when NO7_REDIS_URL is set; see no7_api.rate_limit.
+AUTH_FAILURE_LIMITER: FailureLimiterProtocol = FailureLimiter()
 
 
 def oidc_is_configured(settings: Settings | None = None) -> bool:
