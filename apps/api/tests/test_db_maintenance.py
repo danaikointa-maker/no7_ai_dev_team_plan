@@ -344,3 +344,56 @@ def test_verify_command_reports_success_and_failure(tmp_path: Path, capsys) -> N
     path.chmod(0o600)
     assert module.main(["verify", str(path)]) == 2
     assert "Database maintenance failed" in capsys.readouterr().err
+
+
+def test_audit_age_is_read_only_and_parses_four_numbers() -> None:
+    from no7_api import db_maintenance
+
+    seen: list[list[str]] = []
+
+    def runner(command, **kwargs):
+        seen.append(command)
+        assert kwargs["capture_output"] is True
+        return subprocess.CompletedProcess(
+            command, 0, stdout="1200|300|2024-01-05|2026-11-09\n", stderr=""
+        )
+
+    report = db_maintenance.audit_age(older_than_days=365, runner=runner)
+
+    assert report == {
+        "total": "1200",
+        "older_than_days": "365",
+        "older_than_cutoff": "300",
+        "oldest": "2024-01-05",
+        "newest": "2026-11-09",
+    }
+    command = seen[0]
+    assert command[:2] == ["docker", "compose"]
+    assert str(db_maintenance.REPO_ROOT) in command
+    assert "psql" in command
+    # The query only reads; the cutoff travels as a psql variable, not as formatted SQL.
+    sql = next(part for part in command if part.startswith("--command="))
+    assert sql.count("audit_logs") == 1
+    assert "DELETE" not in sql.upper() and "UPDATE" not in sql.upper()
+    assert "--set=days=365" in command
+
+
+def test_audit_age_rejects_a_bad_cutoff_and_surfaces_failures() -> None:
+    from no7_api import db_maintenance
+
+    with pytest.raises(ValueError, match="at least 1"):
+        db_maintenance.audit_age(older_than_days=0, runner=lambda *a, **k: None)
+
+    def failing_runner(command, **kwargs):
+        return subprocess.CompletedProcess(
+            command, 1, stdout="", stderr="could not connect to server"
+        )
+
+    with pytest.raises(RuntimeError, match="could not connect to server"):
+        db_maintenance.audit_age(runner=failing_runner)
+
+    def odd_runner(command, **kwargs):
+        return subprocess.CompletedProcess(command, 0, stdout="only-one-field\n", stderr="")
+
+    with pytest.raises(RuntimeError, match="unexpected shape"):
+        db_maintenance.audit_age(runner=odd_runner)

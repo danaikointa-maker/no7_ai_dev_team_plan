@@ -132,6 +132,16 @@ Rules the CLI enforces today:
 - Only creating a new account requires a configured HTTPS OIDC issuer; `--list`, `--promote`, `--demote`,
   `--deactivate` and `--reactivate` work with just the database.
 
+### How much audit history is there?
+
+```bash
+PYTHONPATH=apps/api .venv/bin/python scripts/db_maintenance.py audit-age --older-than-days 365
+```
+
+Read-only: it prints `total`, `older_than_days`, `older_than_cutoff`, `oldest` and `newest` for `audit_logs`
+and deletes nothing. It is the input to ADR-006 (`docs/ARCHITECTURE_DECISIONS.md`), which is still **Proposed**:
+there is no prune/retention code in this build and none will be added before the owner approves a policy.
+
 ### Metrics
 
 ```bash

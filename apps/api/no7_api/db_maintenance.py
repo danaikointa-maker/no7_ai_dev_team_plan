@@ -112,6 +112,67 @@ def create_backup(
         temp_path.unlink(missing_ok=True)
 
 
+AUDIT_AGE_QUERY = """
+SELECT
+    count(*) AS total,
+    count(*) FILTER (WHERE created_at < now() - make_interval(days => :days)) AS older_than_cutoff,
+    coalesce(min(created_at)::date::text, '-') AS oldest,
+    coalesce(max(created_at)::date::text, '-') AS newest
+FROM audit_logs;
+"""
+
+
+def audit_age(
+    *,
+    older_than_days: int = 365,
+    runner: CommandRunner = subprocess.run,
+) -> dict[str, str]:
+    """Read-only age report for `audit_logs`, so a retention decision can be based on real numbers.
+
+    Nothing is deleted and no row content is printed: the answer is four numbers (total, older than
+    the cutoff, oldest date, newest date). It runs inside the development Compose Postgres, which is
+    the only place with both the database and the credentials.
+    """
+    if older_than_days < 1:
+        raise ValueError("older_than_days must be at least 1")
+
+    try:
+        result = runner(
+            _compose_exec(
+                "psql",
+                "--username=no7",
+                f"--dbname={DATABASE_NAME}",
+                "--no-psqlrc",
+                "--quiet",
+                "--tuples-only",
+                "--field-separator=|",
+                "--set=days=" + str(older_than_days),
+                "--command=" + AUDIT_AGE_QUERY.strip(),
+            ),
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=COMMAND_TIMEOUT_SECONDS,
+        )
+    except subprocess.TimeoutExpired as error:
+        raise RuntimeError("audit age query timed out") from error
+    if result.returncode != 0:
+        message = (result.stderr or "").strip().splitlines()
+        raise RuntimeError(f"audit age query failed: {message[-1] if message else 'unknown error'}")
+
+    fields = (result.stdout or "").strip().split("|")
+    if len(fields) != 4:
+        raise RuntimeError("audit age query returned an unexpected shape")
+    total, older, oldest, newest = (field.strip() for field in fields)
+    return {
+        "total": total,
+        "older_than_days": str(older_than_days),
+        "older_than_cutoff": older,
+        "oldest": oldest,
+        "newest": newest,
+    }
+
+
 def verify_backup(
     source: Path,
     *,
