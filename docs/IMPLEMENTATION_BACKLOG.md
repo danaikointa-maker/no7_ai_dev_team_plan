@@ -259,6 +259,12 @@ filter resets to the first page — a filter that silently kept an old offset wo
 also reports how many rows it had to skip, and the panel says it out loud rather than showing a quietly
 shorter page. Four new `node --test` cases (34 dashboard tests in total). No exit row moves.
 
+Item 68 removed a crash waiting for a schema change. Two table cells called
+`new Date(created_at).toISOString()`, which throws `RangeError` on a timestamp `Date` cannot parse, and a
+throw during render unmounts the panel — the operator would see a blank page and no audit trail. `createdDay`
+returns the UTC day or an em dash, and the two `node --test` cases feed it garbage including `2026-13-45` and
+`null`. The audit table already had this guard; now every date cell does. No exit row moves.
+
 Batch 6 needs an owner input or the target machine, in this order:
 
 1. OIDC provider, client audience and credentials, then the browser login/session UI. The dashboard registry

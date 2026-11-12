@@ -49,7 +49,7 @@ PYTHONPATH=apps/api .venv/bin/python scripts/smoke_check.py \
 
 # 4) ทดสอบ
 .venv/bin/python -m pytest -q                    # 302 tests, 1 skipped without PostgreSQL
-npm run dashboard:test                           # 34 tests
+npm run dashboard:test                           # 36 tests
 ```
 
 ยังไม่มีฐานข้อมูลในโหมดนี้: `/health/ready` จะ `503` และเส้นทางที่ต้องยืนยันตัวตนจะตอบ `503 database_not_configured`
@@ -213,7 +213,7 @@ apps/api/                 FastAPI service
 apps/dashboard/           React + Vite
   src/App.tsx               สามแผง: readiness, operator registry, projects
   src/operator.ts           helper บริสุทธิ์ที่ทดสอบได้ (header, error code, query, request id, identity)
-  src/operator.test.ts      node --test (34 tests: operator, metrics, audit)
+  src/operator.test.ts      node --test (36 tests: operator, metrics, audit)
 infra/compose.yaml        dev topology: postgres, redis, migrate, api, dashboard (loopback เท่านั้น)
 infra/migrations/         Alembic (head 20261110_06_optional_audit_actor)
 config/team.example.yaml  ตัวอย่าง team config (validator ทดสอบได้, ยังไม่ใช่ runtime config จริง)
@@ -293,7 +293,7 @@ erDiagram
 | แผง | เรียกอะไร | พฤติกรรม |
 | --- | --- | --- |
 | Readiness | `/health/live`, `/health/ready`, `/api/v1/status` ทุก 30 วินาที | แสดง dependency ตามที่ API บอก; ค่าที่ไม่รู้จักเป็น `UNKNOWN` ไม่ใช่ `OK` |
-| Operator registry | `GET /api/v1/platform/tenants?limit=…&status=…` | ต้องวาง bearer token; เลือกสถานะ `active`/`suspended` ได้ |
+| Operator registry | `GET /api/v1/platform/tenants?limit=…&status=…` | ต้องวาง bearer token; เลือกสถานะ `active`/`suspended` ได้; คอลัมน์ Created แสดง `—` เมื่อ API ส่งเวลาที่อ่านไม่ได้ (ไม่ทำให้แผงล้ม) |
 | Projects | `GET /api/v1/projects?limit=50` | ใช้ token ตัวเดียวกัน แสดงเฉพาะที่ token นั้นมองเห็น |
 | Metrics | `GET /metrics` (Prometheus text) ทุกรอบเดียวกับ readiness | ไม่ต้องใช้ token; อ่านเฉพาะ 4 ซีรีส์ที่ API เปล่งจริง — 404 ใน production แสดงว่า "ปิด scrape" ไม่ใช่เลขศูนย์, ค่าเฉลี่ยคือ `_sum / _count`, "ขอบบนที่วัดได้" คือ bucket แรกที่ใส่ sample ครบทุกตัว (`+Inf` แปลว่ามีคำขอหลุดบันได) และไม่มี p95/p99 ที่ไม่ได้คำนวณ |
 | Audit (ต่อ tenant) | `GET /api/v1/tenants/{id}/audit?limit=20` + ตัวกรอง `action_prefix`, `request_id`, `resource_type`, `since`, `until`, `offset` | กดปุ่ม "กิจกรรม" ที่แถวของ tenant; ใช้ token ตัวเดียวกัน, id ต้องเป็น UUID (ตรวจก่อนสร้าง path), แสดงเวลา/action/domain/actor/resource/request id และอ่านอย่างเดียว — ค่าที่ API จะปฏิเสธ (prefix ไม่ลงท้ายด้วยจุด, request id สั้นกว่า 8, เวลาไม่มี timezone, since > until, offset ติดลบ) ถูกกันในเบราว์เซอร์ พร้อมบอกชื่อตัวกรองนั้น ไม่ยิง request ไปให้ได้ 422 · เดินหน้าถอยหลังทีละ 20 ด้วย `offset` (ปุ่มก่อนหน้า/ถัดไปปิดเอง เมื่อไม่เต็มหน้า) และบอกจำนวนแถวที่อ่านไม่ได้ถ้ามี |
@@ -637,7 +637,7 @@ python3 -m venv .venv && .venv/bin/pip install -r requirements-dev.lock
 
 # dashboard (dependency อยู่ที่ root เพราะเป็น npm workspace)
 npm ci
-npm run dashboard:test                 # 34 tests (node --test)
+npm run dashboard:test                 # 36 tests (node --test)
 npm run dashboard:build                # tsc -b && vite build
 npm audit --audit-level=moderate
 ```

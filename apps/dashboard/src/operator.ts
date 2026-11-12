@@ -98,3 +98,14 @@ export function identityFrom(body: unknown): OperatorIdentity | null {
   if (typeof role !== 'string' || role.length === 0) return null
   return { email, role, active: active !== false }
 }
+
+// A timestamp cell must never be the thing that breaks the page. `new Date(value).toISOString()`
+// throws `RangeError` for anything `Date` cannot parse, and a throw during render unmounts the whole
+// panel — so an unreadable value becomes a dash instead.
+export const UNREADABLE_DATE = '—'
+
+export function createdDay(value: string): string {
+  const parsed = new Date(value)
+  if (Number.isNaN(parsed.getTime())) return UNREADABLE_DATE
+  return parsed.toISOString().slice(0, 10)
+}
