@@ -149,10 +149,11 @@ step further and calls a real panel path — `GET /api/v1/tenants/…/audit?limi
 dashboard and without a token, so it proves nested `/api` paths and their query strings survive the proxy; the
 answer must be one of the API's fail-closed codes with an `x-request-id`. Record all three rows.
 
-`--check-fail-closed` is the step that proves authentication is actually on in this deployment: it calls four
-protected `GET` routes without a usable token and records the refusal code each one returned. Record that
-output next to the readiness output — "the API answered 401/503 `identity_provider_not_configured` on all
-four" is the evidence, "the dashboard looked fine" is not.
+`--check-fail-closed` is the step that proves authentication is actually on in this deployment: it calls
+five protected `GET` routes without a usable token — including the nested `/api/v1/tenants/{id}/audit` route
+the audit panel calls, probed with a fixed UUID and `?limit=20` — and records the refusal code each returned.
+Record that output next to the readiness output — "the API answered 401/503
+`identity_provider_not_configured` on all five" is the evidence, "the dashboard looked fine" is not.
 
 `apps/api/Dockerfile` copies `scripts/smoke_check.py`, `alembic.ini` and `infra/migrations` into the image, so
 the six checks run unchanged there: `health_live`, `health_ready` (every dependency `available`),

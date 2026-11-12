@@ -233,11 +233,17 @@ BOGUS_TOKEN = "smoke-check-not-a-jwt"
 # The fail-closed probes: (name, path, authorization). Only `GET` routes — a write probe would
 # create data if authentication were broken, which is exactly the failure this check reports safely.
 # Kept as a constant so documentation can be checked against the probes that actually run.
+# A fixed, valid UUID for path-parameter probes: it must parse as a UUID, or the route answers
+# 422 and the probe would report a validation error as if it were a security answer.
+PROBE_TENANT_ID = "00000000-0000-4000-8000-000000000000"
+
 FAIL_CLOSED_PROBES = (
     ("fail_closed_me", "/api/v1/me", None),
     ("fail_closed_platform_tenants", "/api/v1/platform/tenants", None),
     ("fail_closed_tenants", "/api/v1/tenants", None),
     ("fail_closed_bogus_token", "/api/v1/projects", "Bearer " + BOGUS_TOKEN),
+    # The route the dashboard's audit panel calls: a nested path with a path parameter and a query.
+    ("fail_closed_tenant_audit", f"/api/v1/tenants/{PROBE_TENANT_ID}/audit?limit=20", None),
 )
 
 
@@ -345,7 +351,6 @@ def check_metrics(
 
 
 # A probe that proves the dashboard forwards real API paths — not only `/health`.
-AUDIT_PROBE_TENANT_ID = "00000000-0000-4000-8000-000000000000"
 PROBE_FAIL_CLOSED_STATUSES = frozenset({401, 403, 429, 503})
 REQUEST_ID_PATTERN = re.compile(r"^[A-Za-z0-9._-]{8,64}$")
 
@@ -390,7 +395,7 @@ def check_dashboard_audit_proxy(
     probe = probe or fetch_probe
     base = dashboard_url.rstrip("/")
     status, headers, payload = probe(
-        f"{base}/api/v1/tenants/{AUDIT_PROBE_TENANT_ID}/audit?limit=20&offset=0"
+        f"{base}/api/v1/tenants/{PROBE_TENANT_ID}/audit?limit=20&offset=0"
     )
     request_id = headers.get("x-request-id", "")
     detail = f"http {status} request_id={request_id or 'missing'}"

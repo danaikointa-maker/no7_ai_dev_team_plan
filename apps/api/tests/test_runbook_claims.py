@@ -41,17 +41,25 @@ def probes_paragraph() -> str:
     return runbook().split("`--check-fail-closed`", 1)[1].split("\n\n", 1)[0]
 
 
+FIXED_PROBE_UUID = "00000000-0000-4000-8000-000000000000"
+
+
+def documented_route(path: str) -> str:
+    """Compare routes, not probe strings: the query and the fixed UUID are probe details."""
+    return path.split("?", 1)[0].replace(FIXED_PROBE_UUID, "{tenant_id}")
+
+
 def test_the_documented_probes_are_the_ones_the_smoke_check_runs() -> None:
     paragraph = probes_paragraph()
     documented = set(PATH_IN_BACKTICKS.findall(paragraph))
-    probe_paths = {path for _, path, _ in smoke_check().FAIL_CLOSED_PROBES}
+    probe_paths = {documented_route(path) for _, path, _ in smoke_check().FAIL_CLOSED_PROBES}
 
     assert documented, "the runbook no longer lists the probe routes"
     assert documented == probe_paths, (
         f"runbook lists {sorted(documented)} but the smoke check probes {sorted(probe_paths)}"
     )
     count = len(probe_paths)
-    assert re.search(rf"probes (four|{count}) ", paragraph), f"say that {count} probes run"
+    assert re.search(rf"probes (four|five|{count}) ", paragraph), f"say that {count} probes run"
 
 
 def test_the_documented_refusal_codes_are_codes_the_check_accepts() -> None:

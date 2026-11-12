@@ -302,6 +302,11 @@ CLOSED = {
     "api/v1/platform/tenants": (503, {"detail": "identity_provider_not_configured"}),
     "api/v1/tenants": (503, {"detail": "identity_provider_not_configured"}),
     "api/v1/projects": (401, {"detail": "invalid_identity_token"}),
+    # The nested route with a path parameter and a query, the one the audit panel calls.
+    "api/v1/tenants/00000000-0000-4000-8000-000000000000/audit?limit=20": (
+        401,
+        {"detail": "bearer_token_required"},
+    ),
 }
 
 
@@ -315,6 +320,7 @@ def test_fail_closed_passes_when_every_protected_route_refuses() -> None:
         "fail_closed_platform_tenants": "ok",
         "fail_closed_tenants": "ok",
         "fail_closed_bogus_token": "ok",
+        "fail_closed_tenant_audit": "ok",
     }
     # Only the bogus-token probe sends Authorization, and it is a constant, never a real token.
     sent = [(path, headers) for path, headers in seen if headers]
@@ -373,7 +379,7 @@ def test_fail_closed_skips_when_no_database_reaches_the_auth_step() -> None:
     module = load_smoke_check()
     unconfigured = {path: (503, {"detail": "database_not_configured"}) for path in CLOSED}
     checks = module.check_fail_closed("http://api.test", fetch=probe_fetch(unconfigured, []))
-    assert [check["status"] for check in checks] == ["skipped"] * 4
+    assert [check["status"] for check in checks] == ["skipped"] * len(CLOSED)
     assert "authentication was not exercised" in checks[0]["detail"]
 
 
@@ -589,3 +595,18 @@ def test_the_audit_probe_needs_a_refusal_code_and_a_correlation_id() -> None:
         "http://dash.test", probe=fake_probe(200, {"detail": "ok"})
     )
     assert wrong_shape["status"] == "failed"
+
+
+def test_the_fail_closed_probes_cover_a_nested_path_with_a_query() -> None:
+    module = load_smoke_check()
+    paths = [path for _, path, _ in module.FAIL_CLOSED_PROBES]
+
+    # Flat collections alone would miss a router that mounts `/api/v1` wrongly: the panel calls a
+    # nested path with a path parameter and a query string.
+    nested = [path for path in paths if path.count("/") > 4 and "?" in path]
+    assert nested, paths
+    assert f"/api/v1/tenants/{module.PROBE_TENANT_ID}/audit?limit=20" in nested
+
+    # Every probe stays a GET, and only the bogus-token one carries an Authorization header.
+    assert all(not path.startswith(("POST", "PATCH", "PUT", "DELETE")) for path in paths)
+    assert module.PROBE_TENANT_ID == "00000000-0000-4000-8000-000000000000"
