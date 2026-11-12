@@ -48,7 +48,7 @@ PYTHONPATH=apps/api .venv/bin/python scripts/smoke_check.py \
   --check-dashboard --dashboard-url http://127.0.0.1:5173
 
 # 4) ทดสอบ
-.venv/bin/python -m pytest -q                    # 239 tests, 1 skipped without PostgreSQL
+.venv/bin/python -m pytest -q                    # 247 tests, 1 skipped without PostgreSQL
 npm run dashboard:test                           # 8 tests
 ```
 
@@ -60,7 +60,7 @@ npm run dashboard:test                           # 8 tests
 | คำถาม | คำตอบสั้น ๆ |
 | --- | --- |
 | นี่คืออะไร | ฐานราก (foundation) ของแพลตฟอร์มจัดการหลายโปรเจกต์ + ทีม AI: identity, tenant/workspace, project registry, สิทธิ์, audit, dashboard, limiter, metrics และเครื่องมือ operator |
-| สถานะ | Phase 1 foundation เสร็จ + Phase 2 ส่วน registry/RBAC/OIDC/audit เสร็จและทดสอบในเครื่อง (239 tests) |
+| สถานะ | Phase 1 foundation เสร็จ + Phase 2 ส่วน registry/RBAC/OIDC/audit เสร็จและทดสอบในเครื่อง (247 tests) |
 | ยังไม่มีอะไร | worker/orchestration, หน้า login/session, Compose ที่ยืนยันแล้วบน Proxmox, TLS/reverse proxy, metrics backend, log shipping, RLS, retention |
 | รันที่ไหนได้ | Linux VM (แนะนำ); ทุกพอร์ตผูกกับ loopback เท่านั้น — **ห้ามเปิดสู่อินเทอร์เน็ต** |
 | ใครใช้ไฟล์นี้ | operator ที่ต้องดูแล stack, developer ที่จะทำ Phase ถัดไป, และเจ้าของระบบที่ต้องอนุมัติ ADR |
@@ -353,6 +353,30 @@ PYTHONPATH=apps/api .venv/bin/python scripts/db_maintenance.py audit-age --older
 (ค่าเริ่มต้น `backups/no7-<UTC timestamp>.dump`) — `test_operator_surface.py` ตรวจว่าทุกธงที่เอกสาร
 บอกให้ใช้มีอยู่จริงในสคริปต์ และทุกธงในสคริปต์มีที่ไหนสักแห่งในเอกสารที่บอกวิธีใช้
 
+**ภาพที่ 6 — สำรอง → ตรวจ → กู้: จุดที่หยุดได้ และจุดที่ไม่มีการย้อนกลับ**
+
+```mermaid
+flowchart TD
+    start(["ต้องสำรอง development DB"]) --> bak["db_maintenance.py backup<br/>pg_dump ลงไฟล์ temp ก่อน"]
+    bak --> ok1{"pg_restore --list ผ่าน"}
+    ok1 -->|"ไม่ผ่าน"| discard["ทิ้ง temp dump และ exit ไม่เป็นศูนย์<br/>ไม่มีไฟล์เสียถูกเผยแพร่"]
+    ok1 -->|"ผ่าน"| publish["publish แบบ atomic ด้วย hard link แล้วลบ temp<br/>mode 0600 · dir 0700 · ไม่ทับไฟล์เดิม"]
+    publish --> verify["db_maintenance.py verify PATH<br/>regular file · mode 0600 · PGDMP · pg_restore --list"]
+    verify --> gate{"จะกู้จริงหรือไม่"}
+    gate -->|"แค่ตรวจ"| dry["restore PATH โดยไม่ใส่ --apply<br/>pg_restore --list เท่านั้น ไม่แตะฐานข้อมูล"]
+    gate -->|"กู้จริง"| apply["restore PATH --apply --confirm-database no7"]
+    apply --> tx["pg_restore --clean --if-exists --exit-on-error --single-transaction<br/>ล้มกลางทาง = rollback ทั้งก้อน"]
+    tx --> health["ตรวจ /health/ready และรัน smoke check อีกครั้ง"]
+    health --> record["เก็บหลักฐานนอก Git<br/>dump มีข้อมูลส่วนบุคคล"]
+    discard --> stop1(["หยุด: แก้สาเหตุแล้วทำใหม่"])
+    dry --> stop2(["หยุดตรงนี้ได้ ไม่มีอะไรเปลี่ยน"])
+    record --> done2(["ปิดงานได้"])
+```
+
+อ่านภาพที่ 6: มีสองจุดที่ **หยุดได้ฟรี** (ตรวจ dump, และ `restore` แบบไม่ใส่ `--apply`) และมีจุดเดียวที่
+เปลี่ยนฐานข้อมูลจริง (`--apply --confirm-database no7`) ซึ่งอยู่ใน transaction เดียวจึงย้อนกลับได้ทั้งก้อน —
+แต่ยังไม่มีใครเคยรัน drill นี้บนเครื่องเป้าหมาย (`docs/DEV_DATABASE_BACKUP.md` บอกไว้ตรง ๆ)
+
 `smoke_check.py` พิมพ์ JSON หนึ่งก้อนและ exit `1` เมื่อมีข้อใดผิด:
 - `--check-migrations` ต้องมี database (เทียบ `alembic current` กับ head ของสคริปต์)
 - `--check-fail-closed` ยิง protected `GET` 4 เส้นทางด้วย token ปลอมค่าคงที่ และผ่านเฉพาะเมื่อได้รหัสที่รู้จักบน `401/403/429/503` (ไม่ยิง write route เลย จึงสร้างข้อมูลไม่ได้แม้ auth จะพัง) — ถ้าเจอ `503 database_not_configured` จะรายงานเป็น `skipped` ไม่ใช่ `ok`
@@ -361,7 +385,7 @@ PYTHONPATH=apps/api .venv/bin/python scripts/db_maintenance.py audit-age --older
 
 ## 9. การติดตั้ง
 
-**ภาพที่ 6 — เลือกทางติดตั้งให้ตรงกับสิ่งที่ต้องการตรวจ**
+**ภาพที่ 7 — เลือกทางติดตั้งให้ตรงกับสิ่งที่ต้องการตรวจ**
 
 ```mermaid
 flowchart TD
@@ -411,7 +435,7 @@ cp .env.example .env       # ตั้ง NO7_POSTGRES_PASSWORD เป็นค�
 
 ### 9.5 ตัวแปรสภาพแวดล้อม (ทุกตัวขึ้นต้นด้วย `NO7_`)
 
-**ภาพที่ 7 — ตัวแปร `NO7_*` ตัวไหนคุมส่วนไหนของระบบ**
+**ภาพที่ 8 — ตัวแปร `NO7_*` ตัวไหนคุมส่วนไหนของระบบ**
 
 ```mermaid
 flowchart LR
@@ -456,7 +480,7 @@ head ปัจจุบัน: `20261110_06_optional_audit_actor` — ถ้า 
 
 ## 10. โทโพโลยีของ Compose
 
-**ภาพที่ 8 — ลำดับ bring-up ที่ compose บังคับไว้ (ไม่ใช่คำแนะนำ)**
+**ภาพที่ 9 — ลำดับ bring-up ที่ compose บังคับไว้ (ไม่ใช่คำแนะนำ)**
 
 ```mermaid
 flowchart LR
@@ -475,7 +499,7 @@ flowchart LR
 
 **สิ่งที่ compose ไม่ได้ให้**: TLS, reverse proxy, metrics backend, log shipping, backup อัตโนมัติ — ทั้งหมดยังเป็นงานที่ต้องทำบนเครื่องเป้าหมาย (ดู [ข้อจำกัด](#16-ข้อจำกัดที่ยังไม่ปิด-do-not-claim))
 
-**ภาพที่ 9 — ชีวิตของคำขอหนึ่งครั้งบนแดชบอร์ด (operator registry)**
+**ภาพที่ 10 — ชีวิตของคำขอหนึ่งครั้งบนแดชบอร์ด (operator registry)**
 
 ```mermaid
 flowchart TD
@@ -489,7 +513,7 @@ flowchart TD
 
 ## 11. วิธีใช้งาน (walkthrough)
 
-**ภาพที่ 10 — เส้นทางใช้งานตั้งแต่ยังไม่มีอะไร จนถึงเฝ้าระวัง**
+**ภาพที่ 11 — เส้นทางใช้งานตั้งแต่ยังไม่มีอะไร จนถึงเฝ้าระวัง**
 
 ```mermaid
 flowchart TD
@@ -525,7 +549,7 @@ curl -fsS -H "Authorization: Bearer $TOKEN" "http://127.0.0.1:8000/api/v1/platfo
 python3 -m venv .venv && .venv/bin/pip install -r requirements-dev.lock
 .venv/bin/python -m ruff check apps/api scripts
 .venv/bin/python -m ruff format --check apps/api scripts
-.venv/bin/python -m pytest -q          # 239 tests, 1 skipped without PostgreSQL
+.venv/bin/python -m pytest -q          # 247 tests, 1 skipped without PostgreSQL
 .venv/bin/python -m pip check
 
 # dashboard (dependency อยู่ที่ root เพราะเป็น npm workspace)
@@ -535,16 +559,16 @@ npm run dashboard:build                # tsc -b && vite build
 npm audit --audit-level=moderate
 ```
 
-> ตัวเลข `239 tests` ในหัวข้อ 2/12/13 ไม่ได้พิมพ์ค้างไว้เฉย ๆ — `test_readme_diagrams.py` เทียบกับจำนวนที่ pytest
+> ตัวเลข `247 tests` ในหัวข้อ 2/12/13 ไม่ได้พิมพ์ค้างไว้เฉย ๆ — `test_readme_diagrams.py` เทียบกับจำนวนที่ pytest
 > เก็บได้จริงในรอบนั้น (นับครั้งเดียวใน `conftest.py`) ดังนั้นคนที่เพิ่มหรือลบ test ต้องอัปเดตตัวเลขให้ตรง
 > ไม่งั้น CI จะ fail พร้อมบอกทั้งสองค่า; ถ้ารันแบบบางส่วน (`pytest -k`, ไฟล์เดียว) การเทียบนี้จะถูก skip
 
 CI (`.github/workflows/ci.yml`) มี 2 job: `python` (PostgreSQL 16 service + lint + pytest) และ `dashboard` (`npm ci` → `npm audit` → `dashboard:test` → build)
-ชุดทดสอบครอบ: OIDC verification และรหัสปฏิเสธ, tenant/project isolation, RBAC, last-owner guard, audit windows (รวมขอบ), pagination bounds, provisioning rules, redaction, request context, migrations บน PostgreSQL จริง, smoke check (fail-closed + metrics + dashboard), Redis limiter (fake client), `/metrics`, audit-age, **พื้นผิว API ที่ถูก pin ไว้** (28 route + เฉพาะ 3 เส้นทางที่ตอบได้โดยไม่ต้องมี credential), **คำอ้างใน runbook กับค่าคงที่ของโค้ด** (`test_runbook_claims.py`: รายการ probe ของ `--check-fail-closed`, รหัสปฏิเสธที่ยอมรับ, 20 failures / 60 s, เพดาน 64 KiB และ 8 KiB, security headers ครบทั้งสี่ และชื่อ metric ที่ scrape — ต้องตรงกับค่าคงที่จริง), **สัญญาระหว่างเอกสารกับ operator surface** (`test_operator_surface.py`: ตัวแปร `NO7_*` ในตาราง §9.5 ต้องตรงกับ `Settings` สองทาง, เอกสารต้องไม่เอ่ยตัวแปรที่ไม่มีจริง, และทุกธงของ `scripts/*.py` ที่เอกสารบอกให้ใช้ต้องมีอยู่จริง — รวมทั้งธงที่ไม่มีใครเขียนถึง), **สัญญาระหว่าง README กับ API** (`test_readme_api_contract.py`: route ที่มีจริงต้องอยู่ในตาราง §6 และ route ในตารางต้องมีจริง; รหัสข้อผิดพลาดที่โค้ดเปล่งได้ต้องถูกประกาศครบ และรหัสที่ประกาศต้องมีโค้ดเปล่งจริง — ตรวจจาก AST ของ `no7_api`), **ไดอะแกรมและลิงก์ของเอกสารทั้ง repo** (`test_docs_markdown.py` ตรวจ `README.md` + `docs/*.md`: โครงสร้างไดอะแกรม, endpoint/`NO7_*` ที่อ้างถึงในภาพต้องมีจริง, ทุกลิงก์ต้องชี้ไฟล์และหัวข้อที่มีอยู่, ทุกหน้าต้องถูก index ใน README) และตัวช่วยของแดชบอร์ด
+ชุดทดสอบครอบ: OIDC verification และรหัสปฏิเสธ, tenant/project isolation, RBAC, last-owner guard, audit windows (รวมขอบ), pagination bounds, provisioning rules, redaction, request context, migrations บน PostgreSQL จริง, smoke check (fail-closed + metrics + dashboard), Redis limiter (fake client), `/metrics`, audit-age, **พื้นผิว API ที่ถูก pin ไว้** (28 route + เฉพาะ 3 เส้นทางที่ตอบได้โดยไม่ต้องมี credential), **คำอ้างในหน้า backup กับค่าคงที่ของโค้ด** (`test_backup_docs_claims.py`: timeout, magic `PGDMP`, mode 0600/0700, restore flags, `--confirm-database`, path เริ่มต้น, `.gitignore` และการไม่รับรหัสผ่าน บน command line), **คำอ้างใน runbook กับค่าคงที่ของโค้ด** (`test_runbook_claims.py`: รายการ probe ของ `--check-fail-closed`, รหัสปฏิเสธที่ยอมรับ, 20 failures / 60 s, เพดาน 64 KiB และ 8 KiB, security headers ครบทั้งสี่ และชื่อ metric ที่ scrape — ต้องตรงกับค่าคงที่จริง), **สัญญาระหว่างเอกสารกับ operator surface** (`test_operator_surface.py`: ตัวแปร `NO7_*` ในตาราง §9.5 ต้องตรงกับ `Settings` สองทาง, เอกสารต้องไม่เอ่ยตัวแปรที่ไม่มีจริง, และทุกธงของ `scripts/*.py` ที่เอกสารบอกให้ใช้ต้องมีอยู่จริง — รวมทั้งธงที่ไม่มีใครเขียนถึง), **สัญญาระหว่าง README กับ API** (`test_readme_api_contract.py`: route ที่มีจริงต้องอยู่ในตาราง §6 และ route ในตารางต้องมีจริง; รหัสข้อผิดพลาดที่โค้ดเปล่งได้ต้องถูกประกาศครบ และรหัสที่ประกาศต้องมีโค้ดเปล่งจริง — ตรวจจาก AST ของ `no7_api`), **ไดอะแกรมและลิงก์ของเอกสารทั้ง repo** (`test_docs_markdown.py` ตรวจ `README.md` + `docs/*.md`: โครงสร้างไดอะแกรม, endpoint/`NO7_*` ที่อ้างถึงในภาพต้องมีจริง, ทุกลิงก์ต้องชี้ไฟล์และหัวข้อที่มีอยู่, ทุกหน้าต้องถูก index ใน README) และตัวช่วยของแดชบอร์ด
 
 ## 13. ด่านคุณภาพที่บังคับใน CI
 
-**ภาพที่ 11 — ลำดับด่านใน CI (ตกที่ด่านใด ด่านถัดไปไม่รัน)**
+**ภาพที่ 12 — ลำดับด่านใน CI (ตกที่ด่านใด ด่านถัดไปไม่รัน)**
 
 ```mermaid
 flowchart LR
@@ -563,12 +587,13 @@ flowchart LR
 | --- | --- | --- |
 | lint | `ruff check apps/api scripts` | import/รูปแบบ/ชื่อที่ผิด (รวม E501 100 คอลัมน์ ซึ่งเข้มกับข้อความไทยผสมอังกฤษ) |
 | format | `ruff format --check apps/api scripts` | ไฟล์ที่ไม่ได้ format (บังคับให้ diff ไม่ปนเรื่องจัดหน้า) |
-| unit + integration | `pytest -q` | 239 tests (1 skipped เมื่อไม่มี PostgreSQL) — รวม migrations บน PostgreSQL 16 จริงใน CI; ตัวเลขในเอกสารถูกตรวจโดย `test_readme_diagrams.py` |
+| unit + integration | `pytest -q` | 247 tests (1 skipped เมื่อไม่มี PostgreSQL) — รวม migrations บน PostgreSQL 16 จริงใน CI; ตัวเลขในเอกสารถูกตรวจโดย `test_readme_diagrams.py` |
 | surface | `test_route_surface.py` | route ใหม่/หาย หรือ route ที่เผื่อเปิดโดยไม่ต้องยืนยันตัวตน |
 | dependency hygiene | `pip check`, `npm audit --audit-level=moderate` | dependency ขัดกัน/CVE ระดับ moderate ขึ้นไป |
 | dashboard | `npm ci` → `npm run dashboard:test` → `npm run dashboard:build` | ตรรกะที่แตะ token/error code (`node --test`) + type check + bundle |
 | config | `python -m json.tool config/*.json`, `yaml.safe_load(infra/compose.yaml)`, `alembic upgrade head --sql` | ไฟล์ config/compose/migration ที่ parse ไม่ได้หรือ SQL ที่สร้างไม่ได้ |
 | ไดอะแกรม/โครงสร้างเอกสาร | `test_docs_markdown.py` | ไดอะแกรม Mermaid ที่พังทุกไฟล์ใน `README.md` + `docs/*.md` (ชนิดที่รองรับ, `subgraph`/`end`, node ที่ไม่ถูกเชื่อม, participant), ลิงก์ที่ชี้ไฟล์/หัวข้อที่ไม่มี, ลิงก์ที่หลุดออกนอก repo, code fence ที่ไม่ปิด, หัวข้อซ้ำที่ทำให้ anchor กำกวม และหน้าใน `docs/` ที่ไม่มีใครลิงก์ถึง |
+| คำอ้างในหน้า backup | `test_backup_docs_claims.py` | timeout/magic/mode/flags/ยืนยันฐานข้อมูล/path เริ่มต้นใน `docs/DEV_DATABASE_BACKUP.md` ที่ไม่ตรงกับ `db_maintenance.py` และ `/backups/` ที่หลุด `.gitignore` |
 | คำอ้างใน runbook | `test_runbook_claims.py` | ตัวเลข/รายการใน runbook ที่ไม่ตรงกับค่าคงที่ของโค้ด: probe ของ fail-closed, รหัสปฏิเสธ, ขีดจำกัด limiter, เพดานขนาด body/token, security headers, ชื่อ metric |
 | operator surface | `test_operator_surface.py` | ตัวแปรในตาราง §9.5 ที่ไม่มีใน `Settings` (และกลับกัน), การเอ่ย `NO7_*` ที่ไม่มีจริงในเอกสารปฏิบัติการ, ธง `scripts/*.py` ที่เอกสารใช้แต่สคริปต์ไม่รับ, ธงที่ไม่มีเอกสารบอกไว้ และ subcommand ของ `db_maintenance.py` ที่ไม่มีใครเขียนถึง |
 | สัญญา README ↔ API | `test_readme_api_contract.py` | route ที่หายจากตาราง §6 หรือ route ที่ตารางอ้างแต่ไม่มีจริง, ตารางที่ใช้ `...` จนอ่านไม่ได้ชัด, รหัสข้อผิดพลาดที่โค้ดเปล่งแต่ไม่ถูกประกาศ (และกลับกัน) |
@@ -593,7 +618,7 @@ flowchart LR
 - **Secrets** — `.env` ไม่ถูกคอมมิต, CLI ไม่รับ/ไม่พิมพ์ token, dump อยู่ใน `/backups/` ที่ถูก ignore
 - **Dashboard token** — memory-only ตามหัวข้อ [แดชบอร์ด](#7-แดชบอร์ด)
 
-**ภาพที่ 12 — ขอบเขตความเชื่อถือ: อะไรถูกบังคับแล้ว และอะไรยังเป็นช่องว่าง**
+**ภาพที่ 13 — ขอบเขตความเชื่อถือ: อะไรถูกบังคับแล้ว และอะไรยังเป็นช่องว่าง**
 
 ```mermaid
 flowchart TB
@@ -649,7 +674,7 @@ flowchart TB
 | `npm run build` ฟ้อง `tsc: not found` | ยังไม่ได้ติดตั้ง dependency (npm workspace) | `npm ci` ที่ root ก่อน |
 | `pytest` เห็น `ModuleNotFoundError: no7_api` | ไม่ได้ใส่ `PYTHONPATH` | `PYTHONPATH=apps/api .venv/bin/python -m pytest -q` |
 
-**ภาพที่ 13 — เมื่อคำขอถูกปฏิเสธ: อะไรถูกบันทึกที่ไหน และ join กลับได้อย่างไร**
+**ภาพที่ 14 — เมื่อคำขอถูกปฏิเสธ: อะไรถูกบันทึกที่ไหน และ join กลับได้อย่างไร**
 
 ```mermaid
 sequenceDiagram
