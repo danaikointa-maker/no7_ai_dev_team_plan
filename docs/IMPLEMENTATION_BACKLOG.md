@@ -186,6 +186,16 @@ page and the tests quote one name, and `test_runbook_claims.py` now checks that 
 the script actually runs, not a weaker one. Verified against a live local API: `histogram_samples=5`,
 `_sum 0.04711`, sane `le="0.05"` and `+Inf` buckets. No exit row moves.
 
+Item 61 pointed the same guard at the workflow itself. `test_ci_workflow_claims.py` reads
+`.github/workflows/ci.yml` and compares it with the pages in both directions: every gate in the README
+section 13 table must exist as a step (and every step must be documented), the job set and the `dashboard`
+command order must match, `python-version 3.11` / `node-version 22` must equal the README prerequisites, the
+CI `postgres:16-alpine` service must be the same image and the same `pg_isready -U no7 -d no7` probe as the
+Compose stack, every `NO7_*` in the CI environment must be a real `Settings` field, `permissions` must stay
+`contents: read`, and the manifest-parsing step must name files that exist. All eight tests passed on the
+first run — this time the documentation was already right, and the guard exists so it stays right when a gate
+is added, renamed or quietly dropped. No exit row moves.
+
 Batch 6 needs an owner input or the target machine, in this order:
 
 1. OIDC provider, client audience and credentials, then the browser login/session UI. The dashboard registry
