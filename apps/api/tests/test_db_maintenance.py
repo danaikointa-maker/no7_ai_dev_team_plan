@@ -507,3 +507,139 @@ def load_cli():
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
+
+
+def _drill_runner(calls: list, *, live=(10, 4, 300), scratch=(10, 4, 300), restore_exit=0):
+    """Answer like psql/pg_restore would during a drill, recording every command."""
+
+    def runner(command, **kwargs):
+        calls.append((command, kwargs))
+        joined = " ".join(command)
+        if "--command=CREATE DATABASE" in joined:
+            return subprocess.CompletedProcess(command, 0, stdout="", stderr="")
+        if "--command=DROP DATABASE" in joined:
+            return subprocess.CompletedProcess(command, 0, stdout="", stderr="")
+        if "psql" in command and "SELECT" in joined:
+            database = next(part for part in command if part.startswith("--dbname="))
+            counts = live if database.endswith("=no7") else scratch
+            return subprocess.CompletedProcess(
+                command, 0, stdout="|".join(str(value) for value in counts) + "\n", stderr=""
+            )
+        if "pg_restore" in command:
+            return subprocess.CompletedProcess(
+                command,
+                restore_exit,
+                stdout=b"",
+                stderr=b"pg_restore: error" if restore_exit else b"",
+            )
+        return subprocess.CompletedProcess(command, 0, stdout="", stderr="")
+
+    return runner
+
+
+def test_the_restore_drill_restores_into_a_scratch_database_and_compares_counts(
+    tmp_path: Path,
+) -> None:
+    from no7_api import db_maintenance
+
+    backup = _dump(tmp_path / "no7.dump")
+    calls: list = []
+
+    report = db_maintenance.restore_drill(backup=backup, runner=_drill_runner(calls))
+
+    assert report["matched"] is True
+    assert report["live"] == {"tenants": 10, "projects": 4, "audit_logs": 300}
+    assert report["restored"] == report["live"]
+    assert report["scratch_database"] == "no7_restore_drill"
+
+    commands = [" ".join(call[0]) for call in calls]
+    # The live database is only read: no pg_restore may target it.
+    restores = [command for command in commands if "pg_restore" in command]
+    assert restores, commands
+    assert all("--dbname=no7_restore_drill" in command for command in restores)
+    assert all(
+        "--dbname=no7 " not in command and not command.endswith("--dbname=no7")
+        for command in restores
+    )
+    # Create and drop both happen on the live connection (a database cannot be dropped from itself).
+    assert any("CREATE DATABASE" in command and "--dbname=no7" in command for command in commands)
+    assert sum("DROP DATABASE IF EXISTS" in command for command in commands) >= 2
+
+
+def test_the_restore_drill_refuses_an_empty_database(tmp_path: Path) -> None:
+    from no7_api import db_maintenance
+
+    backup = _dump(tmp_path / "no7.dump")
+    calls: list = []
+
+    with pytest.raises(RuntimeError, match="live database is empty"):
+        db_maintenance.restore_drill(backup=backup, runner=_drill_runner(calls, live=(0, 0, 0)))
+    # Nothing was created or restored: the refusal happens before any write.
+    assert not any("CREATE DATABASE" in " ".join(call[0]) for call in calls)
+
+
+def test_the_restore_drill_drops_the_scratch_database_even_when_the_restore_fails(
+    tmp_path: Path,
+) -> None:
+    from no7_api import db_maintenance
+
+    backup = _dump(tmp_path / "no7.dump")
+    calls: list = []
+
+    with pytest.raises(RuntimeError, match="pg_restore failed during the drill"):
+        db_maintenance.restore_drill(backup=backup, runner=_drill_runner(calls, restore_exit=1))
+
+    drops = [command for command, _ in calls if "DROP DATABASE IF EXISTS" in " ".join(command)]
+    assert len(drops) == 2, [command for command, _ in calls]
+
+
+def test_the_restore_drill_reports_a_mismatch_instead_of_claiming_success(tmp_path: Path) -> None:
+    from no7_api import db_maintenance
+
+    backup = _dump(tmp_path / "no7.dump")
+    calls: list = []
+
+    report = db_maintenance.restore_drill(
+        backup=backup, runner=_drill_runner(calls, scratch=(9, 4, 300))
+    )
+
+    assert report["matched"] is False
+    assert report["restored"] == {"tenants": 9, "projects": 4, "audit_logs": 300}
+
+
+def test_the_restore_drill_command_exits_non_zero_on_a_mismatch(capsys, monkeypatch) -> None:
+    module = load_cli()
+
+    monkeypatch.setattr(
+        module,
+        "restore_drill",
+        lambda backup: {
+            "backup": "/backups/no7.dump",
+            "database": "no7",
+            "scratch_database": "no7_restore_drill",
+            "live": {"tenants": 10, "projects": 4, "audit_logs": 300},
+            "restored": {"tenants": 9, "projects": 4, "audit_logs": 300},
+            "matched": False,
+        },
+    )
+
+    assert module.main(["restore-drill"]) == 1
+    captured = capsys.readouterr()
+    assert "Row counts differ" in captured.err
+    assert "no7_restore_drill" in captured.out
+
+    monkeypatch.setattr(
+        module,
+        "restore_drill",
+        lambda backup: {
+            "backup": "/backups/no7.dump",
+            "database": "no7",
+            "scratch_database": "no7_restore_drill",
+            "live": {"tenants": 10, "projects": 4, "audit_logs": 300},
+            "restored": {"tenants": 10, "projects": 4, "audit_logs": 300},
+            "matched": True,
+        },
+    )
+
+    assert module.main(["restore-drill"]) == 0
+    assert "Row counts match" in capsys.readouterr().out

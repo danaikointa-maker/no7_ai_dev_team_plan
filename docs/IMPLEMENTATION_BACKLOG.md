@@ -332,6 +332,14 @@ trimmed, anything else dropped rather than sent to earn a `422`), and the panel 
 filter changes. The enum is not retyped on trust: the API-side check reads it from the OpenAPI schema and
 requires the same three strings in `operator.ts`. 51 dashboard tests in total. No exit row moves.
 
+Item 79 built the tool the backup→restore exit row needs. Until now the only proof available was "the archive
+lists", which is not the question: the question is whether the data comes back. `restore-drill` dumps the
+database, restores that dump into a scratch database, counts three tables on both sides and compares, then
+drops the scratch database in a `finally` — including after a failure, so a retry never starts from a half
+state. The live database is only read, an empty database is refused (an empty restore "matching" an empty
+source proves nothing), and a mismatch exits `1`. The exit row **remains open**: this is the instrument, not
+the evidence, and it has not been run against the Proxmox VM.
+
 Batch 6 needs an owner input or the target machine, in this order:
 
 1. OIDC provider, client audience and credentials, then the browser login/session UI. The dashboard registry

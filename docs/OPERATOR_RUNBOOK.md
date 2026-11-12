@@ -374,8 +374,9 @@ migrations build no `CONCURRENTLY` indexes, which is what would make one transac
 git-ignored because dumps contain personal and audit data.
 
 **Not yet verified:** an actual backup followed by a restore and an application health check on the
-approved Proxmox staging VM. That drill is a Phase 2 exit item; do not record it as done until it runs
-against the target.
+approved Proxmox staging VM. `scripts/db_maintenance.py restore-drill` automates the restore-into-a-scratch-
+database comparison, but it has not been run against the target either. That drill is a Phase 2 exit item; do
+not record it as done until it runs against the target.
 
 ## 5. Known gaps (do not claim these are done)
 

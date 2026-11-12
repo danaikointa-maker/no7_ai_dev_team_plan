@@ -85,3 +85,24 @@ def test_the_helper_keeps_the_password_out_of_the_command_line() -> None:
     assert '"--env-file"' in source, "the helper must read .env instead of accepting a password"
     assert "--password" not in source and "PGPASSWORD" not in source
     assert "do not accept passwords on the command line" in doc()
+
+
+def test_the_backup_page_documents_the_restore_drill_and_its_guarantees() -> None:
+    text = doc()
+
+    assert "restore-drill" in text
+    # The three guarantees a reader must be able to repeat: where it restores, what it compares,
+    # and what it never touches.
+    assert "no7_restore_drill" in text
+    assert "tenants" in text and "projects" in text and "audit_logs" in text
+    assert "only read" in text
+    assert "exits `1`" in text
+    assert "empty database" in text
+
+
+def test_the_drill_compares_the_tables_the_documentation_names() -> None:
+    from no7_api import db_maintenance
+
+    assert db_maintenance.RESTORE_DRILL_TABLES == ("tenants", "projects", "audit_logs")
+    assert db_maintenance.RESTORE_DRILL_DATABASE != db_maintenance.DATABASE_NAME
+    assert db_maintenance.RESTORE_DRILL_DATABASE in doc()

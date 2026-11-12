@@ -10,6 +10,7 @@ from no7_api.db_maintenance import (
     audit_retention_plan,
     create_backup,
     restore_backup,
+    restore_drill,
     verify_backup,
 )
 
@@ -53,6 +54,16 @@ def build_parser() -> argparse.ArgumentParser:
         help="cutoff in days, at least 1 (default: 365)",
     )
 
+    drill = commands.add_parser(
+        "restore-drill",
+        help="restore a backup into a scratch database and compare row counts (live DB only read)",
+    )
+    drill.add_argument(
+        "--backup",
+        type=Path,
+        help="dump to restore (default: take a fresh dump first)",
+    )
+
     plan = commands.add_parser(
         "audit-retention-plan",
         help="read-only month-by-month view of a retention cutoff (deletes nothing)",
@@ -85,6 +96,21 @@ def main(argv: list[str] | None = None) -> int:
                 f"oldest={report['oldest']} newest={report['newest']}"
             )
             print("Read-only: nothing was deleted. See docs/ARCHITECTURE_DECISIONS.md (ADR-006).")
+            return 0
+
+        if args.command == "restore-drill":
+            report = restore_drill(backup=args.backup)
+            print(f"Backup: {report['backup']}")
+            print(f"Live database: {report['database']} rows={report['live']}")
+            print(f"Restored into: {report['scratch_database']} rows={report['restored']}")
+            if not report["matched"]:
+                print(
+                    "Row counts differ: the backup did NOT reproduce the live database",
+                    file=sys.stderr,
+                )
+                return 1
+            print("Row counts match. The scratch database was dropped again.")
+            print("Evidence for the backup→restore row: save this output next to the dump path.")
             return 0
 
         if args.command == "audit-retention-plan":
