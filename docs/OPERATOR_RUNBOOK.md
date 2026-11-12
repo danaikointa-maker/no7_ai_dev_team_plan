@@ -407,6 +407,7 @@ question that otherwise costs an afternoon:
 | `repository` | Are `infra/compose.yaml`, `apps/api/Dockerfile`, `infra/migrations` and `alembic.ini` present? | The checkout is incomplete or you are not in the repository root |
 | `compose_file` | Does `yaml.safe_load` accept it, and which services does it declare? | A YAML error, or an empty `services:` map |
 | `env_file` | Does `.env` exist with mode `600`, and does it define every `${NAME:?...}` the compose file demands? | The missing names are printed; values never are |
+| `env_keys` | Does every `NO7_*` key in `.env` mean something (`Settings` field or a name the compose file reads)? | A misspelling is printed by name — a wrong key silently leaves the real setting at its default |
 | `docker`, `docker_compose` | Do `docker --version` and `docker compose version` answer? | Docker is absent, or only Compose v1 is installed |
 | `backups` | Does the dump directory hold anything that should not be trusted? | Names the dump that is over-shared, not an archive, unreadable or a symlink |
 | `migrations` | Deliberately `skipped`: this needs the stack | Run `scripts/smoke_check.py --check-migrations` after step 3 of the bring-up |

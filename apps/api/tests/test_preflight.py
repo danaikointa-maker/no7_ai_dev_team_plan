@@ -211,3 +211,40 @@ def test_the_operator_summary_explains_that_nothing_was_proven(capsys, monkeypat
     assert "[skipped] migrations:" in out
     assert "proves nothing about the target" in out
     assert SCRIPT.is_file()
+
+
+def test_a_misspelled_dotenv_key_is_named_as_a_typo(tmp_path: Path) -> None:
+    """`NO7_DATABSE_HOST` looks right in review and leaves the real setting at its default."""
+    module = load_module()
+    root = project(tmp_path, env="NO7_POSTGRES_PASSWORD=s3cret\nNO7_DATABSE_HOST=db\n")
+
+    checks = module.run_checks(root=root, runner=fake_docker())
+
+    result = by_name(checks, "env_keys")
+    assert result["status"] == "failed"
+    assert "NO7_DATABSE_HOST" in result["detail"]
+    assert "s3cret" not in result["detail"]
+
+
+def test_a_dotenv_key_the_compose_file_reads_is_accepted(tmp_path: Path) -> None:
+    module = load_module()
+    env = "NO7_POSTGRES_PASSWORD=s3cret\nNO7_REDIS_URL=redis://redis:6379/0\n"
+    root = project(tmp_path, env=env)
+
+    checks = module.run_checks(root=root, runner=fake_docker())
+
+    result = by_name(checks, "env_keys")
+    assert result["status"] == "ok"
+    assert result["detail"] == "2 keys, all known"
+
+
+def test_the_known_names_come_from_the_settings_and_the_compose_file() -> None:
+    module = load_module()
+
+    known = module.known_variables(COMPOSE)
+
+    # A Settings field the compose file never mentions is still real.
+    assert "NO7_DATABASE_HOST" in known
+    # A name the compose file reads through a default is real too.
+    assert "NO7_REDIS_URL" in known
+    assert "NO7_NONSENSE" not in known

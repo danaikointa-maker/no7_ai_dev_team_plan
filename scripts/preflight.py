@@ -25,6 +25,7 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO_ROOT / "apps" / "api"))
 
 from no7_api.db_maintenance import backup_inventory  # noqa: E402 - path set up above
+from no7_api.settings import Settings  # noqa: E402 - path set up above
 
 REQUIRED_ARTEFACTS = (
     "infra/compose.yaml",
@@ -35,6 +36,8 @@ REQUIRED_ARTEFACTS = (
 # `infra/compose.yaml` fails fast on a variable it cannot default: `${NAME:?...}`. Those names are
 # the contract this check reads, so the list cannot drift from the file the stack actually runs.
 REQUIRED_VARIABLE_PATTERN = re.compile(r"\$\{([A-Z][A-Z0-9_]*):\?")
+# Any name the compose file mentions, in a `${...}` default or as a key under `environment:`.
+COMPOSE_VARIABLE_PATTERN = re.compile(r"\b(NO7_[A-Z0-9_]+)\b")
 ENV_LINE_PATTERN = re.compile(r"^\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=")
 PRIVATE_ENV_MODES = 0o600, 0o400
 Runner = Callable[..., subprocess.CompletedProcess]
@@ -85,8 +88,21 @@ def check_compose(compose_path: Path) -> tuple[dict[str, str], list[str]]:
     return _check("compose_file", True, f"services: {names}"), required_variables(text)
 
 
-def check_env_file(path: Path, required: list[str]) -> list[dict[str, str]]:
-    """`.env` must exist, be private, and define every variable the compose file demands."""
+def known_variables(compose_text: str) -> set[str]:
+    """Every name that means something: a `Settings` field or a variable the compose file reads.
+
+    A dotenv key that is neither is a typo that silently does nothing — `NO7_DATABSE_HOST` looks
+    right in review and leaves the real setting at its default. The allowed set is derived.
+    """
+    names = {f"NO7_{field.upper()}" for field in Settings.model_fields}
+    names |= set(COMPOSE_VARIABLE_PATTERN.findall(compose_text))
+    return names
+
+
+def check_env_file(
+    path: Path, required: list[str], *, known: set[str] | None = None
+) -> list[dict[str, str]]:
+    """`.env` must exist, be private, define every demanded variable, and not misspell a setting."""
     if not path.is_file():
         return [_check("env_file", False, f"missing: {path} (copy .env.example and fill it in)")]
     mode = stat.S_IMODE(path.stat().st_mode)
@@ -104,6 +120,18 @@ def check_env_file(path: Path, required: list[str]) -> list[dict[str, str]]:
     if missing:
         # Names only: the values are the secret.
         results[0] = _check("env_file", False, f"{path} does not define: {', '.join(missing)}")
+    if known is not None:
+        unknown = sorted(name for name in values if name.startswith("NO7_") and name not in known)
+        if unknown:
+            results.append(
+                _check(
+                    "env_keys",
+                    False,
+                    f"{path} sets names nothing reads: {', '.join(unknown)} (a typo does nothing)",
+                )
+            )
+        else:
+            results.append(_check("env_keys", True, f"{len(values)} keys, all known"))
     return results
 
 
@@ -187,7 +215,11 @@ def run_checks(
     checks = [check_artefacts(root)]
     compose_result, required = check_compose(compose_path)
     checks.append(compose_result)
-    checks.extend(check_env_file(env_path, required))
+    checks.extend(
+        check_env_file(
+            env_path, required, known=known_variables(compose_path.read_text(encoding="utf-8"))
+        )
+    )
     checks.extend(check_docker(runner))
     checks.extend(check_backups(backups))
     checks.append(migrations_check())

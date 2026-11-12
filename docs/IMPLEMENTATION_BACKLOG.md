@@ -416,6 +416,12 @@ printed), `docker --version` and `docker compose version` answering, and a clean
 mode by name, because "preflight failed" without a reason is worthless at 2 a.m. No exit row moves — this is
 the tool that tells an operator the row is ready to be attempted, not the attempt.
 
+Item 89 added the check that catches the quietest misconfiguration of all: a `.env` key nothing reads. A line such
+as `NO7_DATABSE_HOST=db` looks correct in review and leaves the real setting at its default, so the failure
+appears later as "why is it connecting to the wrong host". `env_keys` compares every `NO7_*` key in the dotenv
+file with the names that mean something — the `Settings` fields plus every `NO7_*` the compose file mentions —
+and reports misspellings by name, never the value. Three tests. No exit row moves.
+
 Batch 6 needs an owner input or the target machine, in this order:
 
 1. OIDC provider, client audience and credentials, then the browser login/session UI. The dashboard registry

@@ -15,10 +15,12 @@ the Compose v2 plugin.
 PYTHONPATH=apps/api .venv/bin/python scripts/preflight.py
 ```
 
-It prints one row per check (`repository`, `compose_file`, `env_file`, `docker`, `docker_compose`, `backups`,
+It prints one row per check (`repository`, `compose_file`, `env_file`, `env_keys`, `docker`, `docker_compose`, `backups`,
 `migrations`) and exits `1` when any row failed. The required variable names are read out of
 `infra/compose.yaml` itself (`${NAME:?...}`), so this list cannot drift from the file the stack runs, and no
 value is ever printed — only names. `migrations` is `skipped` on purpose: it needs the stack, which is step 3.
+`env_keys` compares every `NO7_*` key in `.env` with the names something actually reads, so a misspelled key cannot sit there doing nothing.
+
 Passing preflight proves nothing about the target; it only says the preconditions are ready.
 
 The same order as a diagram — every "no" branch sends you back to the failing gate, never past it:
