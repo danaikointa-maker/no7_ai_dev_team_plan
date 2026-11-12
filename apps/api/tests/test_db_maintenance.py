@@ -980,3 +980,34 @@ def test_the_drill_command_exits_non_zero_when_only_the_schema_differs(capsys, m
     assert "Schema revisions differ" in captured.err
     assert "Row counts differ" not in captured.err
     assert "Schema revision: live=20261110_07 restored=20261110_06" in captured.out
+
+
+def test_the_restore_drill_refuses_an_over_shared_dump_before_creating_anything(
+    tmp_path: Path,
+) -> None:
+    from no7_api import db_maintenance
+
+    backup = _dump(tmp_path / "shared.dump", mode=0o644)
+    calls: list = []
+
+    with pytest.raises(ValueError, match="readable by group or others"):
+        db_maintenance.restore_drill(backup=backup, runner=_drill_runner(calls))
+
+    assert calls == [], "a refused dump must not even reach psql or pg_restore"
+
+
+def test_the_restore_drill_refuses_a_dump_that_is_not_an_archive(tmp_path: Path) -> None:
+    from no7_api import db_maintenance
+
+    backup = _dump(tmp_path / "truncated.dump", payload=b"PK\\x03\\x04 not postgres")
+    calls: list = []
+
+    with pytest.raises(ValueError, match="not a PostgreSQL custom-format archive"):
+        db_maintenance.restore_drill(backup=backup, runner=_drill_runner(calls))
+
+    assert calls == []
+    # The refusal happens locally: no DROP/CREATE of the scratch database was attempted.
+    assert not any(
+        "CREATE DATABASE" in " ".join(call[0]) or "DROP DATABASE" in " ".join(call[0])
+        for call in calls
+    )

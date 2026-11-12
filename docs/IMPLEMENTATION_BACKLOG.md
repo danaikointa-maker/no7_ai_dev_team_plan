@@ -372,6 +372,13 @@ counts only, so the two failures stay distinguishable in a log. An unreadable re
 `null` and explicitly not a pass. Four tests. The exit row still needs the target VM; the drill itself has never
 run there.
 
+Item 84 closed the gap that drill left at its own door. It accepted any regular file, then failed inside
+`pg_restore` — after dropping and recreating the scratch database — and it never refused a dump with mode `644`,
+which is a file full of personal data readable by anyone on the host. The four cheap local checks `verify`
+already ran are now a single helper (`_require_private_archive`) that both `verify` and the drill call, so a
+symlink, an over-shared dump, an empty file or a wrong magic is refused before a single `psql` command runs. Two
+tests assert both refusals happen with zero database calls. No exit row moves.
+
 Batch 6 needs an owner input or the target machine, in this order:
 
 1. OIDC provider, client audience and credentials, then the browser login/session UI. The dashboard registry

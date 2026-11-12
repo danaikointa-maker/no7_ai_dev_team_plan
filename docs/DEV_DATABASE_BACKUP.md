@@ -39,6 +39,10 @@ writing to the live database:
 PYTHONPATH=apps/api .venv/bin/python scripts/db_maintenance.py restore-drill --backup backups/no7-<timestamp>.dump
 ```
 
+The drill starts with the same cheap local checks as `verify` — a regular file, not a symlink, mode `600`,
+non-empty, `PGDMP` magic — and refuses before it drops or creates anything, so an over-shared or truncated dump
+never reaches a scratch database.
+
 The steps, in order: read row counts from the live database (`tenants`, `projects`, `audit_logs`), drop any
 stale scratch database named `no7_restore_drill`, create it, `pg_restore` the dump into **it** with
 `--exit-on-error --single-transaction`, count the same three tables in the scratch database, read the Alembic
