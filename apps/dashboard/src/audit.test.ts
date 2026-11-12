@@ -5,6 +5,8 @@ import {
   actionDomain,
   actorLabel,
   AUDIT_PAGE_SIZE,
+  auditCsv,
+  auditExportName,
   auditPage,
   auditPath,
   auditQuery,
@@ -220,4 +222,85 @@ test('a resource id keeps the characters the API allows and drops anything else'
   const refused = auditQueryFor({ resourceId: 'has space/../etc' })
   assert.deepEqual(refused.rejected, ['resource_id'])
   assert.equal(refused.query, '?limit=20')
+})
+
+test('a downloaded page is the page on screen, header first', () => {
+  const csv = auditCsv([
+    {
+      id: 'i1',
+      action: 'project.member_added',
+      resourceType: 'project',
+      resourceId: 'r1',
+      actorUserId: '9b2c3d4e-5f60-4172-8394-a5b6c7d8e9f0',
+      createdAt: '2026-11-12T06:35:25+00:00',
+      requestId: 'abc12345',
+    },
+  ])
+
+  assert.equal(
+    csv,
+    'created_at,action,domain,resource_type,resource_id,actor_user_id,request_id,id\n' +
+      '2026-11-12T06:35:25+00:00,project.member_added,project,project,r1,' +
+      '9b2c3d4e-5f60-4172-8394-a5b6c7d8e9f0,abc12345,i1\n',
+  )
+  // An empty page is still a valid file with the header, not an empty download.
+  assert.equal(
+    auditCsv([]),
+    'created_at,action,domain,resource_type,resource_id,actor_user_id,request_id,id\n',
+  )
+})
+
+test('a value with a comma, a quote or a newline is quoted the RFC 4180 way', () => {
+  const csv = auditCsv([
+    {
+      id: 'i2',
+      action: 'tenant.updated',
+      resourceType: 'tenant',
+      resourceId: 'a,"b"',
+      actorUserId: null,
+      createdAt: '2026-11-12T06:35:25+00:00',
+      requestId: null,
+    },
+  ])
+
+  assert.equal(
+    csv.split('\n')[1],
+    '2026-11-12T06:35:25+00:00,tenant.updated,tenant,tenant,"a,""b""",,,i2',
+  )
+})
+
+test('a cell that a spreadsheet would execute is neutralised, not trusted', () => {
+  // A resource id is text from the API; a spreadsheet treats a leading = + @ tab CR as a formula.
+  for (const hostile of ['=cmd|calc', '+1+1', '@SUM(A1)', '\tTAB', '\rCR']) {
+    const csv = auditCsv([
+      {
+        id: 'i4',
+        action: 'tenant.updated',
+        resourceType: 'tenant',
+        resourceId: hostile,
+        actorUserId: null,
+        createdAt: '2026-11-12T06:35:25+00:00',
+        requestId: null,
+      },
+    ])
+    // The neutralising apostrophe comes before the value; quoting may wrap it for a tab or CR.
+    const row = csv.split('\n').slice(1).join(' ')
+    assert.ok(row.includes("'"), `${hostile} -> ${row}`)
+    assert.ok(!row.includes(`,${hostile},`) && !row.includes(`,${hostile}\n`), row)
+  }
+})
+
+test('the file name says which tenant, which page and when', () => {
+  const now = new Date('2026-11-12T06:35:25Z')
+
+  assert.equal(
+    auditExportName('tenant A', 20, now),
+    'audit-tenant-A-offset20-2026-11-12T06-35-25.csv',
+  )
+  // A name that would break a path is reduced, and an empty one still yields a file name.
+  assert.equal(
+    auditExportName('../../etc/passwd', 0, now),
+    'audit-etc-passwd-offset0-2026-11-12T06-35-25.csv',
+  )
+  assert.equal(auditExportName('   ', -5, now), 'audit-tenant-offset0-2026-11-12T06-35-25.csv')
 })

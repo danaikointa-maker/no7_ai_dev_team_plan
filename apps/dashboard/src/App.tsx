@@ -28,6 +28,8 @@ import {
   actionDomain,
   actorLabel,
   AUDIT_PAGE_SIZE,
+  auditCsv,
+  auditExportName,
   auditPage,
   auditPath,
   auditQueryFor,
@@ -177,6 +179,17 @@ export default function App() {
     }
     setCheckedAt(new Date())
   }, [])
+
+  // Saving the page that is on screen: no request, no new data, just what the operator already sees.
+  const downloadAudit = useCallback((rows: AuditRow[], tenant: { id: string; name: string }) => {
+    const blob = new Blob([auditCsv(rows)], { type: 'text/csv;charset=utf-8' })
+    const url = URL.createObjectURL(blob)
+    const link = document.createElement('a')
+    link.href = url
+    link.download = auditExportName(tenant.name, auditOffset)
+    link.click()
+    URL.revokeObjectURL(url)
+  }, [auditOffset])
 
   // Read-only: one bounded page of a tenant's audit trail, with the same token as the registry.
   const loadAudit = useCallback(
@@ -823,6 +836,8 @@ export default function App() {
                     <p className="registry-note">
                       รายการที่ {auditOffset + 1}–{auditOffset + auditList.length} · request id ใช้ grep ใน log ของ API ได้ · อ่านอย่างเดียว ไม่มีการเขียนหรือลบ
                       {auditSkipped > 0 && ` · ข้าม ${auditSkipped} รายการที่อ่านไม่ได้ (ไม่มี id/action/เวลา)`}
+                      {' · CSV มีเฉพาะแถวในหน้านี้ และเซลล์ที่ขึ้นต้นด้วย = + @ ถูกทำให้เป็นข้อความ'}
+
                     </p>
                     <div className="registry-actions">
                       <button
@@ -835,6 +850,14 @@ export default function App() {
                         disabled={auditStep(auditOffset, auditList.length, 'prev') === null}
                       >
                         ← {AUDIT_PAGE_SIZE} ก่อนหน้า
+                      </button>
+                      <button
+                        className="registry-button"
+                        type="button"
+                        onClick={() => downloadAudit(auditList, auditTenant)}
+                        title="บันทึกเฉพาะหน้านี้เป็น CSV (ไม่มีการยิง request)"
+                      >
+                        ดาวน์โหลดหน้านี้ (CSV)
                       </button>
                       <button
                         className="registry-button ghost"

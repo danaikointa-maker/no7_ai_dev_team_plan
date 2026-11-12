@@ -319,6 +319,13 @@ read-only by construction, the tests assert no write verb appears in the SQL, th
 variable, and no row content is printed. This is decision input, not a retention policy: ADR-006 stays
 Proposed, and there is still no delete path anywhere in the codebase.
 
+Item 77 made the audit page portable. An operator who has to put an incident in a ticket was retyping rows. The
+panel now saves exactly the rows on screen as CSV — no request, no extra columns — and the serialiser is a pure
+function tested for the two things that make a CSV dangerous to open: quoting (comma, quote, newline) and a
+formula-shaped cell (`=`, `+`, `@`, tab, CR) that a spreadsheet would execute. The file name names the tenant,
+the offset and the time, and a tenant name cannot smuggle a path into it. 50 dashboard tests in total. No exit
+row moves.
+
 Batch 6 needs an owner input or the target machine, in this order:
 
 1. OIDC provider, client audience and credentials, then the browser login/session UI. The dashboard registry

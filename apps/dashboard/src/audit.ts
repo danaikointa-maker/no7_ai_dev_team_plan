@@ -199,6 +199,66 @@ export function auditStep(
   return pageStep(offset, returned, AUDIT_PAGE_SIZE, direction)
 }
 
+export const AUDIT_CSV_COLUMNS = [
+  'created_at',
+  'action',
+  'domain',
+  'resource_type',
+  'resource_id',
+  'actor_user_id',
+  'request_id',
+  'id',
+] as const
+
+// A spreadsheet evaluates a cell that starts with one of these, so a value from the API is never the
+// first thing in the cell: a leading apostrophe keeps it text. `-` is excluded on purpose because a
+// negative number in a numeric column is not an attack — the columns here are text only.
+const CSV_FORMULA_PREFIXES = ['=', '+', '@', '\t', '\r']
+
+function csvCell(value: string | null): string {
+  const raw = value === null ? '' : value
+  const neutralised = CSV_FORMULA_PREFIXES.some((prefix) => raw.startsWith(prefix))
+    ? `'${raw}`
+    : raw
+  // RFC 4180: double the quotes, wrap when the value holds a separator, a quote or a newline.
+  if (/[",\n\r]/.test(neutralised)) return `"${neutralised.replace(/"/g, '""')}"`
+  return neutralised
+}
+
+// The page the operator is looking at, as CSV: the exact rows on screen, one header line, no totals
+// and no hidden columns. Read-only — it serialises what was already fetched.
+export function auditCsv(rows: AuditRow[]): string {
+  const lines = [AUDIT_CSV_COLUMNS.join(',')]
+  for (const row of rows) {
+    lines.push(
+      [
+        csvCell(row.createdAt),
+        csvCell(row.action),
+        csvCell(actionDomain(row.action)),
+        csvCell(row.resourceType),
+        csvCell(row.resourceId),
+        csvCell(row.actorUserId),
+        csvCell(row.requestId),
+        csvCell(row.id),
+      ].join(','),
+    )
+  }
+  return lines.join('\n') + '\n'
+}
+
+// A file name that says which tenant, which page and when — so two downloads cannot be confused and a
+// file pasted into a ticket still carries its context.
+export function auditExportName(tenantName: string, offset: number, now: Date = new Date()): string {
+  // Keep the name readable but never let it start or end with a dot or a dash: a value like
+  // `../../etc/passwd` must not become a name that looks like a path.
+  const safeTenant =
+    tenantName
+      .replace(/[^A-Za-z0-9._-]+/g, '-')
+      .replace(/^[.-]+|[.-]+$/g, '') || 'tenant'
+  const stamp = now.toISOString().replace(/[:.]/g, '-').slice(0, 19)
+  return `audit-${safeTenant}-offset${Math.max(0, Math.trunc(offset))}-${stamp}.csv`
+}
+
 // `2026-11-12T06:35:25.123456+00:00` is unreadable in a table; keep the date and the minute.
 export function auditTime(createdAt: string): string {
   const parsed = new Date(createdAt)
