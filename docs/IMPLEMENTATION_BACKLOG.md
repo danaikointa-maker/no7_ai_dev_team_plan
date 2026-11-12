@@ -379,6 +379,15 @@ already ran are now a single helper (`_require_private_archive`) that both `veri
 symlink, an over-shared dump, an empty file or a wrong magic is refused before a single `psql` command runs. Two
 tests assert both refusals happen with zero database calls. No exit row moves.
 
+Item 85 put the operator tool in CI for real. Every existing gate ran `smoke_check.py`'s functions; none proved it
+works against a process speaking HTTP, and `alembic upgrade head --sql` only prints statements. The python job now
+migrates the service database, boots `uvicorn` on port 8000, waits for `/health/live`, and runs the tool with
+`--check-fail-closed --check-metrics --check-migrations`, keeping the JSON with `tee` and taking the step's exit
+code from `ok` in that document — "every check skipped" cannot pass. `trap` stops the server on any exit. Four new
+tests in `test_ci_workflow_claims.py` hold the step to the script's own flags, the server lifecycle, the
+document-based verdict and the order (migrate, then smoke). It does **not** close the exit rows: CI's PostgreSQL 16
+service is not the Proxmox target, and no backup drill ran there.
+
 Batch 6 needs an owner input or the target machine, in this order:
 
 1. OIDC provider, client audience and credentials, then the browser login/session UI. The dashboard registry

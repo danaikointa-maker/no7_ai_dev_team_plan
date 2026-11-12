@@ -68,6 +68,38 @@ jobs:
       - run: python -m json.tool config/event-schema.json > /dev/null
       - run: python -m json.tool config/project-manifest.schema.json > /dev/null
       - run: python -c "import yaml; yaml.safe_load(open('infra/compose.yaml'))"
+      - name: Create the database schema
+        run: alembic upgrade head
+      - name: Boot the API and run the operator smoke check against it
+        env:
+          NO7_METRICS_ENABLED: "1"
+        run: |
+          set -euo pipefail
+          PYTHONPATH=apps/api python -m uvicorn no7_api.main:app --host 127.0.0.1 --port 8000 --log-level warning &
+          server=$!
+          trap 'kill "$server" 2>/dev/null || true' EXIT
+          for attempt in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:8000/health/live > /dev/null; then
+              break
+            fi
+            sleep 1
+          done
+          PYTHONPATH=apps/api python scripts/smoke_check.py \
+            --base-url http://127.0.0.1:8000 \
+            --check-fail-closed --check-metrics --check-migrations \
+            | tee /tmp/no7-smoke.json
+          python - <<'PY'
+          import json
+          import sys
+
+          document = json.load(open("/tmp/no7-smoke.json", encoding="utf-8"))
+          failed = [check for check in document["checks"] if check["status"] == "failed"]
+          for check in failed:
+              print(f"::error title=smoke {check['name']}::{check['detail']}")
+          skipped = [check["name"] for check in document["checks"] if check["status"] == "skipped"]
+          print(f"smoke check ok={document['ok']} skipped={skipped or 'none'}")
+          sys.exit(0 if document["ok"] else 1)
+          PY
 
   dashboard:
     runs-on: ubuntu-latest
