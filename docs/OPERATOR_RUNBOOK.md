@@ -188,6 +188,10 @@ PYTHONPATH=apps/api .venv/bin/python scripts/db_maintenance.py audit-age --older
 PYTHONPATH=apps/api .venv/bin/python scripts/db_maintenance.py audit-retention-plan --older-than-days 365
 ```
 
+Add `--json` to either command to get one JSON object on a single line (`report_version`, `tool`,
+`read_only: true` and the same numbers, including the month buckets) — that is the form to paste into the ADR-006
+decision record or a ticket.
+
 Read-only: it prints `total`, `older_than_days`, `older_than_cutoff`, `oldest` and `newest` for `audit_logs`
 and deletes nothing. It is the input to ADR-006 (`docs/ARCHITECTURE_DECISIONS.md`), which is still **Proposed**:
 there is no prune/retention code in this build and none will be added before the owner approves a policy.
