@@ -357,6 +357,13 @@ starts no container, reads five bytes per dump, never writes, and exits `1` only
 dump is a policy question (ADR-006), not a failure. Five tests cover the counts, every problem class, staleness
 against an injected `now`, a missing directory, and the CLI exit codes. No exit row moves.
 
+Item 82 made the two audit reports machine-readable. `audit-age --json` and `audit-retention-plan --json` emit one
+JSON object on one line — `report_version`, `tool`, `read_only: true` and the same numbers, month buckets
+included — so the input to ADR-006 can be filed verbatim instead of retyped. The flag adds no query and no write:
+the same read-only statement runs either way, and the human output is byte-for-byte unchanged when the flag is
+absent. Two tests hold the key set, the one-line body and the unchanged summary. No exit row moves; the owner
+still has to decide the retention policy.
+
 Batch 6 needs an owner input or the target machine, in this order:
 
 1. OIDC provider, client audience and credentials, then the browser login/session UI. The dashboard registry

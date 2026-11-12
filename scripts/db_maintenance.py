@@ -22,6 +22,8 @@ from no7_api.db_maintenance import (
 
 # The drill report is evidence an operator keeps next to the dump, outside Git.
 DRILL_REPORT_VERSION = 1
+# The audit reports are also machine-readable, so a decision input can be filed verbatim.
+AUDIT_REPORT_VERSION = 1
 
 
 # What each inventory problem means, in the words an operator needs.
@@ -71,6 +73,11 @@ def build_parser() -> argparse.ArgumentParser:
         default=365,
         help="cutoff in days, at least 1 (default: 365)",
     )
+    age.add_argument(
+        "--json",
+        action="store_true",
+        help="print one JSON object instead of the operator summary (for a ticket or a script)",
+    )
 
     inventory = commands.add_parser(
         "list-backups",
@@ -114,7 +121,23 @@ def build_parser() -> argparse.ArgumentParser:
         default=365,
         help="cutoff in days, at least 1 (default: 365)",
     )
+    plan.add_argument(
+        "--json",
+        action="store_true",
+        help="print one JSON object instead of the table (for a ticket or a script)",
+    )
     return parser
+
+
+def _audit_document(report: dict) -> str:
+    """One JSON object for a read-only audit report: numbers, tool and report version."""
+    document = {
+        "report_version": AUDIT_REPORT_VERSION,
+        "tool": "scripts/db_maintenance.py audit",
+        **report,
+        "read_only": True,
+    }
+    return json.dumps(document, ensure_ascii=False, sort_keys=True)
 
 
 def write_drill_report(report: dict, path: Path, *, now: datetime | None = None) -> Path:
@@ -150,6 +173,9 @@ def main(argv: list[str] | None = None) -> int:
 
         if args.command == "audit-age":
             report = audit_age(older_than_days=args.older_than_days)
+            if args.json:
+                print(_audit_document(report))
+                return 0
             print(
                 "audit_logs: "
                 f"total={report['total']} "
@@ -215,6 +241,9 @@ def main(argv: list[str] | None = None) -> int:
 
         if args.command == "audit-retention-plan":
             plan = audit_retention_plan(older_than_days=args.older_than_days)
+            if args.json:
+                print(_audit_document(plan))
+                return 0
             print(
                 "audit_logs older than "
                 f"{plan['older_than_days']} days: rows={plan['rows']} "

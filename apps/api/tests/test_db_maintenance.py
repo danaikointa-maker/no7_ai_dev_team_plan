@@ -816,3 +816,71 @@ def test_the_inventory_command_fails_only_on_a_real_problem(tmp_path: Path, caps
     assert "readable by group or others" in dirty.err
     assert "shared.dump" in dirty.err
     assert "problems" in dirty.err.lower()
+
+
+def _age_report() -> dict:
+    return {
+        "older_than_days": 365,
+        "total": "4000",
+        "older_than_cutoff": "12",
+        "oldest": "2023-01-01",
+        "newest": "2026-11-10",
+    }
+
+
+def test_the_audit_age_command_can_emit_one_json_object(capsys, monkeypatch) -> None:
+    import json
+
+    module = load_cli()
+    monkeypatch.setattr(module, "audit_age", lambda older_than_days: _age_report())
+
+    assert module.main(["audit-age", "--json", "--older-than-days", "365"]) == 0
+
+    out = capsys.readouterr().out
+    assert out.count("\n") == 1, "a single JSON object on one line, nothing else"
+    document = json.loads(out)
+    assert document["report_version"] == module.AUDIT_REPORT_VERSION
+    assert document["tool"] == "scripts/db_maintenance.py audit"
+    assert document["read_only"] is True
+    assert document["total"] == "4000"
+    assert document["older_than_cutoff"] == "12"
+
+    # Without the flag the operator summary is unchanged.
+    assert module.main(["audit-age"]) == 0
+    summary = capsys.readouterr().out
+    assert "audit_logs: total=4000" in summary
+    assert "Read-only: nothing was deleted" in summary
+
+
+def test_the_retention_plan_command_can_emit_one_json_object(capsys, monkeypatch) -> None:
+    import json
+
+    module = load_cli()
+    monkeypatch.setattr(
+        module,
+        "audit_retention_plan",
+        lambda older_than_days: {
+            "older_than_days": str(older_than_days),
+            "buckets": 1,
+            "rows": "100",
+            "with_request_id": "97",
+            "months": [
+                {
+                    "month": "2024-01-01",
+                    "resource_type": "tenant",
+                    "rows": "100",
+                    "with_request_id": "97",
+                }
+            ],
+        },
+    )
+
+    assert module.main(["audit-retention-plan", "--json", "--older-than-days", "400"]) == 0
+
+    out = capsys.readouterr().out
+    assert out.count("\n") == 1
+    document = json.loads(out)
+    assert document["report_version"] == module.AUDIT_REPORT_VERSION
+    assert document["older_than_days"] == "400"
+    assert document["months"][0]["resource_type"] == "tenant"
+    assert document["read_only"] is True
