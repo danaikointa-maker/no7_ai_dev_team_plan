@@ -70,7 +70,7 @@ def test_every_diagram_declares_a_supported_type_and_closes_its_subgraphs() -> N
             assert opened == closed, f"{name}: {opened} subgraph(s) but {closed} end(s)"
             assert "\t" not in block, f"{name}: tabs break Mermaid indentation"
 
-    assert diagrams >= 21, f"only {diagrams} mermaid blocks across the documentation"
+    assert diagrams >= 22, f"only {diagrams} mermaid blocks across the documentation"
 
 
 def test_flowchart_lines_are_well_formed() -> None:
