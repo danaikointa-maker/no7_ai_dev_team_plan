@@ -265,6 +265,11 @@ throw during render unmounts the panel — the operator would see a blank page a
 returns the UTC day or an em dash, and the two `node --test` cases feed it garbage including `2026-13-45` and
 `null`. The audit table already had this guard; now every date cell does. No exit row moves.
 
+Item 69 made the remaining plan readable instead of implied. README §19 now states what the dashboard track has
+finished, and pairs every open exit row with the thing that unblocks it and the evidence that would close it
+(ภาพที่ 20). The value is honesty at a glance: nothing on that diagram can be claimed from a sandbox, and the
+diagram is the list an owner can act on. No code changes, no exit row moves.
+
 Batch 6 needs an owner input or the target machine, in this order:
 
 1. OIDC provider, client audience and credentials, then the browser login/session UI. The dashboard registry

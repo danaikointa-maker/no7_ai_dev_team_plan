@@ -904,12 +904,43 @@ p95/p99, metrics backend หรือ alerting ไม่ใช่ช่องโ
 
 ## 19. แผนงานต่อไป
 
-ลำดับถัดไปต้องรอ **owner input หรือเครื่องเป้าหมาย** (รายละเอียดใน `docs/IMPLEMENTATION_BACKLOG.md`):
+สถานะ ณ ไอเท็ม 68: สายงานที่ทำได้ใน sandbox โดยไม่ต้องมี infra ถูกปิดครบแล้ว — แผง operator
+(readiness · runtime · metrics · registry · projects · me · audit พร้อมตัวกรองและ paging) มีเทสต์ครบ
+และ contract ของแดชบอร์ด↔API ถูก pin ไว้สองทาง ทุกแถวที่เหลือ **ต้องการของจริงจากภายนอก** ไม่ใช่โค้ดเพิ่ม:
 
-1. OIDC provider + audience/credentials จริง แล้วต่อด้วยหน้า login/session
-2. Pilot repository ตาม D-05 เพื่อ onboard ของจริง
-3. Proxmox staging VM: รัน `docs/COMPOSE_BRINGUP.md` end-to-end + backup→restore drill แล้วเก็บหลักฐาน
-4. พิสูจน์ Redis limiter บนเครื่องจริง (ดู `backend=redis` + ยิง 429 ข้าม process) และตัดสิน ADR-006 (audit retention)
+**ภาพที่ 20 — แถวที่ยังเปิด: ติดที่อะไร ใครปลด และต้องเก็บหลักฐานอะไร**
+
+```mermaid
+flowchart TD
+    left["แถวที่ยังเปิดใน exit checklist"] --> oidc["OIDC จริง + หน้า login/session"]
+    left --> pilot["Pilot repository (D-05)"]
+    left --> vm["Proxmox staging VM: Compose + PostgreSQL 16"]
+    left --> drill["Backup → restore drill"]
+    left --> redis["Redis limiter บน Redis จริง"]
+    left --> adr["ADR-006: audit retention (ยัง Proposed)"]
+    left --> obs["Metrics backend + retention + alerting + p95/p99"]
+
+    oidc --> oidc_need["ต้องได้ issuer, audience, JWKS URL<br/>และบัญชีทดสอบ"]
+    pilot --> pilot_need["ต้องได้ repo ปลายทาง + เจ้าของยอมรับ D-05"]
+    vm --> vm_need["ต้องเข้าถึงเครื่องเป้าหมายได้"]
+    drill --> drill_need["ต้องมีฐานข้อมูลที่มีข้อมูลจริงให้กู้"]
+    redis --> redis_need["ต้องมี Redis ที่รันค้างได้"]
+    adr --> adr_need["ต้องได้คำตอบ 5 ข้อจากเจ้าของระบบ<br/>(เก็บนานเท่าใด · ใครอนุมัติ · checksum · รายงาน · กฎหมาย)"]
+    obs --> obs_need["ต้องเลือก backend (Prometheus/OTel)<br/>ก่อนจึงกำหนด retention ได้"]
+
+    oidc_need --> evidence["หลักฐานที่ต้องเก็บต่อแถว<br/>ผล smoke_check JSON · alembic current · /metrics 1 ครั้ง"]
+    pilot_need --> evidence
+    vm_need --> evidence
+    drill_need --> evidence
+    redis_need --> evidence
+    adr_need --> evidence
+    obs_need --> evidence
+```
+
+อ่านภาพที่ 20: ทุกแถวทางซ้ายคือสิ่งที่ **ห้ามอ้างว่าปิดแล้ว** จนกว่าจะมีหลักฐานตามช่องขวา — README
+และ `docs/PHASE_2_REPORT.md` จึงแยก "ทำแล้วและมีเทสต์" ออกจาก "ยังไม่ได้รันจริง" ไว้ตลอด
+
+รายละเอียดและลำดับของแต่ละแถวอยู่ใน `docs/IMPLEMENTATION_BACKLOG.md` หมวดท้าย (exit checklist)
 
 **คำถามที่รอเจ้าของระบบ (ADR-006):** เก็บ audit นานเท่าใดนับจากอะไร · ใครอนุมัติการลบ · เก็บสำเนา/checksum ก่อนลบหรือไม่ และเก็บที่ใด · จะรายงานผลการลบอย่างไรให้ตรวจย้อนกลับได้ · มีข้อผูกพันทางกฎหมาย/สัญญาเรื่องระยะเก็บหรือไม่
 
