@@ -48,7 +48,7 @@ PYTHONPATH=apps/api .venv/bin/python scripts/smoke_check.py \
   --check-dashboard --dashboard-url http://127.0.0.1:5173
 
 # 4) ทดสอบ
-.venv/bin/python -m pytest -q                    # 228 tests, 1 skipped without PostgreSQL
+.venv/bin/python -m pytest -q                    # 233 tests, 1 skipped without PostgreSQL
 npm run dashboard:test                           # 8 tests
 ```
 
@@ -60,7 +60,7 @@ npm run dashboard:test                           # 8 tests
 | คำถาม | คำตอบสั้น ๆ |
 | --- | --- |
 | นี่คืออะไร | ฐานราก (foundation) ของแพลตฟอร์มจัดการหลายโปรเจกต์ + ทีม AI: identity, tenant/workspace, project registry, สิทธิ์, audit, dashboard, limiter, metrics และเครื่องมือ operator |
-| สถานะ | Phase 1 foundation เสร็จ + Phase 2 ส่วน registry/RBAC/OIDC/audit เสร็จและทดสอบในเครื่อง (228 tests) |
+| สถานะ | Phase 1 foundation เสร็จ + Phase 2 ส่วน registry/RBAC/OIDC/audit เสร็จและทดสอบในเครื่อง (233 tests) |
 | ยังไม่มีอะไร | worker/orchestration, หน้า login/session, Compose ที่ยืนยันแล้วบน Proxmox, TLS/reverse proxy, metrics backend, log shipping, RLS, retention |
 | รันที่ไหนได้ | Linux VM (แนะนำ); ทุกพอร์ตผูกกับ loopback เท่านั้น — **ห้ามเปิดสู่อินเทอร์เน็ต** |
 | ใครใช้ไฟล์นี้ | operator ที่ต้องดูแล stack, developer ที่จะทำ Phase ถัดไป, และเจ้าของระบบที่ต้องอนุมัติ ADR |
@@ -335,17 +335,23 @@ PYTHONPATH=apps/api .venv/bin/python scripts/provision_user.py \
   --subject '<OIDC_SUB>' --email '<VERIFIED_EMAIL>' --display-name '<NAME>'
 
 # 3) ดูรายการบัญชีที่ provision ไว้ (ใช้ DB อย่างเดียว ใช้ได้แม้ IdP ยังไม่พร้อม)
-PYTHONPATH=apps/api .venv/bin/python scripts/provision_user.py --list --limit 50
+PYTHONPATH=apps/api .venv/bin/python scripts/provision_user.py --list --limit 50 --offset 0
 
 # 4) ตรวจ manifest โปรเจกต์ก่อน onboard (read-only: ไม่ clone ไม่เขียน ไม่รันคำสั่ง)
-PYTHONPATH=apps/api .venv/bin/python scripts/onboard_project.py --repository /path/to/approved-repo
+PYTHONPATH=apps/api .venv/bin/python scripts/onboard_project.py --repository /path/to/approved-repo \
+  --manifest /path/to/approved-repo/.no7/project.yaml --compact
 
 # 5) backup/verify/restore ฐานข้อมูล development เท่านั้น
-PYTHONPATH=apps/api .venv/bin/python scripts/db_maintenance.py backup
+PYTHONPATH=apps/api .venv/bin/python scripts/db_maintenance.py backup --output /backups/no7-manual.dump
 
 # 6) audit มีอยู่มากแค่ไหน (อ่านอย่างเดียว ไม่ลบ) — ใช้ประกอบการตัดสินใจ ADR-006
 PYTHONPATH=apps/api .venv/bin/python scripts/db_maintenance.py audit-age --older-than-days 365
 ```
+
+ธงที่ใช้บ่อย: `--offset` ข้ามแถวเมื่อไล่รายการบัญชี · `--manifest` ชี้ manifest เองแทนค่าเริ่มต้น
+`<repo>/.no7/project.yaml` · `--compact` ให้ JSON บรรทัดเดียวสำหรับต่อ pipe · `--output` กำหนดที่เก็บ dump
+(ค่าเริ่มต้น `backups/no7-<UTC timestamp>.dump`) — `test_operator_surface.py` ตรวจว่าทุกธงที่เอกสาร
+บอกให้ใช้มีอยู่จริงในสคริปต์ และทุกธงในสคริปต์มีที่ไหนสักแห่งในเอกสารที่บอกวิธีใช้
 
 `smoke_check.py` พิมพ์ JSON หนึ่งก้อนและ exit `1` เมื่อมีข้อใดผิด:
 - `--check-migrations` ต้องมี database (เทียบ `alembic current` กับ head ของสคริปต์)
@@ -405,6 +411,27 @@ cp .env.example .env       # ตั้ง NO7_POSTGRES_PASSWORD เป็นค�
 
 ### 9.5 ตัวแปรสภาพแวดล้อม (ทุกตัวขึ้นต้นด้วย `NO7_`)
 
+**ภาพที่ 7 — ตัวแปร `NO7_*` ตัวไหนคุมส่วนไหนของระบบ**
+
+```mermaid
+flowchart LR
+    compose["Compose เท่านั้น<br/>NO7_POSTGRES_PASSWORD"] -.-> env
+    env["ตั้งค่าใน .env หรือ environment<br/>ทุกตัวขึ้นต้นด้วย NO7_"] --> settings["Settings (pydantic-settings)<br/>ตรวจค่าตอน startup"]
+    settings --> dbcfg["NO7_DATABASE_HOST และ _PORT และ _USER และ _PASSWORD และ _NAME<br/>engine · readiness · Alembic"]
+    settings --> rediscfg["NO7_REDIS_URL<br/>readiness + failure limiter ที่ใช้ร่วมกัน"]
+    settings --> oidccfg["NO7_OIDC_ISSUER และ _AUDIENCE และ _JWKS_URL<br/>ต้องครบทั้งสาม"]
+    settings --> exposure["NO7_ENVIRONMENT · NO7_EXPOSE_DOCS · NO7_METRICS_ENABLED<br/>การเปิดเผย docs และ metrics"]
+    settings --> teamcfg["NO7_CONFIG_PATH<br/>team config ที่ตรวจตอน startup"]
+    dbcfg --> missing["ขาดตัวใดตัวหนึ่ง = readiness 503<br/>ไม่เดาค่าแทน"]
+    oidccfg --> missing
+    rediscfg --> noredis["ไม่ตั้ง = limiter อยู่ใน process เดียว<br/>ยังไม่ปล่อยผ่าน แต่ไม่แชร์ข้าม process"]
+    exposure --> prod["production: docs และ metrics ปิดเอง<br/>เว้นแต่สั่งเปิด"]
+```
+
+อ่านภาพที่ 7: ตัวแปรทุกตัวอ่านที่ `Settings` ที่เดียวจึงตรวจได้ตอน startup (เช่น scheme ของ `NO7_REDIS_URL`
+ผิดจะไม่ยอมเริ่ม ดีกว่าไปพังที่ readiness ทีหลัง) — และตารางข้างล่างถูกตรวจสองทางโดย
+`test_operator_surface.py`: ตัวแปรในโค้ดต้องอยู่ในตาราง และตัวแปรในตารางต้องมีจริงในโค้ด
+
 | ตัวแปร | ใช้ทำอะไร | ค่าเริ่มต้น |
 | --- | --- | --- |
 | `NO7_ENVIRONMENT` | `development`/`production` (มีผลกับ `/docs` และ `/metrics`) | `development` |
@@ -429,7 +456,7 @@ head ปัจจุบัน: `20261110_06_optional_audit_actor` — ถ้า 
 
 ## 10. โทโพโลยีของ Compose
 
-**ภาพที่ 7 — ลำดับ bring-up ที่ compose บังคับไว้ (ไม่ใช่คำแนะนำ)**
+**ภาพที่ 8 — ลำดับ bring-up ที่ compose บังคับไว้ (ไม่ใช่คำแนะนำ)**
 
 ```mermaid
 flowchart LR
@@ -448,7 +475,7 @@ flowchart LR
 
 **สิ่งที่ compose ไม่ได้ให้**: TLS, reverse proxy, metrics backend, log shipping, backup อัตโนมัติ — ทั้งหมดยังเป็นงานที่ต้องทำบนเครื่องเป้าหมาย (ดู [ข้อจำกัด](#16-ข้อจำกัดที่ยังไม่ปิด-do-not-claim))
 
-**ภาพที่ 8 — ชีวิตของคำขอหนึ่งครั้งบนแดชบอร์ด (operator registry)**
+**ภาพที่ 9 — ชีวิตของคำขอหนึ่งครั้งบนแดชบอร์ด (operator registry)**
 
 ```mermaid
 flowchart TD
@@ -462,7 +489,7 @@ flowchart TD
 
 ## 11. วิธีใช้งาน (walkthrough)
 
-**ภาพที่ 9 — เส้นทางใช้งานตั้งแต่ยังไม่มีอะไร จนถึงเฝ้าระวัง**
+**ภาพที่ 10 — เส้นทางใช้งานตั้งแต่ยังไม่มีอะไร จนถึงเฝ้าระวัง**
 
 ```mermaid
 flowchart TD
@@ -498,7 +525,7 @@ curl -fsS -H "Authorization: Bearer $TOKEN" "http://127.0.0.1:8000/api/v1/platfo
 python3 -m venv .venv && .venv/bin/pip install -r requirements-dev.lock
 .venv/bin/python -m ruff check apps/api scripts
 .venv/bin/python -m ruff format --check apps/api scripts
-.venv/bin/python -m pytest -q          # 228 tests, 1 skipped without PostgreSQL
+.venv/bin/python -m pytest -q          # 233 tests, 1 skipped without PostgreSQL
 .venv/bin/python -m pip check
 
 # dashboard (dependency อยู่ที่ root เพราะเป็น npm workspace)
@@ -508,16 +535,16 @@ npm run dashboard:build                # tsc -b && vite build
 npm audit --audit-level=moderate
 ```
 
-> ตัวเลข `228 tests` ในหัวข้อ 2/12/13 ไม่ได้พิมพ์ค้างไว้เฉย ๆ — `test_readme_diagrams.py` เทียบกับจำนวนที่ pytest
+> ตัวเลข `233 tests` ในหัวข้อ 2/12/13 ไม่ได้พิมพ์ค้างไว้เฉย ๆ — `test_readme_diagrams.py` เทียบกับจำนวนที่ pytest
 > เก็บได้จริงในรอบนั้น (นับครั้งเดียวใน `conftest.py`) ดังนั้นคนที่เพิ่มหรือลบ test ต้องอัปเดตตัวเลขให้ตรง
 > ไม่งั้น CI จะ fail พร้อมบอกทั้งสองค่า; ถ้ารันแบบบางส่วน (`pytest -k`, ไฟล์เดียว) การเทียบนี้จะถูก skip
 
 CI (`.github/workflows/ci.yml`) มี 2 job: `python` (PostgreSQL 16 service + lint + pytest) และ `dashboard` (`npm ci` → `npm audit` → `dashboard:test` → build)
-ชุดทดสอบครอบ: OIDC verification และรหัสปฏิเสธ, tenant/project isolation, RBAC, last-owner guard, audit windows (รวมขอบ), pagination bounds, provisioning rules, redaction, request context, migrations บน PostgreSQL จริง, smoke check (fail-closed + metrics + dashboard), Redis limiter (fake client), `/metrics`, audit-age, **พื้นผิว API ที่ถูก pin ไว้** (28 route + เฉพาะ 3 เส้นทางที่ตอบได้โดยไม่ต้องมี credential), **สัญญาระหว่าง README กับ API** (`test_readme_api_contract.py`: route ที่มีจริงต้องอยู่ในตาราง §6 และ route ในตารางต้องมีจริง; รหัสข้อผิดพลาดที่โค้ดเปล่งได้ต้องถูกประกาศครบ และรหัสที่ประกาศต้องมีโค้ดเปล่งจริง — ตรวจจาก AST ของ `no7_api`), **ไดอะแกรมและลิงก์ของเอกสารทั้ง repo** (`test_docs_markdown.py` ตรวจ `README.md` + `docs/*.md`: โครงสร้างไดอะแกรม, endpoint/`NO7_*` ที่อ้างถึงในภาพต้องมีจริง, ทุกลิงก์ต้องชี้ไฟล์และหัวข้อที่มีอยู่, ทุกหน้าต้องถูก index ใน README) และตัวช่วยของแดชบอร์ด
+ชุดทดสอบครอบ: OIDC verification และรหัสปฏิเสธ, tenant/project isolation, RBAC, last-owner guard, audit windows (รวมขอบ), pagination bounds, provisioning rules, redaction, request context, migrations บน PostgreSQL จริง, smoke check (fail-closed + metrics + dashboard), Redis limiter (fake client), `/metrics`, audit-age, **พื้นผิว API ที่ถูก pin ไว้** (28 route + เฉพาะ 3 เส้นทางที่ตอบได้โดยไม่ต้องมี credential), **สัญญาระหว่างเอกสารกับ operator surface** (`test_operator_surface.py`: ตัวแปร `NO7_*` ในตาราง §9.5 ต้องตรงกับ `Settings` สองทาง, เอกสารต้องไม่เอ่ยตัวแปรที่ไม่มีจริง, และทุกธงของ `scripts/*.py` ที่เอกสารบอกให้ใช้ต้องมีอยู่จริง — รวมทั้งธงที่ไม่มีใครเขียนถึง), **สัญญาระหว่าง README กับ API** (`test_readme_api_contract.py`: route ที่มีจริงต้องอยู่ในตาราง §6 และ route ในตารางต้องมีจริง; รหัสข้อผิดพลาดที่โค้ดเปล่งได้ต้องถูกประกาศครบ และรหัสที่ประกาศต้องมีโค้ดเปล่งจริง — ตรวจจาก AST ของ `no7_api`), **ไดอะแกรมและลิงก์ของเอกสารทั้ง repo** (`test_docs_markdown.py` ตรวจ `README.md` + `docs/*.md`: โครงสร้างไดอะแกรม, endpoint/`NO7_*` ที่อ้างถึงในภาพต้องมีจริง, ทุกลิงก์ต้องชี้ไฟล์และหัวข้อที่มีอยู่, ทุกหน้าต้องถูก index ใน README) และตัวช่วยของแดชบอร์ด
 
 ## 13. ด่านคุณภาพที่บังคับใน CI
 
-**ภาพที่ 10 — ลำดับด่านใน CI (ตกที่ด่านใด ด่านถัดไปไม่รัน)**
+**ภาพที่ 11 — ลำดับด่านใน CI (ตกที่ด่านใด ด่านถัดไปไม่รัน)**
 
 ```mermaid
 flowchart LR
@@ -536,12 +563,13 @@ flowchart LR
 | --- | --- | --- |
 | lint | `ruff check apps/api scripts` | import/รูปแบบ/ชื่อที่ผิด (รวม E501 100 คอลัมน์ ซึ่งเข้มกับข้อความไทยผสมอังกฤษ) |
 | format | `ruff format --check apps/api scripts` | ไฟล์ที่ไม่ได้ format (บังคับให้ diff ไม่ปนเรื่องจัดหน้า) |
-| unit + integration | `pytest -q` | 228 tests (1 skipped เมื่อไม่มี PostgreSQL) — รวม migrations บน PostgreSQL 16 จริงใน CI; ตัวเลขในเอกสารถูกตรวจโดย `test_readme_diagrams.py` |
+| unit + integration | `pytest -q` | 233 tests (1 skipped เมื่อไม่มี PostgreSQL) — รวม migrations บน PostgreSQL 16 จริงใน CI; ตัวเลขในเอกสารถูกตรวจโดย `test_readme_diagrams.py` |
 | surface | `test_route_surface.py` | route ใหม่/หาย หรือ route ที่เผื่อเปิดโดยไม่ต้องยืนยันตัวตน |
 | dependency hygiene | `pip check`, `npm audit --audit-level=moderate` | dependency ขัดกัน/CVE ระดับ moderate ขึ้นไป |
 | dashboard | `npm ci` → `npm run dashboard:test` → `npm run dashboard:build` | ตรรกะที่แตะ token/error code (`node --test`) + type check + bundle |
 | config | `python -m json.tool config/*.json`, `yaml.safe_load(infra/compose.yaml)`, `alembic upgrade head --sql` | ไฟล์ config/compose/migration ที่ parse ไม่ได้หรือ SQL ที่สร้างไม่ได้ |
 | ไดอะแกรม/โครงสร้างเอกสาร | `test_docs_markdown.py` | ไดอะแกรม Mermaid ที่พังทุกไฟล์ใน `README.md` + `docs/*.md` (ชนิดที่รองรับ, `subgraph`/`end`, node ที่ไม่ถูกเชื่อม, participant), ลิงก์ที่ชี้ไฟล์/หัวข้อที่ไม่มี, ลิงก์ที่หลุดออกนอก repo, code fence ที่ไม่ปิด, หัวข้อซ้ำที่ทำให้ anchor กำกวม และหน้าใน `docs/` ที่ไม่มีใครลิงก์ถึง |
+| operator surface | `test_operator_surface.py` | ตัวแปรในตาราง §9.5 ที่ไม่มีใน `Settings` (และกลับกัน), การเอ่ย `NO7_*` ที่ไม่มีจริงในเอกสารปฏิบัติการ, ธง `scripts/*.py` ที่เอกสารใช้แต่สคริปต์ไม่รับ, ธงที่ไม่มีเอกสารบอกไว้ และ subcommand ของ `db_maintenance.py` ที่ไม่มีใครเขียนถึง |
 | สัญญา README ↔ API | `test_readme_api_contract.py` | route ที่หายจากตาราง §6 หรือ route ที่ตารางอ้างแต่ไม่มีจริง, ตารางที่ใช้ `...` จนอ่านไม่ได้ชัด, รหัสข้อผิดพลาดที่โค้ดเปล่งแต่ไม่ถูกประกาศ (และกลับกัน) |
 | README โดยเฉพาะ | `test_readme_diagrams.py`, `test_security_notes.py` | สารบัญที่ไม่ตรงหัวข้อ, ภาพที่ไม่มีคำบรรยายเรียงเลข, path ที่ระบุใน README แต่ไม่มีอยู่, ตัวเลข test ที่ไม่ตรงกับที่ pytest เก็บได้ และตัวเลขในเอกสารความปลอดภัยที่ไม่ตรงกับโค้ด |
 
@@ -564,7 +592,7 @@ flowchart LR
 - **Secrets** — `.env` ไม่ถูกคอมมิต, CLI ไม่รับ/ไม่พิมพ์ token, dump อยู่ใน `/backups/` ที่ถูก ignore
 - **Dashboard token** — memory-only ตามหัวข้อ [แดชบอร์ด](#7-แดชบอร์ด)
 
-**ภาพที่ 11 — ขอบเขตความเชื่อถือ: อะไรถูกบังคับแล้ว และอะไรยังเป็นช่องว่าง**
+**ภาพที่ 12 — ขอบเขตความเชื่อถือ: อะไรถูกบังคับแล้ว และอะไรยังเป็นช่องว่าง**
 
 ```mermaid
 flowchart TB

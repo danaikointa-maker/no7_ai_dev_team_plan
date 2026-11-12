@@ -48,7 +48,8 @@ deliberately, in the same change that introduces the executor.
 ## Read-only inspection
 
 ```sh
-PYTHONPATH=apps/api .venv/bin/python scripts/onboard_project.py --repository /path/to/approved/repo
+PYTHONPATH=apps/api .venv/bin/python scripts/onboard_project.py --repository /path/to/approved/repo \
+  --manifest /path/to/approved/repo/.no7/project.yaml --compact
 ```
 
 The report contains:

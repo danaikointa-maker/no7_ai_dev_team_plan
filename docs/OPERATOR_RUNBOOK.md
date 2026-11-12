@@ -293,6 +293,9 @@ owners/admins, not only project owners.
 # write a mode-0600 custom-format dump (never overwrites; validated before publication)
 PYTHONPATH=apps/api .venv/bin/python scripts/db_maintenance.py backup
 
+# the same, to a path you choose (default: backups/no7-<UTC timestamp>.dump)
+PYTHONPATH=apps/api .venv/bin/python scripts/db_maintenance.py backup --output /backups/no7-manual.dump
+
 # check an existing dump without touching the database
 PYTHONPATH=apps/api .venv/bin/python scripts/db_maintenance.py verify backups/no7-<timestamp>.dump
 
