@@ -95,6 +95,18 @@ the collected suite (captured once in `conftest.py`, skipped for partial runs). 
 parsed with the real Mermaid parser outside the suite. Neither item closes an exit row: OIDC sign-in, the
 Compose run on the target and the backup/restore drill are still open.
 
+Item 52 widened that guard to the whole documentation set and turned two operator pages into diagrams.
+`test_docs_markdown.py` reads `README.md` and every `docs/*.md` and checks a supported diagram type,
+balanced `subgraph`/`end`, paired brackets and quotes, no dangling edge, every node declared and connected,
+declared sequence participants and ER cardinality; it also proves that every local link resolves to a real
+file **and** a real heading, that no link escapes the repository, that every code fence closes, that headings
+are unique per page and that every page under `docs/` is indexed by the README. `test_readme_diagrams.py`
+kept only the README-specific promises (ten numbered captions, table of contents, existing paths, published
+test count). `docs/OPERATOR_RUNBOOK.md` gained a refusal-triage flowchart (liveness → readiness → smoke check
+→ refusal code → the artifact to read next) and `docs/COMPOSE_BRINGUP.md` a gate-by-gate flowchart where every
+"no" branch returns to the failing gate instead of past it. No exit row is closed by this either: sign-in, the
+Compose run on the target and the restore drill still need the owner or the machine.
+
 Batch 6 needs an owner input or the target machine, in this order:
 
 1. OIDC provider, client audience and credentials, then the browser login/session UI. The dashboard registry
