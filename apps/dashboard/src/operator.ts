@@ -96,9 +96,15 @@ export function registryQuery(
 
 export const PROJECTS_PAGE_SIZE = 50
 
+// The API's lifecycle enum, in the order the panel offers it. `test_dashboard_endpoints.py` reads the
+// enum from the OpenAPI schema, so this copy cannot drift from the route.
+export const PROJECT_STATUSES = ['registered', 'active', 'archived'] as const
+
 // The projects panel pages the same way the registry does: `limit` clamped to the API's maximum and an
 // `offset` only when it actually moves. Anything unusable is dropped, never sent to be rejected.
-export function projectsQuery(page: { limit?: number; offset?: number } = {}): string {
+export function projectsQuery(
+  page: { limit?: number; offset?: number; status?: string } = {},
+): string {
   const rawLimit = page.limit ?? PROJECTS_PAGE_SIZE
   const safeLimit = Number.isFinite(rawLimit)
     ? Math.min(200, Math.max(1, Math.trunc(rawLimit)))
@@ -107,6 +113,11 @@ export function projectsQuery(page: { limit?: number; offset?: number } = {}): s
   const rawOffset = page.offset
   if (rawOffset !== undefined && Number.isFinite(rawOffset) && Math.trunc(rawOffset) > 0) {
     params.set('offset', String(Math.trunc(rawOffset)))
+  }
+  // A status the API does not declare is dropped here instead of earning a 422 there.
+  const status = page.status?.trim()
+  if (status && (PROJECT_STATUSES as readonly string[]).includes(status)) {
+    params.set('status', status)
   }
   return `?${params.toString()}`
 }
