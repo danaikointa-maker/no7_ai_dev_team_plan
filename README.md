@@ -57,7 +57,7 @@ npm run dashboard:test                           # 8 tests
 | คำถาม | คำตอบสั้น ๆ |
 | --- | --- |
 | นี่คืออะไร | ฐานราก (foundation) ของแพลตฟอร์มจัดการหลายโปรเจกต์ + ทีม AI: identity, tenant/workspace, project registry, สิทธิ์, audit, dashboard, limiter, metrics และเครื่องมือ operator |
-| สถานะ | Phase 1 foundation เสร็จ + Phase 2 ส่วน registry/RBAC/OIDC/audit เสร็จและทดสอบในเครื่อง (199 tests) |
+| สถานะ | Phase 1 foundation เสร็จ + Phase 2 ส่วน registry/RBAC/OIDC/audit เสร็จและทดสอบในเครื่อง (205 tests) |
 | ยังไม่มีอะไร | worker/orchestration, หน้า login/session, Compose ที่ยืนยันแล้วบน Proxmox, TLS/reverse proxy, metrics backend, log shipping, RLS, retention |
 | รันที่ไหนได้ | Linux VM (แนะนำ); ทุกพอร์ตผูกกับ loopback เท่านั้น — **ห้ามเปิดสู่อินเทอร์เน็ต** |
 | ใครใช้ไฟล์นี้ | operator ที่ต้องดูแล stack, developer ที่จะทำ Phase ถัดไป, และเจ้าของระบบที่ต้องอนุมัติ ADR |
@@ -325,7 +325,7 @@ curl -fsS -H "Authorization: Bearer $TOKEN" "http://127.0.0.1:8000/api/v1/platfo
 python3 -m venv .venv && .venv/bin/pip install -r requirements-dev.lock
 .venv/bin/python -m ruff check apps/api scripts
 .venv/bin/python -m ruff format --check apps/api scripts
-.venv/bin/python -m pytest -q          # 199 passed, 1 skipped
+.venv/bin/python -m pytest -q          # 205 passed, 1 skipped
 .venv/bin/python -m pip check
 
 # dashboard (dependency อยู่ที่ root เพราะเป็น npm workspace)
@@ -336,7 +336,7 @@ npm audit --audit-level=moderate
 ```
 
 CI (`.github/workflows/ci.yml`) มี 2 job: `python` (PostgreSQL 16 service + lint + pytest) และ `dashboard` (`npm ci` → `npm audit` → `dashboard:test` → build)
-ชุดทดสอบครอบ: OIDC verification และรหัสปฏิเสธ, tenant/project isolation, RBAC, last-owner guard, audit windows (รวมขอบ), pagination bounds, provisioning rules, redaction, request context, migrations บน PostgreSQL จริง, smoke check (fail-closed + dashboard), Redis limiter (fake client), `/metrics`, audit-age และตัวช่วยของแดชบอร์ด
+ชุดทดสอบครอบ: OIDC verification และรหัสปฏิเสธ, tenant/project isolation, RBAC, last-owner guard, audit windows (รวมขอบ), pagination bounds, provisioning rules, redaction, request context, migrations บน PostgreSQL จริง, smoke check (fail-closed + metrics + dashboard), Redis limiter (fake client), `/metrics`, audit-age, **พื้นผิว API ที่ถูก pin ไว้** (28 route + เฉพาะ 3 เส้นทางที่ตอบได้โดยไม่ต้องมี credential) และตัวช่วยของแดชบอร์ด
 
 ## 12. ความปลอดภัย
 
@@ -353,6 +353,7 @@ CI (`.github/workflows/ci.yml`) มี 2 job: `python` (PostgreSQL 16 service + 
   logger ไว้ไม่มี handler (ก่อนหน้านี้บรรทัด startup/OIDC จึงถูกทิ้งในคอนเทนเนอร์)
 - **Observability ขั้นแรก** — `/metrics` มี counter 3 ตัว (status class, refusal code, limiter backend) โดยไม่มี
   path/address/request id/token อยู่ในผลลัพธ์เลย และปิดใน production ตามค่าเริ่มต้น
+- **พื้นผิว API ถูก pin** — ชุด route และรายการที่ตอบได้โดยไม่ต้องมี credential ถูกตรึงด้วย test: เพิ่ม/ลบ route หรือเผลอเปิด route โดยไม่ยืนยันตัวตน จะ fail ใน CI ก่อนถึง production
 - **Secrets** — `.env` ไม่ถูกคอมมิต, CLI ไม่รับ/ไม่พิมพ์ token, dump อยู่ใน `/backups/` ที่ถูก ignore
 - **Dashboard token** — memory-only ตามหัวข้อ [แดชบอร์ด](#7-แดชบอร์ด)
 
