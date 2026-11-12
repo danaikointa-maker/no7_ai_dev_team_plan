@@ -381,6 +381,12 @@ not record it as done until it runs against the target. When it does run, keep t
 overwritten) records the dump path, the live and restored counts and whether they matched — the pair of dump
 and report is the evidence, and a mismatch is recorded as well so a failed drill cannot be lost.
 
+`scripts/db_maintenance.py list-backups --directory /backups --older-than-days 30` answers the question that
+comes before any of that: is there a dump here worth drilling? It reports counts and sizes, the oldest and
+newest dump, dumps older than the cutoff, dumps readable by group or others, files that are not `PGDMP`
+archives, unreadable files and `*.dump` symlinks — and exits `1` on those problems, so an over-shared or
+truncated dump is caught before it is copied or restored.
+
 ## 5. Known gaps (do not claim these are done)
 
 The enforced controls, their code locations and this same gap list are collected in

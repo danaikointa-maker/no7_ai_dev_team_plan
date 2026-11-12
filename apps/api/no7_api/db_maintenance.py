@@ -397,6 +397,79 @@ def audit_age(
     }
 
 
+BACKUP_STALE_AFTER_DAYS = 30
+
+
+def backup_inventory(
+    directory: Path = DEFAULT_BACKUP_DIR,
+    *,
+    older_than_days: int = BACKUP_STALE_AFTER_DAYS,
+    now: datetime | None = None,
+) -> dict[str, object]:
+    """Read-only inventory of a dump directory: what is there, and what is wrong with it.
+
+    `verify` judges one dump and starts a container; this starts no container, reads nothing but the
+    five magic bytes of each dump, and never writes. It exists because the failure that hurts is a
+    directory full of dumps where nobody noticed one is world-readable, truncated, or a symlink
+    pointing somewhere else. Anything that is neither a `*.dump` regular file nor a symlink is
+    counted as ignored.
+    """
+    if older_than_days < 1:
+        raise ValueError("older_than_days must be at least 1")
+    root = Path(directory).expanduser().absolute()
+    moment = now or datetime.now(UTC)
+
+    stale: list[str] = []
+    too_open: list[str] = []
+    not_archives: list[str] = []
+    unreadable: list[str] = []
+    symlinks: list[str] = []
+    dumps: list[tuple[str, int, float]] = []  # name, size, mtime
+    ignored = 0
+
+    entries = sorted(root.iterdir()) if root.is_dir() else []
+    for entry in entries:
+        if entry.is_symlink():
+            symlinks.append(entry.name)
+            continue
+        if not entry.is_file() or entry.suffix != ".dump":
+            ignored += 1
+            continue
+        info = entry.stat()
+        dumps.append((entry.name, info.st_size, info.st_mtime))
+        if stat.S_IMODE(info.st_mode) & 0o077:
+            too_open.append(entry.name)
+        try:
+            with entry.open("rb") as handle:
+                head = handle.read(len(CUSTOM_ARCHIVE_MAGIC))
+        except OSError:
+            unreadable.append(entry.name)
+            continue
+        if head != CUSTOM_ARCHIVE_MAGIC:
+            not_archives.append(entry.name)
+        age_days = (moment - datetime.fromtimestamp(info.st_mtime, tz=UTC)).days
+        if age_days >= older_than_days:
+            stale.append(entry.name)
+
+    oldest = min(dumps, key=lambda item: item[2])[0] if dumps else None
+    newest = max(dumps, key=lambda item: item[2])[0] if dumps else None
+    return {
+        "directory": str(root),
+        "exists": root.is_dir(),
+        "count": len(dumps),
+        "total_bytes": sum(size for _, size, _ in dumps),
+        "older_than_days": older_than_days,
+        "ignored": ignored,
+        "oldest": oldest,
+        "newest": newest,
+        "stale": sorted(stale),
+        "too_open": sorted(too_open),
+        "not_archives": sorted(not_archives),
+        "unreadable": sorted(unreadable),
+        "symlinks": sorted(symlinks),
+    }
+
+
 def verify_backup(
     source: Path,
     *,

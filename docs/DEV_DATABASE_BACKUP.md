@@ -61,6 +61,25 @@ still exits `1`) — evidence that the backup did not reproduce the database is 
 hidden. Keep both the dump and the report outside Git: `/backups/` is git-ignored, and the report names the
 dump that contains personal data.
 
+## Inventory the dump directory (read-only)
+
+`verify` checks one dump and starts a container. Before trusting a directory of dumps, look at all of them at
+once:
+
+```bash
+PYTHONPATH=apps/api .venv/bin/python scripts/db_maintenance.py list-backups \
+  --directory backups --older-than-days 30
+```
+
+It lists `*.dump` regular files and reports, per file, what would stop a drill or leak data: a dump readable by
+group or others (mode must be `600`), a file that does not start with `PGDMP`, a file that cannot be read, and a
+`*.dump` symlink pointing somewhere else. It also names the `oldest` and `newest` dump and every dump at least
+`--older-than-days` old (default `30`). It starts no container, reads five bytes per file and writes nothing.
+
+Exit `1` means one of the four real problems above was found and the dumps should not be trusted until it is
+fixed; an old dump only appears under `stale` and is not a failure, because how long to keep dumps is a policy
+nobody has decided yet (ADR-006). A directory that does not exist yet is reported as empty, not as an error.
+
 ## Validate and restore
 
 Validation is non-destructive and is the default:

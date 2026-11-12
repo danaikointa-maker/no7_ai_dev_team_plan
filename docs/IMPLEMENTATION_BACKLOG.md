@@ -349,6 +349,14 @@ and `0600` mode, the refusal to overwrite (bytes unchanged), the CLI writing on 
 second run, and a documentation contract that every field written is named on the backup page. Still no exit
 row: recording a drill is not running one, and no drill has run on the target.
 
+Item 81 looked at the directory instead of one file. `verify` judges a dump when someone already suspects it;
+what nobody did was notice that one dump in the directory is world-readable, truncated, or a symlink. `list-backups
+--directory DIR --older-than-days N` is a read-only inventory: counts and bytes, oldest and newest, and four
+problem lists (`too_open`, `not_archives`, `unreadable`, `symlinks`) plus `stale` for dumps past the cutoff. It
+starts no container, reads five bytes per dump, never writes, and exits `1` only for a real problem — an old
+dump is a policy question (ADR-006), not a failure. Five tests cover the counts, every problem class, staleness
+against an injected `now`, a missing directory, and the CLI exit codes. No exit row moves.
+
 Batch 6 needs an owner input or the target machine, in this order:
 
 1. OIDC provider, client audience and credentials, then the browser login/session UI. The dashboard registry

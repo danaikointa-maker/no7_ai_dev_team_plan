@@ -9,8 +9,11 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from no7_api.db_maintenance import (
+    BACKUP_STALE_AFTER_DAYS,
+    DEFAULT_BACKUP_DIR,
     audit_age,
     audit_retention_plan,
+    backup_inventory,
     create_backup,
     restore_backup,
     restore_drill,
@@ -19,6 +22,15 @@ from no7_api.db_maintenance import (
 
 # The drill report is evidence an operator keeps next to the dump, outside Git.
 DRILL_REPORT_VERSION = 1
+
+
+# What each inventory problem means, in the words an operator needs.
+KEY_LABELS = {
+    "too_open": "readable by group or others (mode must be 600)",
+    "not_archives": "not a PostgreSQL custom-format archive",
+    "unreadable": "could not be read",
+    "symlinks": "symlink, not a dump written by this tool",
+}
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -58,6 +70,23 @@ def build_parser() -> argparse.ArgumentParser:
         type=int,
         default=365,
         help="cutoff in days, at least 1 (default: 365)",
+    )
+
+    inventory = commands.add_parser(
+        "list-backups",
+        help="read-only inventory of the dump directory (no container, nothing changed)",
+    )
+    inventory.add_argument(
+        "--directory",
+        type=Path,
+        default=DEFAULT_BACKUP_DIR,
+        help=f"directory to inspect (default: {DEFAULT_BACKUP_DIR})",
+    )
+    inventory.add_argument(
+        "--older-than-days",
+        type=int,
+        default=BACKUP_STALE_AFTER_DAYS,
+        help=f"report dumps at least this old, at least 1 (default: {BACKUP_STALE_AFTER_DAYS})",
     )
 
     drill = commands.add_parser(
@@ -129,6 +158,41 @@ def main(argv: list[str] | None = None) -> int:
                 f"oldest={report['oldest']} newest={report['newest']}"
             )
             print("Read-only: nothing was deleted. See docs/ARCHITECTURE_DECISIONS.md (ADR-006).")
+            return 0
+
+        if args.command == "list-backups":
+            inventory = backup_inventory(args.directory, older_than_days=args.older_than_days)
+            if not inventory["exists"]:
+                print(
+                    f"Backup directory does not exist yet: {inventory['directory']} "
+                    "(nothing to inspect)"
+                )
+                return 0
+            print(
+                f"Backup directory: {inventory['directory']} "
+                f"dumps={inventory['count']} bytes={inventory['total_bytes']} "
+                f"ignored={inventory['ignored']}"
+            )
+            print(
+                f"oldest={inventory['oldest']} newest={inventory['newest']} "
+                f"older_than_days={inventory['older_than_days']}"
+            )
+            for name in inventory["stale"]:
+                print(f"  stale: {name} is at least {inventory['older_than_days']} days old")
+            problems = [
+                key
+                for key in ("too_open", "not_archives", "unreadable", "symlinks")
+                if inventory[key]
+            ]
+            for key in problems:
+                print(f"  {KEY_LABELS[key]}: {', '.join(inventory[key])}", file=sys.stderr)
+            print("Read-only: nothing was restored, moved, deleted or fixed.")
+            if problems:
+                print(
+                    "Backup directory has problems: fix them before trusting these dumps.",
+                    file=sys.stderr,
+                )
+                return 1
             return 0
 
         if args.command == "restore-drill":
