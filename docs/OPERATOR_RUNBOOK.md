@@ -87,6 +87,11 @@ strips them fails the check), and, with `--check-migrations`, that `alembic curr
 Without `--check-migrations` that row is reported as `skipped`, never as `ok`. If nothing answers at all the
 script prints a single failed `http_reachable` check instead of a traceback.
 
+Request caps are enforced before routing: a body over 64 KiB is refused with `413` (declared or chunked),
+a bearer token over 8 KiB is refused before any JWKS lookup, and list endpoints cap `limit` at 200
+(default 100). Raising any of these means changing a constant and the sentence above it — `test_runbook_claims.py`
+fails when the two disagree.
+
 Starting the stack in the first place has one order and one page: `docs/COMPOSE_BRINGUP.md`
 (`docker compose up` → `alembic upgrade head` → `scripts/smoke_check.py --check-migrations`), including the
 stop/reset commands and the evidence to save. It has never been executed — no Docker daemon or target VM
