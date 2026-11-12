@@ -48,7 +48,7 @@ PYTHONPATH=apps/api .venv/bin/python scripts/smoke_check.py \
   --check-dashboard --dashboard-url http://127.0.0.1:5173
 
 # 4) ทดสอบ
-.venv/bin/python -m pytest -q                    # 309 tests, 1 skipped without PostgreSQL
+.venv/bin/python -m pytest -q                    # 312 tests, 1 skipped without PostgreSQL
 npm run dashboard:test                           # 46 tests
 ```
 
@@ -60,7 +60,7 @@ npm run dashboard:test                           # 46 tests
 | คำถาม | คำตอบสั้น ๆ |
 | --- | --- |
 | นี่คืออะไร | ฐานราก (foundation) ของแพลตฟอร์มจัดการหลายโปรเจกต์ + ทีม AI: identity, tenant/workspace, project registry, สิทธิ์, audit, dashboard, limiter, metrics และเครื่องมือ operator |
-| สถานะ | Phase 1 foundation เสร็จ + Phase 2 ส่วน registry/RBAC/OIDC/audit เสร็จและทดสอบในเครื่อง (309 tests) |
+| สถานะ | Phase 1 foundation เสร็จ + Phase 2 ส่วน registry/RBAC/OIDC/audit เสร็จและทดสอบในเครื่อง (312 tests) |
 | ยังไม่มีอะไร | worker/orchestration, หน้า login/session, Compose ที่ยืนยันแล้วบน Proxmox, TLS/reverse proxy, metrics backend, log shipping, RLS, retention |
 | รันที่ไหนได้ | Linux VM (แนะนำ); ทุกพอร์ตผูกกับ loopback เท่านั้น — **ห้ามเปิดสู่อินเทอร์เน็ต** |
 | ใครใช้ไฟล์นี้ | operator ที่ต้องดูแล stack, developer ที่จะทำ Phase ถัดไป, และเจ้าของระบบที่ต้องอนุมัติ ADR |
@@ -345,7 +345,7 @@ flowchart TD
     job -->|"ดูว่าใครมีสิทธิ์อะไร"| inv["scripts/provision_user.py --list<br/>อ่าน DB อย่างเดียว ใช้ได้แม้ IdP ยังไม่พร้อม"]
     job -->|"จะ onboard โปรเจกต์"| onb["scripts/onboard_project.py --repository PATH<br/>read-only: ไม่ clone ไม่เขียน ไม่รันคำสั่ง"]
     job -->|"สำรองหรือกู้ development DB"| backup["scripts/db_maintenance.py backup / verify / restore<br/>เขียนเฉพาะ backup และ restore"]
-    job -->|"เตรียมตัดสินใจ ADR-006"| age["scripts/db_maintenance.py audit-age --older-than-days N<br/>อ่านอย่างเดียว ไม่ลบ"]
+    job -->|"เตรียมตัดสินใจ ADR-006"| age["scripts/db_maintenance.py audit-age · audit-retention-plan --older-than-days N<br/>อ่านอย่างเดียว ไม่ลบ"]
     smoke --> ev["ทุกคำสั่งพิมพ์ผลที่ตรวจได้ (JSON หรือบรรทัดสรุป) — เก็บไว้เป็นหลักฐาน"]
     prov --> ev
     inv --> ev
@@ -376,6 +376,9 @@ PYTHONPATH=apps/api .venv/bin/python scripts/db_maintenance.py backup --output /
 
 # 6) audit มีอยู่มากแค่ไหน (อ่านอย่างเดียว ไม่ลบ) — ใช้ประกอบการตัดสินใจ ADR-006
 PYTHONPATH=apps/api .venv/bin/python scripts/db_maintenance.py audit-age --older-than-days 365
+
+# 7) ถ้าจะตัดสินใจเก็บนานเท่าใด: ดูรายเดือน/ราย resource_type/แถวที่มี request_id (ยังไม่ลบอะไร)
+PYTHONPATH=apps/api .venv/bin/python scripts/db_maintenance.py audit-retention-plan --older-than-days 365
 ```
 
 ธงที่ใช้บ่อย: `--offset` ข้ามแถวเมื่อไล่รายการบัญชี · `--manifest` ชี้ manifest เองแทนค่าเริ่มต้น
@@ -632,7 +635,7 @@ curl -fsS -H "Authorization: Bearer $TOKEN" "http://127.0.0.1:8000/api/v1/platfo
 python3 -m venv .venv && .venv/bin/pip install -r requirements-dev.lock
 .venv/bin/python -m ruff check apps/api scripts
 .venv/bin/python -m ruff format --check apps/api scripts
-.venv/bin/python -m pytest -q          # 309 tests, 1 skipped without PostgreSQL
+.venv/bin/python -m pytest -q          # 312 tests, 1 skipped without PostgreSQL
 .venv/bin/python -m pip check
 
 # dashboard (dependency อยู่ที่ root เพราะเป็น npm workspace)
@@ -642,7 +645,7 @@ npm run dashboard:build                # tsc -b && vite build
 npm audit --audit-level=moderate
 ```
 
-> ตัวเลข `309 tests` ในหัวข้อ 2/12/13 ไม่ได้พิมพ์ค้างไว้เฉย ๆ — `test_readme_diagrams.py` เทียบกับจำนวนที่ pytest
+> ตัวเลข `312 tests` ในหัวข้อ 2/12/13 ไม่ได้พิมพ์ค้างไว้เฉย ๆ — `test_readme_diagrams.py` เทียบกับจำนวนที่ pytest
 > เก็บได้จริงในรอบนั้น (นับครั้งเดียวใน `conftest.py`) ดังนั้นคนที่เพิ่มหรือลบ test ต้องอัปเดตตัวเลขให้ตรง
 > ไม่งั้น CI จะ fail พร้อมบอกทั้งสองค่า; ถ้ารันแบบบางส่วน (`pytest -k`, ไฟล์เดียว) การเทียบนี้จะถูก skip
 
@@ -712,7 +715,7 @@ flowchart LR
 | --- | --- | --- |
 | lint | `ruff check apps/api scripts` | import/รูปแบบ/ชื่อที่ผิด (รวม E501 100 คอลัมน์ ซึ่งเข้มกับข้อความไทยผสมอังกฤษ) |
 | format | `ruff format --check apps/api scripts` | ไฟล์ที่ไม่ได้ format (บังคับให้ diff ไม่ปนเรื่องจัดหน้า) |
-| unit + integration | `pytest -q` | 309 tests (1 skipped เมื่อไม่มี PostgreSQL) — รวม migrations บน PostgreSQL 16 จริงใน CI; ตัวเลขในเอกสารถูกตรวจโดย `test_readme_diagrams.py` |
+| unit + integration | `pytest -q` | 312 tests (1 skipped เมื่อไม่มี PostgreSQL) — รวม migrations บน PostgreSQL 16 จริงใน CI; ตัวเลขในเอกสารถูกตรวจโดย `test_readme_diagrams.py` |
 | surface | `test_route_surface.py` | route ใหม่/หาย หรือ route ที่เผื่อเปิดโดยไม่ต้องยืนยันตัวตน |
 | dependency hygiene | `pip check`, `npm audit --audit-level=moderate` | dependency ขัดกัน/CVE ระดับ moderate ขึ้นไป |
 | dashboard | `npm ci` → `npm run dashboard:test` → `npm run dashboard:build` | ตรรกะที่แตะ token/error code (`node --test`) + type check + bundle |

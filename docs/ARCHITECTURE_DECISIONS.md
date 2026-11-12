@@ -60,7 +60,7 @@
 - **ทางเลือก:** ลบแถวเก่าตรง ๆ ตามอายุ; export แล้วลบ; ไม่ลบเลยและขยาย storage; partition ตามเดือนแล้ว drop partition
 - **เหตุผล:** การลบประวัติเป็น irreversible action ที่กระทบข้อพิสูจน์ด้านความปลอดภัย ถ้าเลือกผิดจะสูญเสียหลักฐานถาวร จึงต้องเป็นการตัดสินใจของผู้ดูแล ไม่ใช่ค่าที่เดาในโค้ด
 - **ผลกระทบ:** เมื่อได้คำตอบแล้ว งานที่จะตามมาคือ migration สำหรับ partition/archive, คำสั่ง CLI ที่ dry-run ก่อน, audit row ของการลบเอง, และเทสต์ที่ยืนยันว่าแถวที่ยังอยู่ในช่วง retention ไม่ถูกแตะ
-- **ข้อมูลประกอบการตัดสินใจ (ทำแล้ว):** `python scripts/db_maintenance.py audit-age --older-than-days 365`
+- **ข้อมูลประกอบการตัดสินใจ (ทำแล้ว):** `python scripts/db_maintenance.py audit-age --older-than-days 365` ให้สี่ตัวเลข (total · older_than_cutoff · oldest · newest) และ `python scripts/db_maintenance.py audit-retention-plan --older-than-days 365` ให้ภาพรายเดือน × resource_type พร้อมจำนวนแถวที่มี `request_id` — ทั้งคู่อ่านอย่างเดียว ไม่ลบแถวใด และไม่พิมพ์เนื้อหาแถว
   เป็นคำสั่ง **อ่านอย่างเดียว** ที่รายงาน `total`, `older_than_cutoff`, `oldest`, `newest` ของ `audit_logs`
   (ไม่พิมพ์เนื้อหาแถว ไม่ลบอะไร) ใช้ตัวเลขนี้ตอบข้อ (1) และประเมินต้นทุนพื้นที่ก่อนเลือกทางเลือก
 - **ข้อเสนอแนะเบื้องต้น (ยังไม่ใช่คำตัดสิน — เจ้าของระบบต้องอนุมัติ):** เก็บออนไลน์ 24 เดือน, export เป็นไฟล์

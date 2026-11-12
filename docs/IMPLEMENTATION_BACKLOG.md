@@ -312,6 +312,13 @@ Three documentation gates (`test_runbook_claims`, `test_compose_docs_claims`, th
 the runbook, security notes and bring-up page said "five" — which is the gates doing their job. No exit row
 moves.
 
+Item 76 gave ADR-006 the numbers it asks for. `audit-age` reported one total, which says nothing about *what*
+a retention window would remove. `audit-retention-plan` groups the rows a cutoff would touch by month and
+`resource_type`, and counts how many still carry a `request_id` — the link back to an access-log line. It is
+read-only by construction, the tests assert no write verb appears in the SQL, the cutoff travels as a psql
+variable, and no row content is printed. This is decision input, not a retention policy: ADR-006 stays
+Proposed, and there is still no delete path anywhere in the codebase.
+
 Batch 6 needs an owner input or the target machine, in this order:
 
 1. OIDC provider, client audience and credentials, then the browser login/session UI. The dashboard registry
