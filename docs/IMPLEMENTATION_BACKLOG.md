@@ -408,6 +408,14 @@ check does not have to scrape text. The shared helper is now `_json_document(pay
 `REPORT_VERSION`, so the three read-only reports cannot drift into three different shapes. Two tests: a clean
 directory and a `644` dump with empty stderr. No exit row moves.
 
+Item 88 moved one step earlier than every other tool in this thread. `scripts/preflight.py` is the read-only
+go/no-go before a bring-up: required paths, `yaml.safe_load` on the compose file, `.env` present with mode
+`600` and defining every `${NAME:?...}` the compose file demands (names read from the file itself, values never
+printed), `docker --version` and `docker compose version` answering, and a clean dump inventory. `migrations` is
+`skipped` on purpose and the summary says it proves nothing about the target. Eleven tests cover each failure
+mode by name, because "preflight failed" without a reason is worthless at 2 a.m. No exit row moves — this is
+the tool that tells an operator the row is ready to be attempted, not the attempt.
+
 Batch 6 needs an owner input or the target machine, in this order:
 
 1. OIDC provider, client audience and credentials, then the browser login/session UI. The dashboard registry
