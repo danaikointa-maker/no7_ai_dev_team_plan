@@ -22,8 +22,8 @@ from no7_api.db_maintenance import (
 
 # The drill report is evidence an operator keeps next to the dump, outside Git.
 DRILL_REPORT_VERSION = 1
-# The audit reports are also machine-readable, so a decision input can be filed verbatim.
-AUDIT_REPORT_VERSION = 1
+# The read-only reports are also machine-readable, so a decision input can be filed verbatim.
+REPORT_VERSION = 1
 
 
 # What each inventory problem means, in the words an operator needs.
@@ -95,6 +95,11 @@ def build_parser() -> argparse.ArgumentParser:
         default=BACKUP_STALE_AFTER_DAYS,
         help=f"report dumps at least this old, at least 1 (default: {BACKUP_STALE_AFTER_DAYS})",
     )
+    inventory.add_argument(
+        "--json",
+        action="store_true",
+        help="print one JSON object instead of the summary (the exit code still reports problems)",
+    )
 
     drill = commands.add_parser(
         "restore-drill",
@@ -129,13 +134,13 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
-def _audit_document(report: dict) -> str:
-    """One JSON object for a read-only audit report: numbers, tool and report version."""
+def _json_document(payload: dict, *, tool: str) -> str:
+    """One JSON object for a read-only report: the numbers, which tool said so, and the version."""
     document = {
-        "report_version": AUDIT_REPORT_VERSION,
-        "tool": "scripts/db_maintenance.py audit",
-        **report,
+        "report_version": REPORT_VERSION,
+        "tool": tool,
         "read_only": True,
+        **payload,
     }
     return json.dumps(document, ensure_ascii=False, sort_keys=True)
 
@@ -174,7 +179,7 @@ def main(argv: list[str] | None = None) -> int:
         if args.command == "audit-age":
             report = audit_age(older_than_days=args.older_than_days)
             if args.json:
-                print(_audit_document(report))
+                print(_json_document(report, tool="scripts/db_maintenance.py audit-age"))
                 return 0
             print(
                 "audit_logs: "
@@ -188,6 +193,19 @@ def main(argv: list[str] | None = None) -> int:
 
         if args.command == "list-backups":
             inventory = backup_inventory(args.directory, older_than_days=args.older_than_days)
+            problems = [
+                key
+                for key in ("too_open", "not_archives", "unreadable", "symlinks")
+                if inventory[key]
+            ]
+            if args.json:
+                print(
+                    _json_document(
+                        {**inventory, "problems": problems},
+                        tool="scripts/db_maintenance.py list-backups",
+                    )
+                )
+                return 1 if problems else 0
             if not inventory["exists"]:
                 print(
                     f"Backup directory does not exist yet: {inventory['directory']} "
@@ -205,11 +223,6 @@ def main(argv: list[str] | None = None) -> int:
             )
             for name in inventory["stale"]:
                 print(f"  stale: {name} is at least {inventory['older_than_days']} days old")
-            problems = [
-                key
-                for key in ("too_open", "not_archives", "unreadable", "symlinks")
-                if inventory[key]
-            ]
             for key in problems:
                 print(f"  {KEY_LABELS[key]}: {', '.join(inventory[key])}", file=sys.stderr)
             print("Read-only: nothing was restored, moved, deleted or fixed.")
@@ -253,7 +266,7 @@ def main(argv: list[str] | None = None) -> int:
         if args.command == "audit-retention-plan":
             plan = audit_retention_plan(older_than_days=args.older_than_days)
             if args.json:
-                print(_audit_document(plan))
+                print(_json_document(plan, tool="scripts/db_maintenance.py audit-retention-plan"))
                 return 0
             print(
                 "audit_logs older than "
