@@ -68,6 +68,20 @@ Run everything from the repository root on the VM. Nothing here belongs on the P
   Reach them through an SSH tunnel (`ssh -L 8000:127.0.0.1:8000 -L 5173:127.0.0.1:5173 <vm>`). Do not edit
   the port bindings to `0.0.0.0` — there is no TLS or reverse proxy in front of this stack.
 
+- Images and probes (from the file, not from memory): `postgres:16-alpine` probed with
+  `pg_isready -U no7 -d no7` and `redis:7-alpine` probed with `redis-cli ping`, both on a 5s interval,
+  3s timeout and 12 retries; `api` probes `/health/ready` every 10s with a 3s timeout and 6 retries, so
+  the dashboard never starts against an API that has not answered readiness yet.
+
+- Addresses inside the network: `api` gets `NO7_REDIS_URL: redis://redis:6379/0`, and `dashboard` gets
+  `VITE_API_PROXY_TARGET: http://api:8000`. `api` reads its team config from
+  `NO7_CONFIG_PATH: /app/config/team.example.yaml` — the example file shipped in the image, never a real
+  team file; mounting one is a deliberate change, not a default.
+
+- State lives in two named volumes, `no7-postgres-data` and `no7-redis-data`, on one bridge network
+  `no7-private`. Nothing is bind-mounted from the host, so deleting the volumes (§5) is the only way to
+  lose the dev database.
+
 ## 1. Bring the stack up
 
 ```bash
@@ -83,9 +97,10 @@ docker compose -f infra/compose.yaml --env-file .env logs --tail=20 migrate
 ```
 
 The order is enforced by the file itself, not by the operator: `migrate` waits for
-`postgres: service_healthy`, and `api` waits for `migrate: service_completed_successfully` plus healthy
-PostgreSQL and Redis. That is why a single `up -d --build` is correct and why `--no-deps`, `up api` alone,
-or editing `depends_on` while debugging are all wrong: they let the API start on an empty schema.
+`postgres: service_healthy`, `api` waits for `migrate: service_completed_successfully` plus healthy
+PostgreSQL and Redis, and `dashboard` waits for `api: service_healthy`. That is why a single
+`up -d --build` is correct and why `--no-deps`, `up api` alone, or editing `depends_on` while debugging
+are all wrong: they let the API start on an empty schema.
 
 ## 2. Confirm the schema is at head
 

@@ -1,8 +1,9 @@
 """The README publishes diagrams, a table of contents and a test count — keep all of it true.
 
 The structural checks live in `test_docs_markdown.py` (they cover every document). This file holds
-what only the README promises: nine labelled diagrams of the right kinds, a table of contents that
-matches the headings, paths that exist, and a test count that equals what pytest actually collects.
+what only the README promises: sixteen labelled diagrams of the right kinds, a table of contents
+that matches the headings, paths that exist, prose that points at the right diagram, and a test
+count equal to what pytest actually collects.
 """
 
 from __future__ import annotations
@@ -50,6 +51,26 @@ def test_every_diagram_has_a_numbered_caption() -> None:
 
     assert numbers == list(range(1, len(numbers) + 1)), f"captions out of sequence: {numbers}"
     assert len(numbers) == len(mermaid_blocks(readme())), "every diagram needs a numbered caption"
+
+
+def test_prose_that_points_at_a_diagram_names_the_one_above_it() -> None:
+    """`อ่านภาพที่ N` sits under caption N; renumbering captions used to leave three of them behind."""
+    lines = readme().splitlines()
+    caption = re.compile(r"^\*\*ภาพที่ (\d+) —")
+    reference = re.compile(r"อ่านภาพที่ (\d+):")
+
+    nearest: int | None = None
+    stale: list[str] = []
+    for line in lines:
+        found = caption.match(line)
+        if found:
+            nearest = int(found.group(1))
+            continue
+        for value in reference.findall(line):
+            if nearest is None or int(value) != nearest:
+                stale.append(f"line references ภาพที่ {value} but the caption above is {nearest}")
+
+    assert not stale, stale
 
 
 def test_the_table_of_contents_matches_the_headings() -> None:
