@@ -85,7 +85,9 @@ class RequestContextMiddleware:
             request_id_context.reset(token)
             duration_ms = round((time.perf_counter() - started) * 1000, 2)
             # One increment per response, keyed by status class only: no path, no client address.
-            metrics.record_request(status_code)
+            # The same measurement that reaches the log line also fills one histogram bucket, so a
+            # scrape can show a slow class without the log having to be read line by line.
+            metrics.record_request(status_code, duration_ms / 1000)
             self.logger.info(
                 "method=%s path=%s status=%s duration_ms=%s request_id=%s",
                 method,

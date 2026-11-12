@@ -280,11 +280,12 @@ def check_fail_closed(base_url: str, fetch: Fetcher | None = None) -> list[dict[
     return results
 
 
-# Every counter the runbook relies on. A missing name means a scrape quietly loses signal.
+# Every series the runbook relies on. A missing name means a scrape quietly loses signal.
 EXPECTED_METRIC_NAMES = (
     "no7_http_requests_total",
     "no7_auth_failures_total",
     "no7_auth_failure_limiter",
+    "no7_http_request_duration_seconds",
 )
 
 

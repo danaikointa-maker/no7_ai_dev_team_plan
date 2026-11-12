@@ -48,7 +48,7 @@ PYTHONPATH=apps/api .venv/bin/python scripts/smoke_check.py \
   --check-dashboard --dashboard-url http://127.0.0.1:5173
 
 # 4) ทดสอบ
-.venv/bin/python -m pytest -q                    # 266 tests, 1 skipped without PostgreSQL
+.venv/bin/python -m pytest -q                    # 273 tests, 1 skipped without PostgreSQL
 npm run dashboard:test                           # 8 tests
 ```
 
@@ -60,7 +60,7 @@ npm run dashboard:test                           # 8 tests
 | คำถาม | คำตอบสั้น ๆ |
 | --- | --- |
 | นี่คืออะไร | ฐานราก (foundation) ของแพลตฟอร์มจัดการหลายโปรเจกต์ + ทีม AI: identity, tenant/workspace, project registry, สิทธิ์, audit, dashboard, limiter, metrics และเครื่องมือ operator |
-| สถานะ | Phase 1 foundation เสร็จ + Phase 2 ส่วน registry/RBAC/OIDC/audit เสร็จและทดสอบในเครื่อง (266 tests) |
+| สถานะ | Phase 1 foundation เสร็จ + Phase 2 ส่วน registry/RBAC/OIDC/audit เสร็จและทดสอบในเครื่อง (273 tests) |
 | ยังไม่มีอะไร | worker/orchestration, หน้า login/session, Compose ที่ยืนยันแล้วบน Proxmox, TLS/reverse proxy, metrics backend, log shipping, RLS, retention |
 | รันที่ไหนได้ | Linux VM (แนะนำ); ทุกพอร์ตผูกกับ loopback เท่านั้น — **ห้ามเปิดสู่อินเทอร์เน็ต** |
 | ใครใช้ไฟล์นี้ | operator ที่ต้องดูแล stack, developer ที่จะทำ Phase ถัดไป, และเจ้าของระบบที่ต้องอนุมัติ ADR |
@@ -266,7 +266,7 @@ erDiagram
 | กลุ่ม | เส้นทาง | หมายเหตุ |
 | --- | --- | --- |
 | Health/identity | `GET /health/live`, `GET /health/ready`, `GET /api/v1/status`, `GET /api/v1/me` | `/health/ready` ต้องได้ `available` ทุก dependency |
-| Metrics | `GET /metrics` | Prometheus text; label มีแค่ status class / refusal code / limiter backend — ปิดใน production เว้นแต่ตั้ง `NO7_METRICS_ENABLED=true` |
+| Metrics | `GET /metrics` | Prometheus text; label มีแค่ status class / refusal code / limiter backend — counter 2 ตัว + histogram เวลาตอบสนอง (bucket คงที่) — ปิดใน production เว้นแต่ตั้ง `NO7_METRICS_ENABLED=true` |
 | Tenants | `GET/POST /api/v1/tenants`, `GET/PATCH /api/v1/tenants/{id}`, `PATCH /api/v1/tenants/{id}/status`, `GET /api/v1/tenants/{id}/projects` | ต้องเป็นสมาชิก/owner ตามกรณี; `/projects` คือรายการโปรเจกต์ใน tenant นั้น |
 | Tenant members | `GET/POST /api/v1/tenants/{id}/members`, `PATCH/DELETE /api/v1/tenants/{id}/members/{member_id}`, `POST /api/v1/tenants/{id}/transfer-owner` | ป้องกันการทิ้ง tenant ให้ไร้ owner |
 | Tenant audit | `GET /api/v1/tenants/{id}/audit` | กรอง `action`, `actor_user_id`, `since`/`until` (รวมขอบทั้งสองด้าน), `request_id` |
@@ -400,7 +400,7 @@ flowchart LR
 `smoke_check.py` พิมพ์ JSON หนึ่งก้อนและ exit `1` เมื่อมีข้อใดผิด:
 - `--check-migrations` ต้องมี database (เทียบ `alembic current` กับ head ของสคริปต์)
 - `--check-fail-closed` ยิง protected `GET` 4 เส้นทางด้วย token ปลอมค่าคงที่ และผ่านเฉพาะเมื่อได้รหัสที่รู้จักบน `401/403/429/503` (ไม่ยิง write route เลย จึงสร้างข้อมูลไม่ได้แม้ auth จะพัง) — ถ้าเจอ `503 database_not_configured` จะรายงานเป็น `skipped` ไม่ใช่ `ok`
-- `--check-metrics` ตรวจว่า `/metrics` ตอบครบทั้ง 3 counter และถ้าได้ `404` จะบอกว่า “metrics disabled (production default)” ไม่ใช่ปล่อยให้เข้าใจว่าเน็ตพัง
+- `--check-metrics` ตรวจว่า `/metrics` ตอบครบทั้ง 2 counter, limiter gauge และ histogram `no7_http_request_duration_seconds` และถ้าได้ `404` จะบอกว่า “metrics disabled (production default)” ไม่ใช่ปล่อยให้เข้าใจว่าเน็ตพัง
 - `--check-dashboard` ตรวจคอนเทนเนอร์แดชบอร์ด: หน้าเว็บต้องมี mount point + module script และ `/health/live` ต้องตอบผ่าน proxy ของแดชบอร์ด (จับ `VITE_API_PROXY_TARGET` ที่ตั้งผิด)
 
 ## 9. การติดตั้ง
@@ -572,7 +572,7 @@ curl -fsS -H "Authorization: Bearer $TOKEN" "http://127.0.0.1:8000/api/v1/platfo
 python3 -m venv .venv && .venv/bin/pip install -r requirements-dev.lock
 .venv/bin/python -m ruff check apps/api scripts
 .venv/bin/python -m ruff format --check apps/api scripts
-.venv/bin/python -m pytest -q          # 266 tests, 1 skipped without PostgreSQL
+.venv/bin/python -m pytest -q          # 273 tests, 1 skipped without PostgreSQL
 .venv/bin/python -m pip check
 
 # dashboard (dependency อยู่ที่ root เพราะเป็น npm workspace)
@@ -582,12 +582,12 @@ npm run dashboard:build                # tsc -b && vite build
 npm audit --audit-level=moderate
 ```
 
-> ตัวเลข `266 tests` ในหัวข้อ 2/12/13 ไม่ได้พิมพ์ค้างไว้เฉย ๆ — `test_readme_diagrams.py` เทียบกับจำนวนที่ pytest
+> ตัวเลข `273 tests` ในหัวข้อ 2/12/13 ไม่ได้พิมพ์ค้างไว้เฉย ๆ — `test_readme_diagrams.py` เทียบกับจำนวนที่ pytest
 > เก็บได้จริงในรอบนั้น (นับครั้งเดียวใน `conftest.py`) ดังนั้นคนที่เพิ่มหรือลบ test ต้องอัปเดตตัวเลขให้ตรง
 > ไม่งั้น CI จะ fail พร้อมบอกทั้งสองค่า; ถ้ารันแบบบางส่วน (`pytest -k`, ไฟล์เดียว) การเทียบนี้จะถูก skip
 
 CI (`.github/workflows/ci.yml`) มี 2 job: `python` (PostgreSQL 16 service + lint + pytest) และ `dashboard` (`npm ci` → `npm audit` → `dashboard:test` → build)
-ชุดทดสอบครอบ: OIDC verification และรหัสปฏิเสธ, tenant/project isolation, RBAC, last-owner guard, audit windows (รวมขอบ), pagination bounds, provisioning rules, redaction, request context, migrations บน PostgreSQL จริง, smoke check (fail-closed + metrics + dashboard), Redis limiter (fake client), `/metrics`, audit-age, **พื้นผิว API ที่ถูก pin ไว้** (28 route + เฉพาะ 3 เส้นทางที่ตอบได้โดยไม่ต้องมี credential), **คำอ้างในหน้า Compose bring-up กับ compose file และ image** (`test_compose_docs_claims.py`: service, condition, พอร์ต loopback, volume, ตัวแปรที่บังคับ, probe และ head revision ต้องตรงกับ `infra/compose.yaml`, `apps/api/Dockerfile` และ `smoke_check.py`), **คำอ้างในหน้า onboarding กับ validator + schema** (`test_onboarding_docs_claims.py`: ขนาด manifest, path `.no7/project.yaml`, ไฟล์ schema, รูปร่างของ report, ขอบของ schema และ `deny` ของ execution), **คำอ้างในหน้า backup กับค่าคงที่ของโค้ด** (`test_backup_docs_claims.py`: timeout, magic `PGDMP`, mode 0600/0700, restore flags, `--confirm-database`, path เริ่มต้น, `.gitignore` และการไม่รับรหัสผ่าน บน command line), **คำอ้างใน runbook กับค่าคงที่ของโค้ด** (`test_runbook_claims.py`: รายการ probe ของ `--check-fail-closed`, รหัสปฏิเสธที่ยอมรับ, 20 failures / 60 s, เพดาน 64 KiB และ 8 KiB, security headers ครบทั้งสี่ และชื่อ metric ที่ scrape — ต้องตรงกับค่าคงที่จริง), **สัญญาระหว่างเอกสารกับ operator surface** (`test_operator_surface.py`: ตัวแปร `NO7_*` ในตาราง §9.5 ต้องตรงกับ `Settings` สองทาง, เอกสารต้องไม่เอ่ยตัวแปรที่ไม่มีจริง, และทุกธงของ `scripts/*.py` ที่เอกสารบอกให้ใช้ต้องมีอยู่จริง — รวมทั้งธงที่ไม่มีใครเขียนถึง), **สัญญาระหว่าง README กับ API** (`test_readme_api_contract.py`: route ที่มีจริงต้องอยู่ในตาราง §6 และ route ในตารางต้องมีจริง; รหัสข้อผิดพลาดที่โค้ดเปล่งได้ต้องถูกประกาศครบ และรหัสที่ประกาศต้องมีโค้ดเปล่งจริง — ตรวจจาก AST ของ `no7_api`), **ไดอะแกรมและลิงก์ของเอกสารทั้ง repo** (`test_docs_markdown.py` ตรวจ `README.md` + `docs/*.md`: โครงสร้างไดอะแกรม, endpoint/`NO7_*` ที่อ้างถึงในภาพต้องมีจริง, ทุกลิงก์ต้องชี้ไฟล์และหัวข้อที่มีอยู่, ทุกหน้าต้องถูก index ใน README) และตัวช่วยของแดชบอร์ด
+ชุดทดสอบครอบ: OIDC verification และรหัสปฏิเสธ, tenant/project isolation, RBAC, last-owner guard, audit windows (รวมขอบ), pagination bounds, provisioning rules, redaction, request context, migrations บน PostgreSQL จริง, smoke check (fail-closed + metrics + dashboard), Redis limiter (fake client), `/metrics`, audit-age, **พื้นผิว API ที่ถูก pin ไว้** (28 route + เฉพาะ 3 เส้นทางที่ตอบได้โดยไม่ต้องมี credential), **คำอ้างในหน้า Compose bring-up กับ compose file และ image** (`test_compose_docs_claims.py`: service, condition, พอร์ต loopback, volume, ตัวแปรที่บังคับ, probe และ head revision ต้องตรงกับ `infra/compose.yaml`, `apps/api/Dockerfile` และ `smoke_check.py`), **คำอ้างในหน้า onboarding กับ validator + schema** (`test_onboarding_docs_claims.py`: ขนาด manifest, path `.no7/project.yaml`, ไฟล์ schema, รูปร่างของ report, ขอบของ schema และ `deny` ของ execution), **คำอ้างในหน้า backup กับค่าคงที่ของโค้ด** (`test_backup_docs_claims.py`: timeout, magic `PGDMP`, mode 0600/0700, restore flags, `--confirm-database`, path เริ่มต้น, `.gitignore` และการไม่รับรหัสผ่าน บน command line), **คำอ้างใน runbook กับค่าคงที่ของโค้ด** (`test_runbook_claims.py`: รายการ probe ของ `--check-fail-closed`, รหัสปฏิเสธที่ยอมรับ, 20 failures / 60 s, เพดาน 64 KiB และ 8 KiB, security headers ครบทั้งสี่ และชื่อ metric ที่ scrape, บันได bucket ของ histogram (5 ms–10 s) และสมการจำนวนบรรทัดต่อ class — ต้องตรงกับค่าคงที่จริง และ README ต้องเอ่ยชื่อ metric ทุกตัวที่ runbook อ้าง), **สัญญาระหว่างเอกสารกับ operator surface** (`test_operator_surface.py`: ตัวแปร `NO7_*` ในตาราง §9.5 ต้องตรงกับ `Settings` สองทาง, เอกสารต้องไม่เอ่ยตัวแปรที่ไม่มีจริง, และทุกธงของ `scripts/*.py` ที่เอกสารบอกให้ใช้ต้องมีอยู่จริง — รวมทั้งธงที่ไม่มีใครเขียนถึง), **สัญญาระหว่าง README กับ API** (`test_readme_api_contract.py`: route ที่มีจริงต้องอยู่ในตาราง §6 และ route ในตารางต้องมีจริง; รหัสข้อผิดพลาดที่โค้ดเปล่งได้ต้องถูกประกาศครบ และรหัสที่ประกาศต้องมีโค้ดเปล่งจริง — ตรวจจาก AST ของ `no7_api`), **ไดอะแกรมและลิงก์ของเอกสารทั้ง repo** (`test_docs_markdown.py` ตรวจ `README.md` + `docs/*.md`: โครงสร้างไดอะแกรม, endpoint/`NO7_*` ที่อ้างถึงในภาพต้องมีจริง, ทุกลิงก์ต้องชี้ไฟล์และหัวข้อที่มีอยู่, ทุกหน้าต้องถูก index ใน README) และตัวช่วยของแดชบอร์ด
 
 ## 13. ด่านคุณภาพที่บังคับใน CI
 
@@ -650,7 +650,7 @@ flowchart LR
 | --- | --- | --- |
 | lint | `ruff check apps/api scripts` | import/รูปแบบ/ชื่อที่ผิด (รวม E501 100 คอลัมน์ ซึ่งเข้มกับข้อความไทยผสมอังกฤษ) |
 | format | `ruff format --check apps/api scripts` | ไฟล์ที่ไม่ได้ format (บังคับให้ diff ไม่ปนเรื่องจัดหน้า) |
-| unit + integration | `pytest -q` | 266 tests (1 skipped เมื่อไม่มี PostgreSQL) — รวม migrations บน PostgreSQL 16 จริงใน CI; ตัวเลขในเอกสารถูกตรวจโดย `test_readme_diagrams.py` |
+| unit + integration | `pytest -q` | 273 tests (1 skipped เมื่อไม่มี PostgreSQL) — รวม migrations บน PostgreSQL 16 จริงใน CI; ตัวเลขในเอกสารถูกตรวจโดย `test_readme_diagrams.py` |
 | surface | `test_route_surface.py` | route ใหม่/หาย หรือ route ที่เผื่อเปิดโดยไม่ต้องยืนยันตัวตน |
 | dependency hygiene | `pip check`, `npm audit --audit-level=moderate` | dependency ขัดกัน/CVE ระดับ moderate ขึ้นไป |
 | dashboard | `npm ci` → `npm run dashboard:test` → `npm run dashboard:build` | ตรรกะที่แตะ token/error code (`node --test`) + type check + bundle |
@@ -677,8 +677,13 @@ flowchart LR
   key ถูก hash); ถ้า Redis ล่ม บังคับใช้ด้วยตัวนับใน process ต่อและ log เตือนนาทีละครั้ง — ไม่ปล่อยผ่าน
 - **Log ที่อ่านได้จริง** — `no7_api.*` ทำงานที่ระดับ INFO และมี handler ของตัวเอง เพราะ uvicorn ปล่อย root
   logger ไว้ไม่มี handler (ก่อนหน้านี้บรรทัด startup/OIDC จึงถูกทิ้งในคอนเทนเนอร์)
-- **Observability ขั้นแรก** — `/metrics` มี counter 3 ตัว (status class, refusal code, limiter backend) โดยไม่มี
-  path/address/request id/token อยู่ในผลลัพธ์เลย และปิดใน production ตามค่าเริ่มต้น
+- **Observability ขั้นแรก** — `/metrics` เปิดใน production เฉพาะเมื่อตั้ง `NO7_METRICS_ENABLED=true` และมี
+  ตัวเลข 4 ชุด โดย label มาจากค่าคงที่เท่านั้น — ไม่มี path/address/request id/token ในผลลัพธ์เลย:
+  - `no7_http_requests_total{class="2xx"|"4xx"|…}` — จำนวนคำขอตาม status class
+  - `no7_auth_failures_total{code="…"}` — การปฏิเสธตามรหัส
+  - `no7_auth_failure_limiter{backend="in_process"|"redis"}` — limiter ที่ process นี้ใช้อยู่
+  - `no7_http_request_duration_seconds` (histogram) — เวลาตอบสนองใน bucket คงที่ 5 ms–10 s พร้อม `_sum`/`_count`
+    จึงอ่านได้ทั้ง “อะไรพัง” (counter) และ “อะไรช้าลง” (histogram) โดยไม่ต้องเปิด log
 - **พื้นผิว API ถูก pin** — ชุด route และรายการที่ตอบได้โดยไม่ต้องมี credential ถูกตรึงด้วย test: เพิ่ม/ลบ route หรือเผลอเปิด route โดยไม่ยืนยันตัวตน จะ fail ใน CI ก่อนถึง production
 - **Secrets** — `.env` ไม่ถูกคอมมิต, CLI ไม่รับ/ไม่พิมพ์ token, dump อยู่ใน `/backups/` ที่ถูก ignore
 - **Dashboard token** — memory-only ตามหัวข้อ [แดชบอร์ด](#7-แดชบอร์ด)
@@ -764,6 +769,29 @@ sequenceDiagram
 `/metrics` บอก *มากแค่ไหน* (นับตามรหัส ไม่มี path/token) และ audit บอก *ใครทำอะไรสำเร็จ* (เฉพาะ mutation
 ที่ผ่าน auth แล้ว) ถ้าต้องสอบสวนเหตุการณ์ ให้เริ่มจาก request id ในหัวข้อ response แล้ว grep ใน log ของ API
 ตามลำดับใน `docs/OPERATOR_RUNBOOK.md` (§1)
+
+**ภาพที่ 17 — มีปัญหาแล้วดูตัวเลขชุดไหนก่อน (และอะไรที่ยังไม่มีให้ดู)**
+
+```mermaid
+flowchart TD
+    alert["อาการ: ผู้ใช้บอกว่าช้า หรือบางคำขอพัง"] --> q1{"2xx ลดลง หรือ 4xx/5xx เพิ่มขึ้น?"}
+    q1 -->|"ใช่"| code["no7_auth_failures_total{code}<br/>รหัสไหนเพิ่ม = ปัญหาอยู่ที่ไหน"]
+    q1 -->|"ไม่"| slow{"bucket ของ no7_http_request_duration_seconds<br/>เลื่อนไปทางขวาหรือไม่"}
+    slow -->|"ใช่"| dep["ดู /health/ready และ duration_ms ใน log<br/>ช้ากว่าปกติที่ dependency หรือที่ query"]
+    slow -->|"ไม่"| none["ตัวเลขยังไม่ชี้: อ่าน log ด้วย request_id<br/>แล้วยืนยันด้วย smoke_check.py"]
+    code --> lim["ถ้าเป็น too_many_authentication_failures<br/>ดู no7_auth_failure_limiter{backend}"]
+    lim --> be{"backend = redis?"}
+    be -->|"ใช่"| shared["ตัวนับแชร์ทุก process: ดูที่ Redis"]
+    be -->|"ไม่"| local["ตัวนับอยู่ใน process เดียว<br/>ตั้ง NO7_REDIS_URL เมื่อมีหลาย process"]
+    dep --> hist2["_sum / _count = ค่าเฉลี่ยของ class นั้น<br/>บิลด์นี้ยังไม่มี p95/p99"]
+    hist2 --> gap["ยังไม่มี metrics backend, retention<br/>และ alerting: ต้อง scrape และเก็บหลักฐานเอง"]
+    gap --> dash["แดชบอร์ดแสดง readiness<br/>ไม่มีการ์ดกราฟ"]
+```
+
+อ่านภาพที่ 17: สองคำถามแรกแยกได้ว่าปัญหาเป็น *การปฏิเสธ* (counter ตามรหัส) หรือ *ความช้า* (histogram)
+ส่วนคำถามถัดไปบอกว่าตัวนับ limiter อยู่ที่ไหน — และกล่องสุดท้ายคือสิ่งที่ยังไม่มีในบิลด์นี้ การไม่มี
+p95/p99, metrics backend หรือ alerting ไม่ใช่ช่องโหว่ที่ซ่อนไว้ แต่เป็นการบอกตรง ๆ ว่าต้อง scrape เอง
+
 
 ## 16. ข้อจำกัดที่ยังไม่ปิด (do not claim)
 

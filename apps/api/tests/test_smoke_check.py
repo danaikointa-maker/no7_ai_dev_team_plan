@@ -437,6 +437,8 @@ METRICS_BODY = (
     "# TYPE no7_auth_failures_total counter\n"
     "# TYPE no7_auth_failure_limiter gauge\n"
     'no7_auth_failure_limiter{backend="redis"} 1\n'
+    "# TYPE no7_http_request_duration_seconds histogram\n"
+    'no7_http_request_duration_seconds_bucket{class="2xx",le="+Inf"} 3\n'
 )
 
 
