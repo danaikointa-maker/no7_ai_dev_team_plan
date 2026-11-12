@@ -229,6 +229,16 @@ REFUSAL_STATUSES = frozenset({401, 403, 429, 503})
 
 BOGUS_TOKEN = "smoke-check-not-a-jwt"
 
+# The fail-closed probes: (name, path, authorization). Only `GET` routes — a write probe would
+# create data if authentication were broken, which is exactly the failure this check reports safely.
+# Kept as a constant so documentation can be checked against the probes that actually run.
+FAIL_CLOSED_PROBES = (
+    ("fail_closed_me", "/api/v1/me", None),
+    ("fail_closed_platform_tenants", "/api/v1/platform/tenants", None),
+    ("fail_closed_tenants", "/api/v1/tenants", None),
+    ("fail_closed_bogus_token", "/api/v1/projects", "Bearer " + BOGUS_TOKEN),
+)
+
 
 def check_fail_closed(base_url: str, fetch: Fetcher | None = None) -> list[dict[str, str]]:
     """Protected routes must refuse an unauthenticated caller, and say why.
@@ -239,10 +249,7 @@ def check_fail_closed(base_url: str, fetch: Fetcher | None = None) -> list[dict[
     fetch = fetch or fetch_json
     base = base_url.rstrip("/")
     probes = [
-        ("fail_closed_me", f"{base}/api/v1/me", None),
-        ("fail_closed_platform_tenants", f"{base}/api/v1/platform/tenants", None),
-        ("fail_closed_tenants", f"{base}/api/v1/tenants", None),
-        ("fail_closed_bogus_token", f"{base}/api/v1/projects", f"Bearer {BOGUS_TOKEN}"),
+        (name, f"{base}{path}", authorization) for name, path, authorization in FAIL_CLOSED_PROBES
     ]
     results: list[dict[str, str]] = []
     for name, url, authorization in probes:

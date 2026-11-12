@@ -127,6 +127,15 @@ and `--compact`, and `provision_user.py --offset` — now documented in the READ
 onboarding page. The README also gained a twelfth diagram: which `NO7_*` variable configures which part of
 the system, and what a missing one does. No exit row moves.
 
+Item 55 pointed the guard at the numbers inside the runbook: `test_runbook_claims.py` requires the
+`--check-fail-closed` probe paths to equal `FAIL_CLOSED_PROBES` (promoted to a constant in the script), the
+named refusal codes to be a subset of `REFUSAL_CODES`, the limiter sentence to quote the real defaults, the
+request caps to quote 64 KiB and 8 KiB, every `SECURITY_HEADERS` pair to appear verbatim, and the metrics
+table to name the three scraped series. It also found the runbook never stated the request caps, which are
+now written down. The README gained a thirteenth diagram: what a refused request leaves behind — log line,
+metric counter and (for authenticated mutations) the audit row — and how one `request_id` joins them. No exit
+row moves.
+
 Batch 6 needs an owner input or the target machine, in this order:
 
 1. OIDC provider, client audience and credentials, then the browser login/session UI. The dashboard registry
