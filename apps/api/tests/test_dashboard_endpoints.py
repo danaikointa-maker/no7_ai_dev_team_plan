@@ -13,7 +13,11 @@ from pathlib import Path
 from typing import Any
 
 import yaml
-from no7_api.audit import AUDIT_ACTION_PREFIX_PATTERN, AUDIT_REQUEST_ID_PATTERN
+from no7_api.audit import (
+    AUDIT_ACTION_PREFIX_PATTERN,
+    AUDIT_QUERY_PARAMETERS,
+    AUDIT_REQUEST_ID_PATTERN,
+)
 from no7_api.main import app
 from no7_api.pagination import MAX_PAGE_SIZE
 
@@ -103,6 +107,18 @@ def test_the_dashboard_filters_are_the_patterns_the_api_enforces() -> None:
     for resource_type in ("tenant", "project", "account"):
         assert f"'{resource_type}'" in typescript, resource_type
     assert f"AUDIT_MAX_PAGE_SIZE = {MAX_PAGE_SIZE}" in typescript
+
+
+def test_every_audit_parameter_the_page_sends_is_one_the_api_declares() -> None:
+    """A filter the page invents would be ignored or refused: the contract is the API's tuple."""
+    typescript = (SOURCE_DIR / "audit.ts").read_text(encoding="utf-8")
+    # `params.set(` is written across two lines for `limit`, so whitespace is part of the match.
+    sent = set(re.findall(r"params\.set\(\s*'([a-z_]+)'", typescript))
+
+    assert sent, "no audit parameter found in audit.ts"
+    assert sent <= set(AUDIT_QUERY_PARAMETERS), sorted(sent - set(AUDIT_QUERY_PARAMETERS))
+    # Paging is part of that contract too, not an extra the page invented.
+    assert {"limit", "offset"} <= sent
 
 
 def test_the_vite_proxy_target_is_documented() -> None:

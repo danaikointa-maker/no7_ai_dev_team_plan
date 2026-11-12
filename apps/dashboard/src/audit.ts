@@ -42,6 +42,8 @@ export type AuditFilterInput = {
   since?: string
   until?: string
   limit?: number
+  // Rows to skip. The API accepts any value >= 0; the panel only ever steps by one page.
+  offset?: number
 }
 
 export type AuditQuery = {
@@ -68,6 +70,14 @@ export function auditQueryFor(filters: AuditFilterInput = {}): AuditQuery {
     'limit',
     String(Number.isFinite(limit) ? Math.min(AUDIT_MAX_PAGE_SIZE, Math.max(1, Math.trunc(limit))) : AUDIT_PAGE_SIZE),
   )
+
+  // `offset` is the only filter with a lower bound the API states (ge=0): negative values are named
+  // and dropped, zero is the default and is not written into the query.
+  const rawOffset = filters.offset
+  if (rawOffset !== undefined) {
+    if (!Number.isFinite(rawOffset) || rawOffset < 0) rejected.push('offset')
+    else if (Math.trunc(rawOffset) > 0) params.set('offset', String(Math.trunc(rawOffset)))
+  }
 
   const actionPrefix = filters.actionPrefix?.trim()
   if (actionPrefix) {
@@ -143,6 +153,27 @@ export function auditRows(body: unknown): AuditRow[] {
     })
   }
   return rows
+}
+
+// A page keeps the rows it can read and reports how many it could not, so the panel can say so
+// instead of quietly showing fewer rows than the API returned.
+export function auditPage(body: unknown): { rows: AuditRow[]; skipped: number } {
+  const rows = auditRows(body)
+  const received = Array.isArray(body) ? body.length : 0
+  return { rows, skipped: Math.max(0, received - rows.length) }
+}
+
+// Paging is arithmetic, not UI: a short page is the last page, and asking for "before the first
+// page" is not a request at all. Both directions return null when there is nowhere to go.
+export function auditStep(
+  offset: number,
+  returned: number,
+  direction: 'next' | 'prev',
+): number | null {
+  const current = Number.isFinite(offset) ? Math.max(0, Math.trunc(offset)) : 0
+  if (direction === 'prev') return current === 0 ? null : Math.max(0, current - AUDIT_PAGE_SIZE)
+  // A full page means "there may be more"; anything shorter means this is the end.
+  return Math.trunc(returned) < AUDIT_PAGE_SIZE ? null : current + AUDIT_PAGE_SIZE
 }
 
 // `2026-11-12T06:35:25.123456+00:00` is unreadable in a table; keep the date and the minute.

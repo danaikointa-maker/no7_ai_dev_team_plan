@@ -251,6 +251,14 @@ Compose invocation are checked without a daemon, and the README section on the s
 first CI run failed for a reason worth keeping: the runner has a real `docker`, so the test now builds a PATH
 from `sh`/`env`/`stat` shims only. No exit row moves.
 
+Item 67 gave the audit panel its second page. With filters in place the panel could still only reach the
+newest 20 rows of a tenant, so anything older was invisible. `auditQueryFor` now sends `offset` (only when it
+moves the page, never a negative or non-finite one), and `auditStep` decides whether "ก่อนหน้า"/"ถัดไป" can
+go anywhere: a page shorter than the page size is the end, and no step can land before zero. Applying a
+filter resets to the first page — a filter that silently kept an old offset would look empty. `auditPage`
+also reports how many rows it had to skip, and the panel says it out loud rather than showing a quietly
+shorter page. Four new `node --test` cases (34 dashboard tests in total). No exit row moves.
+
 Batch 6 needs an owner input or the target machine, in this order:
 
 1. OIDC provider, client audience and credentials, then the browser login/session UI. The dashboard registry
