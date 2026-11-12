@@ -28,6 +28,7 @@ Only the Python standard library and the runtime dependencies are used.
 
 import argparse
 import json
+import re
 import subprocess
 import sys
 import urllib.error
@@ -343,6 +344,77 @@ def check_metrics(
     return [_check("metrics_endpoint", status == 200 and not missing and samples > 0, detail)]
 
 
+# A probe that proves the dashboard forwards real API paths — not only `/health`.
+AUDIT_PROBE_TENANT_ID = "00000000-0000-4000-8000-000000000000"
+PROBE_FAIL_CLOSED_STATUSES = frozenset({401, 403, 429, 503})
+REQUEST_ID_PATTERN = re.compile(r"^[A-Za-z0-9._-]{8,64}$")
+
+ProbeFetcher = Callable[[str], tuple[int, dict[str, str], Any]]
+
+
+def fetch_probe(url: str, timeout: float = HTTP_TIMEOUT_SECONDS) -> tuple[int, dict[str, str], Any]:
+    """GET a URL and return status, lowercased headers and the parsed body in one call.
+
+    All three matter for the audit probe: the status says whether the path was forwarded, the body
+    carries the API's refusal code, and `x-request-id` proves the request reached the middleware.
+    """
+    request = urllib.request.Request(url, headers={"Accept": "application/json"})
+    try:
+        with urllib.request.urlopen(request, timeout=timeout) as response:
+            status = response.status
+            headers = {name.lower(): value for name, value in response.headers.items()}
+            body = response.read().decode("utf-8", errors="replace")
+    except urllib.error.HTTPError as error:  # a 401/503 is still a real answer from the API
+        status = error.code
+        headers = {name.lower(): value for name, value in (error.headers or {}).items()}
+        body = error.read().decode("utf-8", errors="replace")
+    except OSError as error:
+        return 0, {"error": f"{type(error).__name__}: {error}"}, None
+    try:
+        payload: Any = json.loads(body or "{}")
+    except json.JSONDecodeError:
+        payload = {"raw": body[:200]}
+    return status, headers, payload
+
+
+def check_dashboard_audit_proxy(
+    dashboard_url: str, probe: ProbeFetcher | None = None
+) -> dict[str, str]:
+    """A nested API path with a query string must reach the API through the dashboard proxy.
+
+    `dashboard_api_proxy` proves `/health/live` is forwarded; the panel needs more than that:
+    `/api/v1/...` with a path parameter and a query string. A dev server that forwards flat paths
+    only answers `404` here, which is the failure this probe exists for. Without a token the API
+    answers with a fail-closed code plus a correlation id, so no credentials are needed.
+    """
+    probe = probe or fetch_probe
+    base = dashboard_url.rstrip("/")
+    status, headers, payload = probe(
+        f"{base}/api/v1/tenants/{AUDIT_PROBE_TENANT_ID}/audit?limit=20&offset=0"
+    )
+    request_id = headers.get("x-request-id", "")
+    detail = f"http {status} request_id={request_id or 'missing'}"
+
+    if status == 200:
+        rows = payload if isinstance(payload, list) else None
+        counted = len(rows) if rows is not None else "n/a"
+        return _check("dashboard_audit_proxy", rows is not None, f"{detail} rows={counted}")
+
+    if status in PROBE_FAIL_CLOSED_STATUSES:
+        code = _mapping(payload).get("detail")
+        ok = (
+            isinstance(code, str)
+            and bool(code)
+            and REQUEST_ID_PATTERN.fullmatch(request_id) is not None
+        )
+        return _check("dashboard_audit_proxy", ok, f"{detail} code={code!r}")
+
+    hint = ""
+    if status in (404, 405):
+        hint = " — /api is not proxied: nested API paths or the query string are dropped"
+    return _check("dashboard_audit_proxy", False, f"{detail}{hint}")
+
+
 DASHBOARD_HTML_MARKERS = ('id="root"', 'type="module"')
 
 
@@ -360,6 +432,7 @@ def check_dashboard(
     dashboard_url: str,
     fetch_page: Callable[[str], tuple[int, str]] | None = None,
     fetch: Fetcher | None = None,
+    probe: ProbeFetcher | None = None,
 ) -> list[dict[str, str]]:
     """The dashboard is a second container: prove it serves its page and can still reach the API."""
     fetch_page = fetch_page or fetch_text
@@ -388,6 +461,9 @@ def check_dashboard(
             f"http {proxied_status} status={payload.get('status')!r}",
         )
     )
+
+    # The panel's real traffic: `/api/...` with a path parameter and a query, not just `/health`.
+    results.append(check_dashboard_audit_proxy(base, probe))
     return results
 
 
