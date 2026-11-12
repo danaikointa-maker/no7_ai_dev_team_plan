@@ -29,6 +29,7 @@ GATES = (
     "pytest",
     "alembic upgrade head --sql",
     "scripts/smoke_check.py",
+    "--junitxml",
     "json.tool",
     "yaml.safe_load",
     "npm ci",
@@ -172,6 +173,26 @@ def test_the_manifest_parsing_step_covers_the_files_the_repository_ships() -> No
     assert "infra/compose.yaml" in commands
 
 
+def test_the_ci_refuses_a_silently_skipped_opt_in_suite() -> None:
+    """An opt-in suite that skipped is a gate that proves nothing, so CI counts the skips."""
+    guard = [
+        step for step in jobs()["python"]["steps"] if step.get("name") == "Refuse silent skips"
+    ]
+    assert len(guard) == 1
+    run = guard[0]["run"]
+
+    assert "/tmp/no7-pytest.xml" in run
+    assert 'case.find("skipped")' in run
+    assert "len(skipped) > 1" in run
+    assert "sys.exit(1)" in run
+    # The guard only makes sense after the tests wrote the report.
+    runs = [step.get("run") for step in jobs()["python"]["steps"]]
+    assert (
+        runs.index(run)
+        == runs.index("PYTHONPATH=apps/api pytest --junitxml=/tmp/no7-pytest.xml") + 1
+    )
+
+
 def smoke_step() -> dict[str, Any]:
     steps = jobs()["python"]["steps"]
     matched = [step for step in steps if step.get("name") == SMOKE_STEP_NAME]
@@ -263,3 +284,9 @@ def test_ci_brings_up_the_same_redis_image_as_the_compose_stack() -> None:
     assert "NO7_REDIS_URL" not in jobs()["python"]["env"]
     assert smoke_step()["env"]["NO7_REDIS_URL"] == "redis://127.0.0.1:6379/0"
     assert "redis:7-alpine" in gates_section(), "the README table must say where Redis comes from"
+
+    # The service is only useful if a test asks for it: the real-Redis suite is opt-in.
+    tests = [step for step in jobs()["python"]["steps"] if step.get("name") == "Run Python tests"]
+    assert len(tests) == 1
+    assert tests[0]["env"]["NO7_TEST_REDIS"] == "1"
+    assert tests[0]["env"]["NO7_TEST_REDIS_URL"].startswith("redis://")

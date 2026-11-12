@@ -388,6 +388,19 @@ tests in `test_ci_workflow_claims.py` hold the step to the script's own flags, t
 document-based verdict and the order (migrate, then smoke). It does **not** close the exit rows: CI's PostgreSQL 16
 service is not the Proxmox target, and no backup drill ran there.
 
+Item 86 attacked the Redis row with the tool the last item brought: CI now has a real Redis, so the limiter's
+opt-in suite (`NO7_TEST_REDIS=1`) runs against `redis:7-alpine` instead of a fake client. It pins what a fake
+cannot: the real client is selected, three failures block with a `retry_after` inside the window, the counter
+lives under `no7:authfail:<40 hex>` with the raw key absent and a TTL no longer than the window, a second client
+shares the count, a success clears both, and a refused connection falls back to the in-process limiter without
+raising. The exit row stays open and is now phrased that way everywhere (README, `SECURITY_NOTES`, runbook, phase
+report): what is missing is the target VM line `auth_failure_limiter backend=redis`, not a test.
+
+The item also closed the loophole it would have created: an opt-in suite that is *skipped* looks green. CI now
+reads the JUnit report and fails when more than one test skipped (the single allowed skip is the PostgreSQL-gated
+one, which CI normally runs anyway), printing the skipped names as an annotation. Without that step, "the Redis
+tests pass in CI" would be a claim nobody could check from a green checkmark.
+
 Batch 6 needs an owner input or the target machine, in this order:
 
 1. OIDC provider, client audience and credentials, then the browser login/session UI. The dashboard registry

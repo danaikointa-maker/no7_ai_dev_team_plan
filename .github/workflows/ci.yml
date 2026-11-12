@@ -58,7 +58,30 @@ jobs:
         run: ruff format --check apps/api scripts
       - run: pip check
       - name: Run Python tests
+        env:
+          # Opt in to the tests that need a real Redis; they skip when nobody asks for them.
+          NO7_TEST_REDIS: "1"
+          NO7_TEST_REDIS_URL: redis://127.0.0.1:6379/0
         run: PYTHONPATH=apps/api pytest --junitxml=/tmp/no7-pytest.xml
+      - name: Refuse silent skips
+        # An opt-in suite (real Redis, real PostgreSQL) that quietly skipped is a gate that proves nothing.
+        run: |
+          python - <<'PY'
+          import sys
+          import xml.etree.ElementTree as ET
+
+          root = ET.parse("/tmp/no7-pytest.xml").getroot()
+          skipped = [
+              case.get("name", "pytest")
+              for case in root.findall(".//testcase")
+              if case.find("skipped") is not None
+          ]
+          print(f"skipped={len(skipped)} {sorted(skipped)}")
+          if len(skipped) > 1:
+              print("::error title=pytest::CI must run every opt-in suite; skipped: " + ", ".join(sorted(skipped)))
+              sys.exit(1)
+          PY
+
       - name: Surface Python test failures in check annotations
         if: failure()
         run: |
