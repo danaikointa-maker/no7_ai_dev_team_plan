@@ -4,6 +4,8 @@
 // decides what may be shown: an action, who did it, when, and the correlation id if the row carries
 // one. A row whose shape does not match is skipped — a half-read audit trail is worse than none.
 
+import { pageStep } from './paging.ts'
+
 export const AUDIT_PAGE_SIZE = 20
 export const AUDIT_MAX_PAGE_SIZE = 200
 
@@ -170,10 +172,8 @@ export function auditStep(
   returned: number,
   direction: 'next' | 'prev',
 ): number | null {
-  const current = Number.isFinite(offset) ? Math.max(0, Math.trunc(offset)) : 0
-  if (direction === 'prev') return current === 0 ? null : Math.max(0, current - AUDIT_PAGE_SIZE)
-  // A full page means "there may be more"; anything shorter means this is the end.
-  return Math.trunc(returned) < AUDIT_PAGE_SIZE ? null : current + AUDIT_PAGE_SIZE
+  // The arithmetic is shared with every other table; only the page size is the audit panel's.
+  return pageStep(offset, returned, AUDIT_PAGE_SIZE, direction)
 }
 
 // `2026-11-12T06:35:25.123456+00:00` is unreadable in a table; keep the date and the minute.

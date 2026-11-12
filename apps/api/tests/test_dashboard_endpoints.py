@@ -121,6 +121,18 @@ def test_every_audit_parameter_the_page_sends_is_one_the_api_declares() -> None:
     assert {"limit", "offset"} <= sent
 
 
+def test_every_registry_parameter_the_page_sends_is_declared() -> None:
+    """The registry page is paged too; a parameter it invents would be silently ignored."""
+    parameters = app.openapi()["paths"]["/api/v1/platform/tenants"]["get"]["parameters"]
+    declared = {parameter["name"] for parameter in parameters}
+    typescript = (SOURCE_DIR / "operator.ts").read_text(encoding="utf-8")
+    sent = set(re.findall(r"params\.set\(\s*'([a-z_]+)'", typescript))
+
+    assert sent == {"status", "offset"}, sorted(sent)
+    assert "limit: String(safeLimit)" in typescript
+    assert sent | {"limit"} <= declared, sorted((sent | {"limit"}) - declared)
+
+
 def test_the_vite_proxy_target_is_documented() -> None:
     config = VITE_CONFIG.read_text(encoding="utf-8")
     compose = yaml.safe_load((ROOT / "infra" / "compose.yaml").read_text(encoding="utf-8"))

@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 
+import { pageStep } from './paging.ts'
 import {
   bearerHeaders,
   createdDay,
   detailFrom,
   identityFrom,
   projectRows,
+  REGISTRY_PAGE_SIZE,
   registryQuery,
   registryRows,
   requestIdFrom,
@@ -119,6 +121,7 @@ export default function App() {
   const [projectsError, setProjectsError] = useState<string | null>(null)
   const [registryRequestId, setRegistryRequestId] = useState<string | null>(null)
   const [statusFilter, setStatusFilter] = useState<string>('')
+  const [registryOffset, setRegistryOffset] = useState(0)
   const [identity, setIdentity] = useState<OperatorIdentity | null>(null)
   const [metricsSnapshot, setMetricsSnapshot] = useState<MetricsSnapshot | null>(null)
   const [metricsState, setMetricsState] = useState<MetricsState>('idle')
@@ -243,8 +246,10 @@ export default function App() {
     }
   }, [loadSnapshot])
 
-  const loadRegistry = useCallback(async (active: OperatorSession) => {
+  const loadRegistry = useCallback(async (active: OperatorSession, offset: number = 0) => {
     if (!active) return
+    const page = Number.isFinite(offset) ? Math.max(0, Math.trunc(offset)) : 0
+    setRegistryOffset(page)
     setRegistryState('loading')
     setRegistryError(null)
     setRegistryRequestId(null)
@@ -256,9 +261,12 @@ export default function App() {
       return
     }
     try {
-      const response = await fetch(`/api/v1/platform/tenants${registryQuery(statusFilter)}`, {
-        headers,
-      })
+      const response = await fetch(
+        `/api/v1/platform/tenants${registryQuery(statusFilter, { offset: page })}`,
+        {
+          headers,
+        },
+      )
       const text = await response.text()
       const body: unknown = text ? JSON.parse(text) : null
       if (!response.ok) {
@@ -313,7 +321,10 @@ export default function App() {
     const next = { token: headers.Authorization.replace(/^Bearer\s+/, '') }
     setTokenDraft('')
     setSession(next)
-    await loadRegistry(next)
+    // A new token or a new status filter starts at the first page: keeping an old offset would show
+    // an empty table for a filter that has data on page one.
+    setRegistryOffset(0)
+    await loadRegistry(next, 0)
   }, [loadRegistry, tokenDraft])
 
   const clearToken = useCallback(() => {
@@ -546,7 +557,7 @@ export default function App() {
               <button
                 className="registry-button ghost"
                 type="button"
-                onClick={() => void loadRegistry(session)}
+                onClick={() => void loadRegistry(session, registryOffset)}
                 disabled={!session || registryState === 'loading'}
               >
                 โหลดใหม่
@@ -612,7 +623,30 @@ export default function App() {
             )
           )}
           {registryState === 'ok' && tenants && tenants.length > 0 && (
-            <p className="registry-note">{tenants.length} tenant จากหน้าแรก (limit 100{statusFilter ? `, status=${statusFilter}` : ''}) · ตัวเลข members นับเฉพาะ membership ที่ยัง active</p>
+            <>
+              <p className="registry-note">
+                tenant ที่ {registryOffset + 1}–{registryOffset + tenants.length} (ทีละ 100{statusFilter ? `, status=${statusFilter}` : ''}) · ตัวเลข members นับเฉพาะ membership ที่ยัง active
+                {tenants.length < REGISTRY_PAGE_SIZE && ' · หน้านี้ไม่เต็ม 100 รายการ จึงเป็นหน้าสุดท้าย'}
+              </p>
+              <div className="registry-actions">
+                <button
+                  className="registry-button ghost"
+                  type="button"
+                  onClick={() => void loadRegistry(session, registryOffset - REGISTRY_PAGE_SIZE)}
+                  disabled={pageStep(registryOffset, tenants.length, REGISTRY_PAGE_SIZE, 'prev') === null}
+                >
+                  ← 100 ก่อนหน้า
+                </button>
+                <button
+                  className="registry-button ghost"
+                  type="button"
+                  onClick={() => void loadRegistry(session, registryOffset + REGISTRY_PAGE_SIZE)}
+                  disabled={pageStep(registryOffset, tenants.length, REGISTRY_PAGE_SIZE, 'next') === null}
+                >
+                  100 ถัดไป →
+                </button>
+              </div>
+            </>
           )}
         </article>
 

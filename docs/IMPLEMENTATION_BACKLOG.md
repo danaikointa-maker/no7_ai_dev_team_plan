@@ -270,6 +270,14 @@ finished, and pairs every open exit row with the thing that unblocks it and the 
 (ภาพที่ 20). The value is honesty at a glance: nothing on that diagram can be claimed from a sandbox, and the
 diagram is the list an owner can act on. No code changes, no exit row moves.
 
+Item 70 finished the paging story the audit panel started. `platform/tenants` was capped at one page of 100
+with no way forward, so an operator with 101 tenants could not see the last one. `registryQuery` now takes
+`{limit, offset}` and the registry has its own page buttons. Rather than copy the audit arithmetic, the step
+rule moved into `paging.ts` (`pageStep`) and `auditStep` delegates to it — both tables now share one
+definition of "a short page is the last page" and "never step below zero", and `paging.test.ts` (5 tests)
+feeds it nonsense arguments. A new check in `test_dashboard_endpoints.py` requires every parameter the
+registry page sends to be declared on the route. 42 dashboard tests in total. No exit row moves.
+
 Batch 6 needs an owner input or the target machine, in this order:
 
 1. OIDC provider, client audience and credentials, then the browser login/session UI. The dashboard registry
