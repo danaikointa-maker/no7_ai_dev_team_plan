@@ -117,6 +117,16 @@ document never named — all three are fixed. The README also gained an eleventh
 separating what the build enforces today from what is still a gap. No exit row moves: this is documentation
 and contract work, not sign-in, Compose on the target, or the restore drill.
 
+Item 54 took the same contract idea to the operator surface with `test_operator_surface.py`: the README
+environment table must list exactly the `Settings` fields (plus the Compose-only password, with the
+`_PORT`-style siblings expanded), no operational document may name a `NO7_*` variable that does not exist,
+every `--flag` written after `scripts/<name>.py` in a bash block must be accepted by that script's
+`argparse`, every flag a script defines must be documented somewhere, and every `db_maintenance.py`
+subcommand must be mentioned. It found four real gaps — `backup --output`, `onboard_project.py --manifest`
+and `--compact`, and `provision_user.py --offset` — now documented in the README, the runbook and the
+onboarding page. The README also gained a twelfth diagram: which `NO7_*` variable configures which part of
+the system, and what a missing one does. No exit row moves.
+
 Batch 6 needs an owner input or the target machine, in this order:
 
 1. OIDC provider, client audience and credentials, then the browser login/session UI. The dashboard registry
