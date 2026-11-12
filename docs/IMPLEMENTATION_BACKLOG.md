@@ -291,6 +291,12 @@ its own 50-row steps. "โหลดใหม่" refreshes both panels, and a to
 The API-side check pins the parameters against `GET /api/v1/projects` (limit, offset, tenant_id, status), so
 the page cannot send one the route does not accept. 46 dashboard tests in total. No exit row moves.
 
+Item 73 wrote down the operator side of four items of panel work. Someone staring at an empty table had no
+documented order of checks, so the runbook now walks it as a flowchart: is there an API code, is a filter still
+applied, is this a page past the end, is a short page simply the end of the list? It also states the panel's
+contract plainly — it never invents rows and never hides a refusal — and records the two page sizes and the
+values the page refuses locally. No code changes, no exit row moves.
+
 Batch 6 needs an owner input or the target machine, in this order:
 
 1. OIDC provider, client audience and credentials, then the browser login/session UI. The dashboard registry
