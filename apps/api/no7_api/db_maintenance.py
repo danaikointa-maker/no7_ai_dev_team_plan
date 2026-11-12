@@ -117,6 +117,137 @@ def create_backup(
         temp_path.unlink(missing_ok=True)
 
 
+# The drill restores into a scratch database, never into the live one. The name is fixed so a stale
+# scratch database from an interrupted run is always the thing that gets dropped and recreated.
+RESTORE_DRILL_DATABASE = "no7_restore_drill"
+# Three numbers that prove the restore carried real content, not an empty schema.
+RESTORE_DRILL_COUNT_QUERY = """
+SELECT
+    (SELECT count(*) FROM tenants),
+    (SELECT count(*) FROM projects),
+    (SELECT count(*) FROM audit_logs);
+"""
+RESTORE_DRILL_TABLES = ("tenants", "projects", "audit_logs")
+
+
+def _count_rows(database: str, *, runner: CommandRunner = subprocess.run) -> dict[str, int]:
+    """Read-only row counts for the three tables a drill compares."""
+    result = runner(
+        _compose_exec(
+            "psql",
+            "--username=no7",
+            f"--dbname={database}",
+            "--no-psqlrc",
+            "--quiet",
+            "--tuples-only",
+            "--field-separator=|",
+            "--command=" + RESTORE_DRILL_COUNT_QUERY.strip(),
+        ),
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=COMMAND_TIMEOUT_SECONDS,
+    )
+    if result.returncode != 0:
+        message = (result.stderr or "").strip().splitlines()
+        raise RuntimeError(
+            f"row count failed for {database}: {message[-1] if message else 'unknown error'}"
+        )
+    fields = [field.strip() for field in (result.stdout or "").strip().split("|")]
+    if len(fields) != len(RESTORE_DRILL_TABLES):
+        raise RuntimeError("row count query returned an unexpected shape")
+    try:
+        return {
+            table: int(value) for table, value in zip(RESTORE_DRILL_TABLES, fields, strict=True)
+        }
+    except ValueError as error:
+        raise RuntimeError("row count query returned a non-numeric count") from error
+
+
+def restore_drill(
+    *,
+    backup: Path | None = None,
+    runner: CommandRunner = subprocess.run,
+) -> dict[str, object]:
+    """Prove a backup can be restored, without ever writing to the live database.
+
+    The gap a backup test usually leaves is the one that matters: the archive is valid and the data
+    comes back. The drill dumps the database, restores that dump into a scratch database, counts the
+    same three tables on both sides and compares them. The live database is only read (the dump and
+    the counts); the scratch database is dropped first, recreated, and dropped again afterwards even
+    when the restore failed. An empty live database makes the drill meaningless, so it refuses.
+    """
+    backup_path = (
+        backup.expanduser().absolute() if backup is not None else create_backup(runner=runner)
+    )
+    if backup_path.is_symlink() or not backup_path.is_file():
+        raise ValueError("backup path must be an existing regular file, not a symlink")
+
+    def run(*command: str, **kwargs: object) -> subprocess.CompletedProcess:
+        return runner(_compose_exec(*command), **kwargs)
+
+    def psql(database: str, statement: str) -> subprocess.CompletedProcess:
+        return run(
+            "psql",
+            "--username=no7",
+            f"--dbname={database}",
+            "--no-psqlrc",
+            "--quiet",
+            "--command=" + statement,
+        )
+
+    live = _count_rows(DATABASE_NAME, runner=runner)
+    if sum(live.values()) == 0:
+        raise RuntimeError("live database is empty: a drill would prove nothing — seed it first")
+
+    try:
+        psql(DATABASE_NAME, f'DROP DATABASE IF EXISTS "{RESTORE_DRILL_DATABASE}"')
+        created = psql(DATABASE_NAME, f'CREATE DATABASE "{RESTORE_DRILL_DATABASE}"')
+        if created.returncode != 0:
+            message = (created.stderr or "").strip().splitlines()
+            raise RuntimeError(
+                "could not create the scratch database: "
+                f"{message[-1] if message else 'unknown error'}"
+            )
+        with backup_path.open("rb") as dump_file:
+            try:
+                restored = run(
+                    "pg_restore",
+                    "--no-owner",
+                    "--no-privileges",
+                    "--exit-on-error",
+                    "--single-transaction",
+                    "--username=no7",
+                    f"--dbname={RESTORE_DRILL_DATABASE}",
+                    stdin=dump_file,
+                    stdout=subprocess.PIPE,
+                    stderr=subprocess.PIPE,
+                    check=False,
+                    timeout=COMMAND_TIMEOUT_SECONDS,
+                )
+            except subprocess.TimeoutExpired as error:
+                raise RuntimeError("pg_restore timed out during the drill") from error
+        if restored.returncode != 0:
+            raise RuntimeError("pg_restore failed during the drill; see the restore output")
+        scratch = _count_rows(RESTORE_DRILL_DATABASE, runner=runner)
+    finally:
+        # Cleanup runs even when the restore failed, or the next run starts from a half state.
+        try:
+            psql(DATABASE_NAME, f'DROP DATABASE IF EXISTS "{RESTORE_DRILL_DATABASE}"')
+        except (OSError, RuntimeError):
+            pass
+
+    matched = live == scratch
+    return {
+        "backup": str(backup_path),
+        "database": DATABASE_NAME,
+        "scratch_database": RESTORE_DRILL_DATABASE,
+        "live": live,
+        "restored": scratch,
+        "matched": matched,
+    }
+
+
 AUDIT_AGE_QUERY = """
 SELECT
     count(*) AS total,

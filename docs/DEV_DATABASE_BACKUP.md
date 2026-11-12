@@ -30,6 +30,24 @@ that is not a `PGDMP` custom-format archive, refuses a dump readable by group or
 and only then runs `pg_restore --list` inside the container. The local checks run first, so a truncated or
 over-shared file fails without starting a container. It never modifies either the dump or the database.
 
+## Prove the dump restores (drill)
+
+`verify` proves the archive is readable. It does not prove the data comes back. The drill does, without ever
+writing to the live database:
+
+```bash
+PYTHONPATH=apps/api .venv/bin/python scripts/db_maintenance.py restore-drill --backup backups/no7-<timestamp>.dump
+```
+
+The steps, in order: read row counts from the live database (`tenants`, `projects`, `audit_logs`), drop any
+stale scratch database named `no7_restore_drill`, create it, `pg_restore` the dump into **it** with
+`--exit-on-error --single-transaction`, count the same three tables in the scratch database, then drop the
+scratch database again — including when the restore failed, so the next run never starts from a half state.
+The live database is only read. The command exits `1` when the counts differ, and it refuses to run against an
+empty database, because an empty restore "matching" an empty source proves nothing.
+
+Record the printed counts next to the dump path: that pair is the evidence a backup→restore drill happened.
+
 ## Validate and restore
 
 Validation is non-destructive and is the default:

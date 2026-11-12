@@ -48,7 +48,7 @@ PYTHONPATH=apps/api .venv/bin/python scripts/smoke_check.py \
   --check-dashboard --dashboard-url http://127.0.0.1:5173
 
 # 4) ทดสอบ
-.venv/bin/python -m pytest -q                    # 313 tests, 1 skipped without PostgreSQL
+.venv/bin/python -m pytest -q                    # 320 tests, 1 skipped without PostgreSQL
 npm run dashboard:test                           # 51 tests
 ```
 
@@ -60,7 +60,7 @@ npm run dashboard:test                           # 51 tests
 | คำถาม | คำตอบสั้น ๆ |
 | --- | --- |
 | นี่คืออะไร | ฐานราก (foundation) ของแพลตฟอร์มจัดการหลายโปรเจกต์ + ทีม AI: identity, tenant/workspace, project registry, สิทธิ์, audit, dashboard, limiter, metrics และเครื่องมือ operator |
-| สถานะ | Phase 1 foundation เสร็จ + Phase 2 ส่วน registry/RBAC/OIDC/audit เสร็จและทดสอบในเครื่อง (313 tests) |
+| สถานะ | Phase 1 foundation เสร็จ + Phase 2 ส่วน registry/RBAC/OIDC/audit เสร็จและทดสอบในเครื่อง (320 tests) |
 | ยังไม่มีอะไร | worker/orchestration, หน้า login/session, Compose ที่ยืนยันแล้วบน Proxmox, TLS/reverse proxy, metrics backend, log shipping, RLS, retention |
 | รันที่ไหนได้ | Linux VM (แนะนำ); ทุกพอร์ตผูกกับ loopback เท่านั้น — **ห้ามเปิดสู่อินเทอร์เน็ต** |
 | ใครใช้ไฟล์นี้ | operator ที่ต้องดูแล stack, developer ที่จะทำ Phase ถัดไป, และเจ้าของระบบที่ต้องอนุมัติ ADR |
@@ -344,7 +344,7 @@ flowchart TD
     job -->|"รับคนใหม่หรือให้สิทธิ์"| prov["scripts/provision_user.py<br/>--subject --email --display-name (+ --promote)<br/>เขียน DB"]
     job -->|"ดูว่าใครมีสิทธิ์อะไร"| inv["scripts/provision_user.py --list<br/>อ่าน DB อย่างเดียว ใช้ได้แม้ IdP ยังไม่พร้อม"]
     job -->|"จะ onboard โปรเจกต์"| onb["scripts/onboard_project.py --repository PATH<br/>read-only: ไม่ clone ไม่เขียน ไม่รันคำสั่ง"]
-    job -->|"สำรองหรือกู้ development DB"| backup["scripts/db_maintenance.py backup / verify / restore<br/>เขียนเฉพาะ backup และ restore"]
+    job -->|"สำรองหรือกู้ development DB"| backup["scripts/db_maintenance.py backup / verify / restore / restore-drill<br/>drill กู้ลงฐานชั่วคราว ไม่แตะฐานจริง"]
     job -->|"เตรียมตัดสินใจ ADR-006"| age["scripts/db_maintenance.py audit-age · audit-retention-plan --older-than-days N<br/>อ่านอย่างเดียว ไม่ลบ"]
     smoke --> ev["ทุกคำสั่งพิมพ์ผลที่ตรวจได้ (JSON หรือบรรทัดสรุป) — เก็บไว้เป็นหลักฐาน"]
     prov --> ev
@@ -379,6 +379,9 @@ PYTHONPATH=apps/api .venv/bin/python scripts/db_maintenance.py audit-age --older
 
 # 7) ถ้าจะตัดสินใจเก็บนานเท่าใด: ดูรายเดือน/ราย resource_type/แถวที่มี request_id (ยังไม่ลบอะไร)
 PYTHONPATH=apps/api .venv/bin/python scripts/db_maintenance.py audit-retention-plan --older-than-days 365
+
+# 8) drill การกู้คืน: restore ลงฐานข้อมูลชั่วคราวแล้วเทียบจำนวนแถว (ฐานจริงถูกอ่านเท่านั้น)
+PYTHONPATH=apps/api .venv/bin/python scripts/db_maintenance.py restore-drill --backup /backups/no7-manual.dump
 ```
 
 ธงที่ใช้บ่อย: `--offset` ข้ามแถวเมื่อไล่รายการบัญชี · `--manifest` ชี้ manifest เองแทนค่าเริ่มต้น
@@ -408,9 +411,32 @@ flowchart TD
 
 อ่านภาพที่ 7: มีสองจุดที่ **หยุดได้ฟรี** (ตรวจ dump, และ `restore` แบบไม่ใส่ `--apply`) และมีจุดเดียวที่
 เปลี่ยนฐานข้อมูลจริง (`--apply --confirm-database no7`) ซึ่งอยู่ใน transaction เดียวจึงย้อนกลับได้ทั้งก้อน —
-แต่ยังไม่มีใครเคยรัน drill นี้บนเครื่องเป้าหมาย (`docs/DEV_DATABASE_BACKUP.md` บอกไว้ตรง ๆ)
+และตั้งแต่ไอเท็ม 79 มีคำสั่ง `restore-drill` ที่ทำ drill ให้อัตโนมัติ (restore ลงฐานชั่วคราว + เทียบจำนวนแถว) แต่ยังไม่มีใครเคยรันบนเครื่องเป้าหมาย (`docs/DEV_DATABASE_BACKUP.md` บอกไว้ตรง ๆ)
 
-**ภาพที่ 8 — ขอบเขตของ onboarding: อ่านเท่านั้น และอะไรที่ยังไม่ต่อ**
+**ภาพที่ 8 — ตรวจ dump อย่างเดียวไม่พอ: drill ที่พิสูจน์ว่าข้อมูลกลับมา**
+
+```mermaid
+flowchart TD
+    start["scripts/db_maintenance.py restore-drill --backup PATH"] --> dump["มี dump อยู่แล้วหรือยัง"]
+    dump -->|"ไม่มี"| take["create_backup() ใหม่<br/>mode 0600 · ตรวจ PGDMP + pg_restore --list"]
+    dump -->|"มี"| guard{"ฐานจริงมีข้อมูลไหม"}
+    take --> guard
+    guard -->|"ว่าง"| refuse(["หยุด: drill กับฐานว่างไม่พิสูจน์อะไร"])
+    guard -->|"มี"| counts["นับ tenants · projects · audit_logs<br/>จากฐานจริง (อ่านเท่านั้น)"]
+    counts --> drop["DROP DATABASE IF EXISTS no7_restore_drill"]
+    drop --> create["CREATE DATABASE no7_restore_drill"]
+    create --> restore["pg_restore --exit-on-error --single-transaction<br/>--dbname=no7_restore_drill"]
+    restore --> recount["นับสามตารางเดิมในฐานชั่วคราว"]
+    recount --> cleanup["finally: DROP ฐานชั่วคราวอีกครั้ง<br/>(ล้มกลางทางก็ยังล้าง)"]
+    cleanup --> compare{"ตัวเลขตรงกันไหม"}
+    compare -->|"ตรง"| ok(["exit 0 — เก็บตัวเลขคู่กับ path ของ dump เป็นหลักฐาน"])
+    compare -->|"ไม่ตรง"| fail(["exit 1 — backup ไม่ reproduce ฐานจริง"])
+```
+
+อ่านภาพที่ 8: ฐานจริงถูก **อ่านเท่านั้น** (dump + นับแถว) การเขียนทั้งหมดเกิดในฐานชั่วคราวที่ถูกล้างทิ้ง
+ใน `finally` — และถ้าฐานจริงว่าง คำสั่งจะปฏิเสธก่อนเขียนอะไรเลย เพราะ "ค่าว่างตรงกับค่าว่าง" ไม่ใช่หลักฐาน
+
+**ภาพที่ 9 — ขอบเขตของ onboarding: อ่านเท่านั้น และอะไรที่ยังไม่ต่อ**
 
 ```mermaid
 flowchart LR
@@ -425,7 +451,7 @@ flowchart LR
     report -.->|"execution.test_commands เป็นข้อมูลเท่านั้น"| never["ไม่มีโค้ด runtime อ่าน field นี้<br/>มี test สแกนทั้ง no7_api และ scripts กันไว้"]
 ```
 
-อ่านภาพที่ 8: onboarding ตอนนี้จบที่ "อ่านแล้วรายงาน" — ไม่มี clone, checkout, เขียนไฟล์ หรือรันคำสั่ง
+อ่านภาพที่ 9: onboarding ตอนนี้จบที่ "อ่านแล้วรายงาน" — ไม่มี clone, checkout, เขียนไฟล์ หรือรันคำสั่ง
 (`read_only: true` ในผลลัพธ์) และ `execution.test_commands` เป็นข้อมูลที่ owner ประกาศไว้สำหรับเฟสถัดไป
 เท่านั้น ถ้ามีโค้ดส่วนไหนเริ่มอ่านหรือรัน field นี้ test จะ fail ก่อน — ตัวเลขในภาพ (32 KiB, ขอบของ schema)
 ถูกตรวจกับโค้ดและ schema โดย `test_onboarding_docs_claims.py`
@@ -438,7 +464,7 @@ flowchart LR
 
 ## 9. การติดตั้ง
 
-**ภาพที่ 9 — เลือกทางติดตั้งให้ตรงกับสิ่งที่ต้องการตรวจ**
+**ภาพที่ 10 — เลือกทางติดตั้งให้ตรงกับสิ่งที่ต้องการตรวจ**
 
 ```mermaid
 flowchart TD
@@ -489,7 +515,7 @@ cp .env.example .env       # ตั้ง NO7_POSTGRES_PASSWORD เป็นค�
 
 พฤติกรรมทั้งหมดนี้ถูกตรวจด้วย `apps/api/tests/test_dev_script.py` โดยใช้ `docker` ปลอมบน `PATH` (ไม่ต้องมี daemon): ข้อความปฏิเสธแต่ละแบบ, คำสั่งที่ถูกเรียกจริง และการไม่ส่ง `--detach` ซ้ำ
 
-**ภาพที่ 10 — `scripts/dev.sh` ตรวจอะไรก่อนถึงมือ Docker (ทุกทางออกคือข้อความที่บอกทางแก้)**
+**ภาพที่ 11 — `scripts/dev.sh` ตรวจอะไรก่อนถึงมือ Docker (ทุกทางออกคือข้อความที่บอกทางแก้)**
 
 ```mermaid
 flowchart TD
@@ -508,7 +534,7 @@ flowchart TD
     up --> after["postgres/redis healthy → migrate exit 0<br/>→ api healthy → dashboard"]
 ```
 
-อ่านภาพที่ 10: สี่ข้อแรกตกเร็วกว่าที่ Docker จะแตะเครื่อง และแต่ละข้อพิมพ์ทางแก้ไว้ในข้อความเอง —
+อ่านภาพที่ 11: สี่ข้อแรกตกเร็วกว่าที่ Docker จะแตะเครื่อง และแต่ละข้อพิมพ์ทางแก้ไว้ในข้อความเอง —
 ถ้าไฟล์นี้เปลี่ยนคำสั่งหรือลำดับการตรวจ เทสต์ `test_dev_script.py` จะ fail ก่อนที่ใครจะเจอตอนใช้งานจริง
 
 ### 9.4 ทางที่ 3 — เครื่องเป้าหมาย (Proxmox VM)
@@ -518,7 +544,7 @@ flowchart TD
 
 ### 9.5 ตัวแปรสภาพแวดล้อม (ทุกตัวขึ้นต้นด้วย `NO7_`)
 
-**ภาพที่ 11 — ตัวแปร `NO7_*` ตัวไหนคุมส่วนไหนของระบบ**
+**ภาพที่ 12 — ตัวแปร `NO7_*` ตัวไหนคุมส่วนไหนของระบบ**
 
 ```mermaid
 flowchart LR
@@ -535,7 +561,7 @@ flowchart LR
     exposure --> prod["production: docs และ metrics ปิดเอง<br/>เว้นแต่สั่งเปิด"]
 ```
 
-อ่านภาพที่ 11: ตัวแปรทุกตัวอ่านที่ `Settings` ที่เดียวจึงตรวจได้ตอน startup (เช่น scheme ของ `NO7_REDIS_URL`
+อ่านภาพที่ 12: ตัวแปรทุกตัวอ่านที่ `Settings` ที่เดียวจึงตรวจได้ตอน startup (เช่น scheme ของ `NO7_REDIS_URL`
 ผิดจะไม่ยอมเริ่ม ดีกว่าไปพังที่ readiness ทีหลัง) — และตารางข้างล่างถูกตรวจสองทางโดย
 `test_operator_surface.py`: ตัวแปรในโค้ดต้องอยู่ในตาราง และตัวแปรในตารางต้องมีจริงในโค้ด
 
@@ -563,7 +589,7 @@ head ปัจจุบัน: `20261110_06_optional_audit_actor` — ถ้า 
 
 ## 10. โทโพโลยีของ Compose
 
-**ภาพที่ 12 — ลำดับ bring-up ที่ compose บังคับไว้ (ไม่ใช่คำแนะนำ)**
+**ภาพที่ 13 — ลำดับ bring-up ที่ compose บังคับไว้ (ไม่ใช่คำแนะนำ)**
 
 ```mermaid
 flowchart LR
@@ -585,7 +611,7 @@ flowchart LR
 
 **สิ่งที่ compose ไม่ได้ให้**: TLS, reverse proxy, metrics backend, log shipping, backup อัตโนมัติ — ทั้งหมดยังเป็นงานที่ต้องทำบนเครื่องเป้าหมาย (ดู [ข้อจำกัด](#16-ข้อจำกัดที่ยังไม่ปิด-do-not-claim))
 
-**ภาพที่ 13 — ชีวิตของคำขอหนึ่งครั้งบนแดชบอร์ด (operator registry)**
+**ภาพที่ 14 — ชีวิตของคำขอหนึ่งครั้งบนแดชบอร์ด (operator registry)**
 
 ```mermaid
 flowchart TD
@@ -599,7 +625,7 @@ flowchart TD
 
 ## 11. วิธีใช้งาน (walkthrough)
 
-**ภาพที่ 14 — เส้นทางใช้งานตั้งแต่ยังไม่มีอะไร จนถึงเฝ้าระวัง**
+**ภาพที่ 15 — เส้นทางใช้งานตั้งแต่ยังไม่มีอะไร จนถึงเฝ้าระวัง**
 
 ```mermaid
 flowchart TD
@@ -635,7 +661,7 @@ curl -fsS -H "Authorization: Bearer $TOKEN" "http://127.0.0.1:8000/api/v1/platfo
 python3 -m venv .venv && .venv/bin/pip install -r requirements-dev.lock
 .venv/bin/python -m ruff check apps/api scripts
 .venv/bin/python -m ruff format --check apps/api scripts
-.venv/bin/python -m pytest -q          # 313 tests, 1 skipped without PostgreSQL
+.venv/bin/python -m pytest -q          # 320 tests, 1 skipped without PostgreSQL
 .venv/bin/python -m pip check
 
 # dashboard (dependency อยู่ที่ root เพราะเป็น npm workspace)
@@ -645,16 +671,16 @@ npm run dashboard:build                # tsc -b && vite build
 npm audit --audit-level=moderate
 ```
 
-> ตัวเลข `313 tests` ในหัวข้อ 2/12/13 ไม่ได้พิมพ์ค้างไว้เฉย ๆ — `test_readme_diagrams.py` เทียบกับจำนวนที่ pytest
+> ตัวเลข `320 tests` ในหัวข้อ 2/12/13 ไม่ได้พิมพ์ค้างไว้เฉย ๆ — `test_readme_diagrams.py` เทียบกับจำนวนที่ pytest
 > เก็บได้จริงในรอบนั้น (นับครั้งเดียวใน `conftest.py`) ดังนั้นคนที่เพิ่มหรือลบ test ต้องอัปเดตตัวเลขให้ตรง
 > ไม่งั้น CI จะ fail พร้อมบอกทั้งสองค่า; ถ้ารันแบบบางส่วน (`pytest -k`, ไฟล์เดียว) การเทียบนี้จะถูก skip
 
 CI (`.github/workflows/ci.yml`) มี 2 job: `python` (PostgreSQL 16 service + lint + pytest) และ `dashboard` (`npm ci` → `npm audit` → `dashboard:test` → build)
-ชุดทดสอบครอบ: OIDC verification และรหัสปฏิเสธ, tenant/project isolation, RBAC, last-owner guard, audit windows (รวมขอบ), pagination bounds, provisioning rules, redaction, request context, migrations บน PostgreSQL จริง, smoke check (fail-closed + metrics + dashboard), Redis limiter (fake client), `/metrics`, audit-age, **พื้นผิว API ที่ถูก pin ไว้** (28 route + เฉพาะ 3 เส้นทางที่ตอบได้โดยไม่ต้องมี credential), **คำอ้างในหน้า Compose bring-up กับ compose file และ image** (`test_compose_docs_claims.py`: service, condition, พอร์ต loopback, volume, ตัวแปรที่บังคับ, probe และ head revision ต้องตรงกับ `infra/compose.yaml`, `apps/api/Dockerfile` และ `smoke_check.py`), **คำอ้างในหน้า onboarding กับ validator + schema** (`test_onboarding_docs_claims.py`: ขนาด manifest, path `.no7/project.yaml`, ไฟล์ schema, รูปร่างของ report, ขอบของ schema และ `deny` ของ execution), **คำอ้างในหน้า backup กับค่าคงที่ของโค้ด** (`test_backup_docs_claims.py`: timeout, magic `PGDMP`, mode 0600/0700, restore flags, `--confirm-database`, path เริ่มต้น, `.gitignore` และการไม่รับรหัสผ่าน บน command line), **คำอ้างใน runbook กับค่าคงที่ของโค้ด** (`test_runbook_claims.py`: รายการ probe ของ `--check-fail-closed`, รหัสปฏิเสธที่ยอมรับ, 20 failures / 60 s, เพดาน 64 KiB และ 8 KiB, security headers ครบทั้งสี่ และชื่อ metric ที่ scrape, บันได bucket ของ histogram (5 ms–10 s) และสมการจำนวนบรรทัดต่อ class — ต้องตรงกับค่าคงที่จริง และ README ต้องเอ่ยชื่อ metric ทุกตัวที่ runbook อ้าง), **สัญญาระหว่างเอกสารกับ operator surface** (`test_operator_surface.py`: ตัวแปร `NO7_*` ในตาราง §9.5 ต้องตรงกับ `Settings` สองทาง, เอกสารต้องไม่เอ่ยตัวแปรที่ไม่มีจริง, และทุกธงของ `scripts/*.py` ที่เอกสารบอกให้ใช้ต้องมีอยู่จริง — รวมทั้งธงที่ไม่มีใครเขียนถึง), **สัญญาระหว่าง README กับ API** (`test_readme_api_contract.py`: route ที่มีจริงต้องอยู่ในตาราง §6 และ route ในตารางต้องมีจริง; รหัสข้อผิดพลาดที่โค้ดเปล่งได้ต้องถูกประกาศครบ และรหัสที่ประกาศต้องมีโค้ดเปล่งจริง — ตรวจจาก AST ของ `no7_api`), **ไดอะแกรมและลิงก์ของเอกสารทั้ง repo** (`test_docs_markdown.py` ตรวจ `README.md` + `docs/*.md`: โครงสร้างไดอะแกรม, endpoint/`NO7_*` ที่อ้างถึงในภาพต้องมีจริง, ทุกลิงก์ต้องชี้ไฟล์และหัวข้อที่มีอยู่, ทุกหน้าต้องถูก index ใน README) และตัวช่วยของแดชบอร์ด
+ชุดทดสอบครอบ: OIDC verification และรหัสปฏิเสธ, tenant/project isolation, RBAC, last-owner guard, audit windows (รวมขอบ), pagination bounds, provisioning rules, redaction, request context, migrations บน PostgreSQL จริง, smoke check (fail-closed + metrics + dashboard), Redis limiter (fake client), `/metrics`, audit-age, audit-retention-plan, restore-drill, **พื้นผิว API ที่ถูก pin ไว้** (28 route + เฉพาะ 3 เส้นทางที่ตอบได้โดยไม่ต้องมี credential), **คำอ้างในหน้า Compose bring-up กับ compose file และ image** (`test_compose_docs_claims.py`: service, condition, พอร์ต loopback, volume, ตัวแปรที่บังคับ, probe และ head revision ต้องตรงกับ `infra/compose.yaml`, `apps/api/Dockerfile` และ `smoke_check.py`), **คำอ้างในหน้า onboarding กับ validator + schema** (`test_onboarding_docs_claims.py`: ขนาด manifest, path `.no7/project.yaml`, ไฟล์ schema, รูปร่างของ report, ขอบของ schema และ `deny` ของ execution), **คำอ้างในหน้า backup กับค่าคงที่ของโค้ด** (`test_backup_docs_claims.py`: timeout, magic `PGDMP`, mode 0600/0700, restore flags, `--confirm-database`, path เริ่มต้น, `.gitignore` และการไม่รับรหัสผ่าน บน command line), **คำอ้างใน runbook กับค่าคงที่ของโค้ด** (`test_runbook_claims.py`: รายการ probe ของ `--check-fail-closed`, รหัสปฏิเสธที่ยอมรับ, 20 failures / 60 s, เพดาน 64 KiB และ 8 KiB, security headers ครบทั้งสี่ และชื่อ metric ที่ scrape, บันได bucket ของ histogram (5 ms–10 s) และสมการจำนวนบรรทัดต่อ class — ต้องตรงกับค่าคงที่จริง และ README ต้องเอ่ยชื่อ metric ทุกตัวที่ runbook อ้าง), **สัญญาระหว่างเอกสารกับ operator surface** (`test_operator_surface.py`: ตัวแปร `NO7_*` ในตาราง §9.5 ต้องตรงกับ `Settings` สองทาง, เอกสารต้องไม่เอ่ยตัวแปรที่ไม่มีจริง, และทุกธงของ `scripts/*.py` ที่เอกสารบอกให้ใช้ต้องมีอยู่จริง — รวมทั้งธงที่ไม่มีใครเขียนถึง), **สัญญาระหว่าง README กับ API** (`test_readme_api_contract.py`: route ที่มีจริงต้องอยู่ในตาราง §6 และ route ในตารางต้องมีจริง; รหัสข้อผิดพลาดที่โค้ดเปล่งได้ต้องถูกประกาศครบ และรหัสที่ประกาศต้องมีโค้ดเปล่งจริง — ตรวจจาก AST ของ `no7_api`), **ไดอะแกรมและลิงก์ของเอกสารทั้ง repo** (`test_docs_markdown.py` ตรวจ `README.md` + `docs/*.md`: โครงสร้างไดอะแกรม, endpoint/`NO7_*` ที่อ้างถึงในภาพต้องมีจริง, ทุกลิงก์ต้องชี้ไฟล์และหัวข้อที่มีอยู่, ทุกหน้าต้องถูก index ใน README) และตัวช่วยของแดชบอร์ด
 
 ## 13. ด่านคุณภาพที่บังคับใน CI
 
-**ภาพที่ 15 — ลำดับด่านใน CI (ตกที่ด่านใด ด่านถัดไปไม่รัน)**
+**ภาพที่ 16 — ลำดับด่านใน CI (ตกที่ด่านใด ด่านถัดไปไม่รัน)**
 
 ```mermaid
 flowchart LR
@@ -671,7 +697,7 @@ flowchart LR
 
 ด่านในภาพที่ 13 ไม่ใช่คำโฆษณา: `test_ci_workflow_claims.py` อ่าน `.github/workflows/ci.yml` แล้วเทียบสองทาง — ด่านที่ตารางอ้างแต่ CI ไม่รันจะ fail และคำสั่งที่ CI รันแต่ไม่มีใครเขียนถึงก็ fail เช่นกัน
 
-**ภาพที่ 16 — หน้าเอกสารไหนถูกเทสต์จับคู่กับโค้ดอะไร (และหน้าประวัติศาสตร์ที่ไม่ถูกจับ)**
+**ภาพที่ 17 — หน้าเอกสารไหนถูกเทสต์จับคู่กับโค้ดอะไร (และหน้าประวัติศาสตร์ที่ไม่ถูกจับ)**
 
 ```mermaid
 flowchart LR
@@ -707,7 +733,7 @@ flowchart LR
     sec --> t5["test_security_notes.py"]
 ```
 
-อ่านภาพที่ 16: ทุกหน้าเอกสารที่ operator ใช้ตัดสินใจ ("ทำอะไรได้/ขนาดเท่าไร/ลำดับไหน") มีเทสต์ที่อ้างค่าจาก
+อ่านภาพที่ 17: ทุกหน้าเอกสารที่ operator ใช้ตัดสินใจ ("ทำอะไรได้/ขนาดเท่าไร/ลำดับไหน") มีเทสต์ที่อ้างค่าจาก
 โค้ดจริง ไม่ใช่สำเนาที่ค้างไว้ — แก้ค่าคงที่ในโค้ดโดยไม่แก้เอกสาร CI จะฟ้องพร้อมบอกทั้งสองค่า ส่วนเอกสารประเภท
 บันทึก (Phase report, blueprint, backlog, ADR) ตั้งใจไม่ถูกตรึง เพราะเป็นภาพ ณ วันที่เขียน
 
@@ -715,7 +741,7 @@ flowchart LR
 | --- | --- | --- |
 | lint | `ruff check apps/api scripts` | import/รูปแบบ/ชื่อที่ผิด (รวม E501 100 คอลัมน์ ซึ่งเข้มกับข้อความไทยผสมอังกฤษ) |
 | format | `ruff format --check apps/api scripts` | ไฟล์ที่ไม่ได้ format (บังคับให้ diff ไม่ปนเรื่องจัดหน้า) |
-| unit + integration | `pytest -q` | 313 tests (1 skipped เมื่อไม่มี PostgreSQL) — รวม migrations บน PostgreSQL 16 จริงใน CI; ตัวเลขในเอกสารถูกตรวจโดย `test_readme_diagrams.py` |
+| unit + integration | `pytest -q` | 320 tests (1 skipped เมื่อไม่มี PostgreSQL) — รวม migrations บน PostgreSQL 16 จริงใน CI; ตัวเลขในเอกสารถูกตรวจโดย `test_readme_diagrams.py` |
 | surface | `test_route_surface.py` | route ใหม่/หาย หรือ route ที่เผื่อเปิดโดยไม่ต้องยืนยันตัวตน |
 | dependency hygiene | `pip check`, `npm audit --audit-level=moderate` | dependency ขัดกัน/CVE ระดับ moderate ขึ้นไป |
 | dashboard | `npm ci` → `npm run dashboard:test` → `npm run dashboard:build` | ตรรกะที่แตะ token/error code (`node --test`) + type check + bundle |
@@ -756,7 +782,7 @@ flowchart LR
 - **Secrets** — `.env` ไม่ถูกคอมมิต, CLI ไม่รับ/ไม่พิมพ์ token, dump อยู่ใน `/backups/` ที่ถูก ignore
 - **Dashboard token** — memory-only ตามหัวข้อ [แดชบอร์ด](#7-แดชบอร์ด)
 
-**ภาพที่ 17 — ขอบเขตความเชื่อถือ: อะไรถูกบังคับแล้ว และอะไรยังเป็นช่องว่าง**
+**ภาพที่ 18 — ขอบเขตความเชื่อถือ: อะไรถูกบังคับแล้ว และอะไรยังเป็นช่องว่าง**
 
 ```mermaid
 flowchart TB
@@ -793,7 +819,7 @@ flowchart TB
     headers -.->|"ทุก response"| browser
 ```
 
-อ่านภาพที่ 17: ของที่อยู่ในกรอบ "ยังไม่มีการพิสูจน์" ไม่ใช่คำมั่น — TLS, reverse proxy, RLS, login/session
+อ่านภาพที่ 18: ของที่อยู่ในกรอบ "ยังไม่มีการพิสูจน์" ไม่ใช่คำมั่น — TLS, reverse proxy, RLS, login/session
 และ IdP จริงยังไม่มี (ดู[ข้อจำกัด](#16-ข้อจำกัดที่ยังไม่ปิด-do-not-claim)); ส่วนกรอบกลางคือสิ่งที่ CI ตรวจได้ทุก push
 ถ้าคุณกำลังจะเปิดระบบให้คนอื่นเข้าถึง ให้ปิดช่องว่างในกรอบบนก่อน แล้วค่อยขยับกรอบล่าง
 
@@ -812,7 +838,7 @@ flowchart TB
 | `npm run build` ฟ้อง `tsc: not found` | ยังไม่ได้ติดตั้ง dependency (npm workspace) | `npm ci` ที่ root ก่อน |
 | `pytest` เห็น `ModuleNotFoundError: no7_api` | ไม่ได้ใส่ `PYTHONPATH` | `PYTHONPATH=apps/api .venv/bin/python -m pytest -q` |
 
-**ภาพที่ 18 — เมื่อคำขอถูกปฏิเสธ: อะไรถูกบันทึกที่ไหน และ join กลับได้อย่างไร**
+**ภาพที่ 19 — เมื่อคำขอถูกปฏิเสธ: อะไรถูกบันทึกที่ไหน และ join กลับได้อย่างไร**
 
 ```mermaid
 sequenceDiagram
@@ -833,12 +859,12 @@ sequenceDiagram
     Note over L,D: operator ใช้ request_id เดียวกัน grep ได้ทั้ง log และ audit row
 ```
 
-อ่านภาพที่ 18: การปฏิเสธถูกบันทึกสามที่ที่ตอบคำถามต่างกัน — log บอก *ทำไม* (รหัส + request id),
+อ่านภาพที่ 19: การปฏิเสธถูกบันทึกสามที่ที่ตอบคำถามต่างกัน — log บอก *ทำไม* (รหัส + request id),
 `/metrics` บอก *มากแค่ไหน* (นับตามรหัส ไม่มี path/token) และ audit บอก *ใครทำอะไรสำเร็จ* (เฉพาะ mutation
 ที่ผ่าน auth แล้ว) ถ้าต้องสอบสวนเหตุการณ์ ให้เริ่มจาก request id ในหัวข้อ response แล้ว grep ใน log ของ API
 ตามลำดับใน `docs/OPERATOR_RUNBOOK.md` (§1)
 
-**ภาพที่ 19 — มีปัญหาแล้วดูตัวเลขชุดไหนก่อน (และอะไรที่ยังไม่มีให้ดู)**
+**ภาพที่ 20 — มีปัญหาแล้วดูตัวเลขชุดไหนก่อน (และอะไรที่ยังไม่มีให้ดู)**
 
 ```mermaid
 flowchart TD
@@ -856,7 +882,7 @@ flowchart TD
     gap --> dash["แดชบอร์ดแสดง readiness<br/>ไม่มีการ์ดกราฟ"]
 ```
 
-อ่านภาพที่ 19: สองคำถามแรกแยกได้ว่าปัญหาเป็น *การปฏิเสธ* (counter ตามรหัส) หรือ *ความช้า* (histogram)
+อ่านภาพที่ 20: สองคำถามแรกแยกได้ว่าปัญหาเป็น *การปฏิเสธ* (counter ตามรหัส) หรือ *ความช้า* (histogram)
 ส่วนคำถามถัดไปบอกว่าตัวนับ limiter อยู่ที่ไหน — และกล่องสุดท้ายคือสิ่งที่ยังไม่มีในบิลด์นี้ การไม่มี
 p95/p99, metrics backend หรือ alerting ไม่ใช่ช่องโหว่ที่ซ่อนไว้ แต่เป็นการบอกตรง ๆ ว่าต้อง scrape เอง
 
@@ -911,7 +937,7 @@ p95/p99, metrics backend หรือ alerting ไม่ใช่ช่องโ
 (readiness · runtime · metrics · registry · projects · me · audit พร้อมตัวกรองและ paging) มีเทสต์ครบ
 และ contract ของแดชบอร์ด↔API ถูก pin ไว้สองทาง ทุกแถวที่เหลือ **ต้องการของจริงจากภายนอก** ไม่ใช่โค้ดเพิ่ม:
 
-**ภาพที่ 20 — แถวที่ยังเปิด: ติดที่อะไร ใครปลด และต้องเก็บหลักฐานอะไร**
+**ภาพที่ 21 — แถวที่ยังเปิด: ติดที่อะไร ใครปลด และต้องเก็บหลักฐานอะไร**
 
 ```mermaid
 flowchart TD
@@ -940,7 +966,7 @@ flowchart TD
     obs_need --> evidence
 ```
 
-อ่านภาพที่ 20: ทุกแถวทางซ้ายคือสิ่งที่ **ห้ามอ้างว่าปิดแล้ว** จนกว่าจะมีหลักฐานตามช่องขวา — README
+อ่านภาพที่ 21: ทุกแถวทางซ้ายคือสิ่งที่ **ห้ามอ้างว่าปิดแล้ว** จนกว่าจะมีหลักฐานตามช่องขวา — README
 และ `docs/PHASE_2_REPORT.md` จึงแยก "ทำแล้วและมีเทสต์" ออกจาก "ยังไม่ได้รันจริง" ไว้ตลอด
 
 รายละเอียดและลำดับของแต่ละแถวอยู่ใน `docs/IMPLEMENTATION_BACKLOG.md` หมวดท้าย (exit checklist)
