@@ -226,12 +226,23 @@ def main(argv: list[str] | None = None) -> int:
             print(f"Backup: {report['backup']}")
             print(f"Live database: {report['database']} rows={report['live']}")
             print(f"Restored into: {report['scratch_database']} rows={report['restored']}")
+            print(
+                f"Schema revision: live={report['live_revision']} "
+                f"restored={report['restored_revision']}"
+            )
             if args.report is not None:
                 written = write_drill_report(report, args.report)
                 print(f"Drill report written: {written} (mode 0600, keep it out of Git)")
             if not report["matched"]:
                 print(
                     "Row counts differ: the backup did NOT reproduce the live database",
+                    file=sys.stderr,
+                )
+                return 1
+            if not report["schema_matched"]:
+                print(
+                    "Schema revisions differ: the backup restores a different migration revision "
+                    "than the live database",
                     file=sys.stderr,
                 )
                 return 1

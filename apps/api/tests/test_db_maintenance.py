@@ -509,7 +509,15 @@ def load_cli():
     return module
 
 
-def _drill_runner(calls: list, *, live=(10, 4, 300), scratch=(10, 4, 300), restore_exit=0):
+def _drill_runner(
+    calls: list,
+    *,
+    live=(10, 4, 300),
+    scratch=(10, 4, 300),
+    restore_exit=0,
+    revision_live="20261110_07",
+    revision_scratch="20261110_07",
+):
     """Answer like psql/pg_restore would during a drill, recording every command."""
 
     def runner(command, **kwargs):
@@ -521,6 +529,13 @@ def _drill_runner(calls: list, *, live=(10, 4, 300), scratch=(10, 4, 300), resto
             return subprocess.CompletedProcess(command, 0, stdout="", stderr="")
         if "psql" in command and "SELECT" in joined:
             database = next(part for part in command if part.startswith("--dbname="))
+            if "version_num" in joined:
+                revision = revision_live if database.endswith("=no7") else revision_scratch
+                if revision is None:
+                    return subprocess.CompletedProcess(
+                        command, 1, stdout="", stderr="psql: error: relation does not exist"
+                    )
+                return subprocess.CompletedProcess(command, 0, stdout=revision + "\n", stderr="")
             counts = live if database.endswith("=no7") else scratch
             return subprocess.CompletedProcess(
                 command, 0, stdout="|".join(str(value) for value in counts) + "\n", stderr=""
@@ -620,6 +635,9 @@ def test_the_restore_drill_command_exits_non_zero_on_a_mismatch(capsys, monkeypa
             "live": {"tenants": 10, "projects": 4, "audit_logs": 300},
             "restored": {"tenants": 9, "projects": 4, "audit_logs": 300},
             "matched": False,
+            "live_revision": "20261110_07",
+            "restored_revision": "20261110_07",
+            "schema_matched": True,
         },
     )
 
@@ -638,6 +656,9 @@ def test_the_restore_drill_command_exits_non_zero_on_a_mismatch(capsys, monkeypa
             "live": {"tenants": 10, "projects": 4, "audit_logs": 300},
             "restored": {"tenants": 10, "projects": 4, "audit_logs": 300},
             "matched": True,
+            "live_revision": "20261110_07",
+            "restored_revision": "20261110_07",
+            "schema_matched": True,
         },
     )
 
@@ -653,6 +674,9 @@ def _drill_report(*, matched: bool = True) -> dict:
         "live": {"tenants": 10, "projects": 4, "audit_logs": 300},
         "restored": {"tenants": 10 if matched else 9, "projects": 4, "audit_logs": 300},
         "matched": matched,
+        "live_revision": "20261110_07",
+        "restored_revision": "20261110_07",
+        "schema_matched": True,
     }
 
 
@@ -884,3 +908,75 @@ def test_the_retention_plan_command_can_emit_one_json_object(capsys, monkeypatch
     assert document["older_than_days"] == "400"
     assert document["months"][0]["resource_type"] == "tenant"
     assert document["read_only"] is True
+
+
+def test_the_restore_drill_compares_the_schema_revision_too(tmp_path: Path) -> None:
+    from no7_api import db_maintenance
+
+    backup = _dump(tmp_path / "no7.dump")
+    calls: list = []
+
+    report = db_maintenance.restore_drill(backup=backup, runner=_drill_runner(calls))
+
+    assert report["live_revision"] == "20261110_07"
+    assert report["restored_revision"] == "20261110_07"
+    assert report["schema_matched"] is True
+    assert report["matched"] is True
+    # Both revisions were read with a read-only statement, on each database in turn.
+    revision_queries = [
+        " ".join(command)
+        for command, _ in calls
+        if "psql" in command and "version_num" in " ".join(command)
+    ]
+    assert len(revision_queries) == 2, revision_queries
+    assert any("--dbname=no7 " in query for query in revision_queries)
+    assert any("--dbname=no7_restore_drill" in query for query in revision_queries)
+
+
+def test_the_restore_drill_separates_a_count_mismatch_from_a_schema_mismatch(
+    tmp_path: Path,
+) -> None:
+    from no7_api import db_maintenance
+
+    backup = _dump(tmp_path / "no7.dump")
+
+    report = db_maintenance.restore_drill(
+        backup=backup,
+        runner=_drill_runner([], revision_scratch="20261110_06"),
+    )
+
+    # Same rows, different migration revision: the counts match and the drill still refuses.
+    assert report["matched"] is True
+    assert report["schema_matched"] is False
+    assert report["restored_revision"] == "20261110_06"
+
+
+def test_an_unreadable_revision_is_unknown_rather_than_a_crash(tmp_path: Path) -> None:
+    from no7_api import db_maintenance
+
+    backup = _dump(tmp_path / "no7.dump")
+
+    report = db_maintenance.restore_drill(
+        backup=backup,
+        runner=_drill_runner([], revision_live=None, revision_scratch=None),
+    )
+
+    assert report["live_revision"] is None
+    assert report["restored_revision"] is None
+    # "Unknown" is not "matched": a drill that could not read the revision must not claim it.
+    assert report["schema_matched"] is False
+
+
+def test_the_drill_command_exits_non_zero_when_only_the_schema_differs(capsys, monkeypatch) -> None:
+    module = load_cli()
+    report = _drill_report()
+    report.update({"live_revision": "20261110_07", "restored_revision": "20261110_06"})
+    report["schema_matched"] = False
+    monkeypatch.setattr(module, "restore_drill", lambda backup: report)
+
+    assert module.main(["restore-drill"]) == 1
+
+    captured = capsys.readouterr()
+    assert "Schema revisions differ" in captured.err
+    assert "Row counts differ" not in captured.err
+    assert "Schema revision: live=20261110_07 restored=20261110_06" in captured.out

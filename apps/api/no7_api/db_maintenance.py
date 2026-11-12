@@ -128,6 +128,11 @@ SELECT
     (SELECT count(*) FROM audit_logs);
 """
 RESTORE_DRILL_TABLES = ("tenants", "projects", "audit_logs")
+# Matching counts are not enough: a dump taken before a migration can carry the same rows and still
+# restore a schema the running code cannot use. Compare the Alembic revision on both sides too.
+RESTORE_DRILL_REVISION_QUERY = """
+SELECT coalesce((SELECT version_num FROM alembic_version LIMIT 1), 'none');
+"""
 
 
 def _count_rows(database: str, *, runner: CommandRunner = subprocess.run) -> dict[str, int]:
@@ -162,6 +167,34 @@ def _count_rows(database: str, *, runner: CommandRunner = subprocess.run) -> dic
         }
     except ValueError as error:
         raise RuntimeError("row count query returned a non-numeric count") from error
+
+
+def _schema_revision(database: str, *, runner: CommandRunner = subprocess.run) -> str | None:
+    """Read-only Alembic revision of a database, or None when it cannot be read.
+
+    A database that never ran a migration has no `alembic_version` table, and a database restored
+    from an unusually old dump may not have one either. That is reported as unknown rather than
+    turned into an exception, so the drill still says what it did find.
+    """
+    result = runner(
+        _compose_exec(
+            "psql",
+            "--username=no7",
+            f"--dbname={database}",
+            "--no-psqlrc",
+            "--quiet",
+            "--tuples-only",
+            "--command=" + RESTORE_DRILL_REVISION_QUERY.strip(),
+        ),
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=COMMAND_TIMEOUT_SECONDS,
+    )
+    if result.returncode != 0:
+        return None
+    revision = (result.stdout or "").strip()
+    return revision or None
 
 
 def restore_drill(
@@ -199,6 +232,7 @@ def restore_drill(
     live = _count_rows(DATABASE_NAME, runner=runner)
     if sum(live.values()) == 0:
         raise RuntimeError("live database is empty: a drill would prove nothing — seed it first")
+    live_revision = _schema_revision(DATABASE_NAME, runner=runner)
 
     try:
         psql(DATABASE_NAME, f'DROP DATABASE IF EXISTS "{RESTORE_DRILL_DATABASE}"')
@@ -230,6 +264,7 @@ def restore_drill(
         if restored.returncode != 0:
             raise RuntimeError("pg_restore failed during the drill; see the restore output")
         scratch = _count_rows(RESTORE_DRILL_DATABASE, runner=runner)
+        restored_revision = _schema_revision(RESTORE_DRILL_DATABASE, runner=runner)
     finally:
         # Cleanup runs even when the restore failed, or the next run starts from a half state.
         try:
@@ -245,6 +280,9 @@ def restore_drill(
         "live": live,
         "restored": scratch,
         "matched": matched,
+        "live_revision": live_revision,
+        "restored_revision": restored_revision,
+        "schema_matched": live_revision is not None and live_revision == restored_revision,
     }
 
 

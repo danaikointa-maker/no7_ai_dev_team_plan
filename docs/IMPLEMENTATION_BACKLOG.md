@@ -364,6 +364,14 @@ the same read-only statement runs either way, and the human output is byte-for-b
 absent. Two tests hold the key set, the one-line body and the unchanged summary. No exit row moves; the owner
 still has to decide the retention policy.
 
+Item 83 fixed the hole the drill left. Counting rows proves data came back, not that it came back *usably*: a dump
+taken before a migration carries the same rows into a schema the running code cannot query. The drill now reads
+`alembic_version` on both sides, reports `live_revision`, `restored_revision` and `schema_matched`, records them
+in the evidence file, and exits `1` with "Schema revisions differ" when they disagree — `matched` still means row
+counts only, so the two failures stay distinguishable in a log. An unreadable revision (no `alembic_version`) is
+`null` and explicitly not a pass. Four tests. The exit row still needs the target VM; the drill itself has never
+run there.
+
 Batch 6 needs an owner input or the target machine, in this order:
 
 1. OIDC provider, client audience and credentials, then the browser login/session UI. The dashboard registry
