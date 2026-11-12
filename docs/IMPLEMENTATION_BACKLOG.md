@@ -107,6 +107,16 @@ test count). `docs/OPERATOR_RUNBOOK.md` gained a refusal-triage flowchart (liven
 "no" branch returns to the failing gate instead of past it. No exit row is closed by this either: sign-in, the
 Compose run on the target and the restore drill still need the owner or the machine.
 
+Item 53 pointed the same idea at the API table. `test_readme_api_contract.py` compares section 6 of the README
+with `app.openapi()` in both directions (28 pairs, `/metrics` the only exemption) and forbids the `...`
+shorthand that made the old rows ambiguous; it also AST-walks `no7_api` for every stable refusal code
+(`HTTPException(detail=...)` and `_auth_failure`) and requires an exact match with the documented code table.
+Writing the test found three real gaps — eight routes hidden behind `...`, the missing
+`GET /api/v1/tenants/{id}/projects` row, and `invalid_identity_subject`, which the API could emit but the
+document never named — all three are fixed. The README also gained an eleventh diagram: the trust boundary,
+separating what the build enforces today from what is still a gap. No exit row moves: this is documentation
+and contract work, not sign-in, Compose on the target, or the restore drill.
+
 Batch 6 needs an owner input or the target machine, in this order:
 
 1. OIDC provider, client audience and credentials, then the browser login/session UI. The dashboard registry
