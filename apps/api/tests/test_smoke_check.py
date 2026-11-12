@@ -439,13 +439,18 @@ METRICS_BODY = (
     'no7_auth_failure_limiter{backend="redis"} 1\n'
     "# TYPE no7_http_request_duration_seconds histogram\n"
     'no7_http_request_duration_seconds_bucket{class="2xx",le="+Inf"} 3\n'
+    'no7_http_request_duration_seconds_count{class="2xx"} 3\n'
 )
 
 
-def metrics_fetch(status: int, body: str):
+def metrics_fetch(status: int, body: str, calls: list[str] | None = None):
     def fetch(url: str):
-        assert url.endswith("/metrics"), url
-        return status, body
+        if calls is not None:
+            calls.append(url)
+        if url.endswith("/metrics"):
+            return status, body
+        # The warm-up request that gives the histogram something to count.
+        return 200, '{"status": "alive"}'
 
     return fetch
 
@@ -464,6 +469,39 @@ def test_metrics_check_names_a_missing_counter() -> None:
     checks = module.check_metrics("http://api.test", fetch_text_url=metrics_fetch(200, body))
     assert checks[0]["status"] == "failed"
     assert "no7_auth_failures_total" in checks[0]["detail"]
+
+
+def test_the_metrics_check_makes_one_request_before_it_scrapes() -> None:
+    module = load_smoke_check()
+    calls: list[str] = []
+
+    checks = module.check_metrics(
+        "http://api.test/", fetch_text_url=metrics_fetch(200, METRICS_BODY, calls)
+    )
+
+    assert [check["status"] for check in checks] == ["ok"]
+    assert calls == ["http://api.test/health/live", "http://api.test/metrics"]
+
+
+def test_a_declared_but_empty_histogram_fails_the_check() -> None:
+    module = load_smoke_check()
+    empty = METRICS_BODY.replace(
+        'no7_http_request_duration_seconds_count{class="2xx"} 3',
+        'no7_http_request_duration_seconds_count{class="2xx"} 0',
+    )
+
+    checks = module.check_metrics("http://api.test", fetch_text_url=metrics_fetch(200, empty))
+
+    assert checks[0]["status"] == "failed"
+    assert "histogram_samples=0" in checks[0]["detail"]
+    assert "not timing requests" in checks[0]["detail"]
+
+
+def test_histogram_samples_ignores_buckets_and_sums() -> None:
+    module = load_smoke_check()
+
+    assert module.histogram_samples(METRICS_BODY) == 3
+    assert module.histogram_samples('no7_http_request_duration_seconds_sum{class="2xx"} 9') == 0
 
 
 def test_metrics_check_explains_the_production_404() -> None:

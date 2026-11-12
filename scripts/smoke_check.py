@@ -281,25 +281,50 @@ def check_fail_closed(base_url: str, fetch: Fetcher | None = None) -> list[dict[
 
 
 # Every series the runbook relies on. A missing name means a scrape quietly loses signal.
+LATENCY_METRIC = "no7_http_request_duration_seconds"
+
 EXPECTED_METRIC_NAMES = (
     "no7_http_requests_total",
     "no7_auth_failures_total",
     "no7_auth_failure_limiter",
-    "no7_http_request_duration_seconds",
+    LATENCY_METRIC,
 )
+
+
+def histogram_samples(body: str) -> int:
+    """Sum the `_count` values of the latency histogram: a declared histogram may still be empty."""
+    total = 0
+    for line in body.splitlines():
+        if not line.startswith(f"{LATENCY_METRIC}_count{{"):
+            continue
+        _, _, value = line.rpartition(" ")
+        try:
+            total += int(float(value))
+        except ValueError:
+            continue
+    return total
 
 
 def check_metrics(
     base_url: str,
     fetch_text_url: Callable[[str], tuple[int, str]] | None = None,
 ) -> list[dict[str, str]]:
-    """`/metrics` must be a scrape with the counters we document.
+    """`/metrics` must be a scrape with the series we document, and the histogram must hold samples.
 
     A `404` is reported with the reason: metrics are closed in production unless
     `NO7_METRICS_ENABLED` is set, so "not scraped" and "not configured" must not look the same.
+    A histogram that is declared but has `_count 0` means the middleware stopped timing requests —
+    the series exists and says nothing, which is the failure this probe is for. One request is sent
+    first so the scrape has something to count; its own request is not in the response it renders.
     """
     fetch_text_url = fetch_text_url or fetch_text
-    status, body = fetch_text_url(f"{base_url.rstrip('/')}/metrics")
+    base = base_url.rstrip("/")
+    # Best effort: a failure here is reported by `health_live`, not by the metric check.
+    try:
+        fetch_text_url(f"{base}/health/live")
+    except OSError:
+        pass
+    status, body = fetch_text_url(f"{base}/metrics")
     if status == 404:
         return [
             _check(
@@ -309,13 +334,13 @@ def check_metrics(
             )
         ]
     missing = [name for name in EXPECTED_METRIC_NAMES if f"# TYPE {name} " not in body]
-    return [
-        _check(
-            "metrics_endpoint",
-            status == 200 and not missing,
-            f"http {status} missing={missing or 'none'} bytes={len(body)}",
-        )
-    ]
+    samples = histogram_samples(body)
+    detail = (
+        f"http {status} missing={missing or 'none'} histogram_samples={samples} bytes={len(body)}"
+    )
+    if not missing and samples == 0:
+        detail += f" — {LATENCY_METRIC} has no samples: the middleware is not timing requests"
+    return [_check("metrics_endpoint", status == 200 and not missing and samples > 0, detail)]
 
 
 DASHBOARD_HTML_MARKERS = ('id="root"', 'type="module"')

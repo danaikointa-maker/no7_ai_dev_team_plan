@@ -69,8 +69,12 @@ switched off gets caught. No write route is probed, so the check can never creat
 `503 database_not_configured` the rows are `skipped` (`authentication was not exercised`) instead of `ok`,
 because that request never reached the auth step.
 
-`--check-metrics` adds `metrics_endpoint`, which fails naming any missing counter and explains a `404` as
-“metrics disabled (production default) — set NO7_METRICS_ENABLED”.
+`--check-metrics` adds `metrics_endpoint`, which fails naming any missing series and explains a `404` as
+“metrics disabled (production default) — set NO7_METRICS_ENABLED”. It sends one `GET /health/live` before
+scraping, because the scrape itself is rendered before its own request is counted, and then requires the
+histogram to hold samples: a `no7_http_request_duration_seconds` that is declared but has `_count 0` fails
+with `histogram_samples=0 … the middleware is not timing requests`. A series that exists and says nothing is
+exactly the failure this row is for, so “the name is there” is not a pass.
 
 `--check-dashboard --dashboard-url http://127.0.0.1:5173` adds two rows for the dashboard container:
 `dashboard_page` (the page is served with a mount point and a module script) and `dashboard_api_proxy`

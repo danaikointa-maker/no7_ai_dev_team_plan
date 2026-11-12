@@ -100,6 +100,22 @@ def test_the_runbook_quotes_the_real_duration_buckets() -> None:
     assert len(DURATION_BUCKETS) + 1 == 12
 
 
+def test_the_runbook_describes_the_metric_probe_it_actually_runs() -> None:
+    """The page must not promise a weaker check than the script performs."""
+    text = runbook()
+    module = smoke_check()
+
+    assert "one `GET /health/live` before" in text
+    assert "histogram_samples=0" in text
+    assert "not timing requests" in text
+    # The detail keys the page quotes are produced by the script, not invented by the page.
+    assert module.LATENCY_METRIC == "no7_http_request_duration_seconds"
+    body = "".join(f"# TYPE {name} histogram\n" for name in module.EXPECTED_METRIC_NAMES)
+    checks = module.check_metrics("http://api.test", fetch_text_url=lambda url: (200, body))
+    assert "histogram_samples=0" in checks[0]["detail"]
+    assert "not timing requests" in checks[0]["detail"]
+
+
 def test_the_readme_names_the_metrics_the_runbook_documents() -> None:
     text = README_PATH.read_text(encoding="utf-8")
 
