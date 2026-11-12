@@ -136,6 +136,15 @@ now written down. The README gained a thirteenth diagram: what a refused request
 metric counter and (for authenticated mutations) the audit row — and how one `request_id` joins them. No exit
 row moves.
 
+Item 56 did the same for the backup page: `test_backup_docs_claims.py` requires `docs/DEV_DATABASE_BACKUP.md`
+to quote the real timeout, `PGDMP` magic, `0600`/`0700` modes, the four `pg_restore` flags,
+`--confirm-database no7`, the default `backups/no7-<UTC>.dump` destination and the `/backups/` ignore, and to
+keep the promise that no password reaches the command line. The literals became `BACKUP_FILE_MODE`,
+`BACKUP_DIR_MODE` and `RESTORE_FLAGS`, so code and page quote the same symbol; the directory mode was
+undocumented and is now written down. The README gained a fourteenth diagram: backup → verify → restore,
+with the two free stop points and the single step that changes the database. No exit row moves — the drill
+still needs the target machine.
+
 Batch 6 needs an owner input or the target machine, in this order:
 
 1. OIDC provider, client audience and credentials, then the browser login/session UI. The dashboard registry

@@ -17,6 +17,11 @@ DATABASE_NAME = "no7"
 COMMAND_TIMEOUT_SECONDS = 300.0
 # Every pg_dump custom-format archive starts with this magic string.
 CUSTOM_ARCHIVE_MAGIC = b"PGDMP"
+# A dump may hold personal, project and audit data: private file, private directory.
+BACKUP_FILE_MODE = 0o600
+BACKUP_DIR_MODE = 0o700
+# One transaction per restore: a failure halfway rolls back instead of leaving a half database.
+RESTORE_FLAGS = ("--clean", "--if-exists", "--exit-on-error", "--single-transaction")
 
 CommandRunner = Callable[..., subprocess.CompletedProcess]
 
@@ -54,7 +59,7 @@ def create_backup(
     if output_path.exists():
         raise FileExistsError(f"Refusing to overwrite existing backup: {output_path}")
 
-    output_path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+    output_path.parent.mkdir(parents=True, exist_ok=True, mode=BACKUP_DIR_MODE)
     descriptor, temp_name = tempfile.mkstemp(
         prefix=f".{output_path.name}.", suffix=".partial", dir=output_path.parent
     )
@@ -102,7 +107,7 @@ def create_backup(
             raise RuntimeError(
                 "pg_dump output failed archive validation; incomplete backup was discarded"
             )
-        os.chmod(temp_path, 0o600)
+        os.chmod(temp_path, BACKUP_FILE_MODE)
         # Linking is an atomic no-clobber publish; os.replace could overwrite a file
         # created by another process after the initial existence check.
         os.link(temp_path, output_path)
@@ -254,13 +259,10 @@ def restore_backup(
             result = runner(
                 _compose_exec(
                     "pg_restore",
-                    "--clean",
-                    "--if-exists",
-                    "--exit-on-error",
                     # One transaction: a failure halfway through must leave the database as it
                     # was, not dropped-and-half-restored. The migrations use no CONCURRENTLY index
                     # builds, which is the only thing that would make this impossible.
-                    "--single-transaction",
+                    *RESTORE_FLAGS,
                     "--no-owner",
                     "--no-privileges",
                     "--username=no7",
