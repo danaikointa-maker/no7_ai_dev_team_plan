@@ -98,9 +98,11 @@ The dashboard is a second container, so check it from the VM once it is up:
 
 ```bash
 python3 scripts/smoke_check.py --base-url http://127.0.0.1:8000 \
-  --check-fail-closed --check-dashboard --dashboard-url http://127.0.0.1:5173
+  --check-fail-closed --check-metrics --check-dashboard --dashboard-url http://127.0.0.1:5173
 ```
 
+`metrics_endpoint` proves `/metrics` answers with the documented counters; a `404` is reported as
+“metrics disabled (production default)” rather than as a network failure, so the two cannot be confused.
 `dashboard_page` proves the page itself is served (mount point plus module script, not a proxy error page) and
 `compose.yaml` sets `NO7_REDIS_URL`, so the API log must show `auth_failure_limiter backend=redis`; record
 that line with the smoke-check output, and record one `/metrics` scrape (`no7_http_requests_total`,

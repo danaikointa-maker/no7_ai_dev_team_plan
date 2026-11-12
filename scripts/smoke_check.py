@@ -16,6 +16,9 @@ These checks, all optional except the HTTP and header groups:
   started answering for the API; it is optional (`--check-fail-closed`) and never writes.
 * Alembic — the database revision reported by `alembic current` must equal the script head. This
   needs a reachable database, so it is optional (`--check-migrations`).
+* Metrics — `/metrics` must answer with the expected counter names, so a deployment that lost
+  the endpoint, or has it closed on purpose, is visible instead of silently unmonitored
+  (`--check-metrics`).
 * Dashboard — the dashboard must serve its own page *and* pass `/health/live` through its API proxy.
   A wrong `VITE_API_PROXY_TARGET` (the usual reason a bring-up "looks" fine but shows no data) fails
   here; it is optional (`--check-dashboard`).
@@ -270,6 +273,43 @@ def check_fail_closed(base_url: str, fetch: Fetcher | None = None) -> list[dict[
     return results
 
 
+# Every counter the runbook relies on. A missing name means a scrape quietly loses signal.
+EXPECTED_METRIC_NAMES = (
+    "no7_http_requests_total",
+    "no7_auth_failures_total",
+    "no7_auth_failure_limiter",
+)
+
+
+def check_metrics(
+    base_url: str,
+    fetch_text_url: Callable[[str], tuple[int, str]] | None = None,
+) -> list[dict[str, str]]:
+    """`/metrics` must be a scrape with the counters we document.
+
+    A `404` is reported with the reason: metrics are closed in production unless
+    `NO7_METRICS_ENABLED` is set, so "not scraped" and "not configured" must not look the same.
+    """
+    fetch_text_url = fetch_text_url or fetch_text
+    status, body = fetch_text_url(f"{base_url.rstrip('/')}/metrics")
+    if status == 404:
+        return [
+            _check(
+                "metrics_endpoint",
+                False,
+                "http 404: metrics disabled (production default) — set NO7_METRICS_ENABLED",
+            )
+        ]
+    missing = [name for name in EXPECTED_METRIC_NAMES if f"# TYPE {name} " not in body]
+    return [
+        _check(
+            "metrics_endpoint",
+            status == 200 and not missing,
+            f"http {status} missing={missing or 'none'} bytes={len(body)}",
+        )
+    ]
+
+
 DASHBOARD_HTML_MARKERS = ('id="root"', 'type="module"')
 
 
@@ -336,6 +376,11 @@ def build_parser() -> argparse.ArgumentParser:
         help="also require protected GET routes to refuse unauthenticated or bogus-token calls",
     )
     parser.add_argument(
+        "--check-metrics",
+        action="store_true",
+        help="also require /metrics to answer with the documented counter names",
+    )
+    parser.add_argument(
         "--check-dashboard",
         action="store_true",
         help="also require the dashboard to serve its page and proxy /health/live to the API",
@@ -371,6 +416,25 @@ def main(argv: list[str] | None = None) -> int:
                 "name": "fail_closed_me",
                 "status": "skipped",
                 "detail": "--check-fail-closed was not requested",
+            }
+        )
+    if args.check_metrics:
+        try:
+            checks.extend(check_metrics(args.base_url))
+        except OSError as error:
+            checks.append(
+                {
+                    "name": "metrics_endpoint",
+                    "status": "failed",
+                    "detail": f"{type(error).__name__}: {error}",
+                }
+            )
+    else:
+        checks.append(
+            {
+                "name": "metrics_endpoint",
+                "status": "skipped",
+                "detail": "--check-metrics was not requested",
             }
         )
     if args.check_dashboard:
