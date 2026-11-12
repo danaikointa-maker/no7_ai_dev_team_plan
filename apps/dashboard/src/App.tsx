@@ -22,9 +22,11 @@ import {
 import {
   actionDomain,
   actorLabel,
+  AUDIT_PAGE_SIZE,
+  auditPage,
   auditPath,
   auditQueryFor,
-  auditRows,
+  auditStep,
   auditTime,
   RESOURCE_TYPES,
   type AuditFilterInput,
@@ -126,6 +128,8 @@ export default function App() {
   const [auditRequestId, setAuditRequestId] = useState<string | null>(null)
   const [auditDraft, setAuditDraft] = useState<AuditFilterInput>({})
   const [auditRejected, setAuditRejected] = useState<string[]>([])
+  const [auditOffset, setAuditOffset] = useState(0)
+  const [auditSkipped, setAuditSkipped] = useState(0)
 
   const loadSnapshot = useCallback(async () => {
     const [statusResult, liveResult, readyResult, metricsResult] = await Promise.all([
@@ -181,6 +185,7 @@ export default function App() {
       setAuditRequestId(null)
       // Values the API would refuse are named here instead of being sent to earn a 422.
       setAuditRejected(built.rejected)
+      setAuditOffset(Number.isFinite(filters.offset) ? Math.max(0, Math.trunc(filters.offset ?? 0)) : 0)
       if (built.error) {
         setAuditList(null)
         setAuditState('error')
@@ -212,7 +217,9 @@ export default function App() {
           setAuditRequestId(requestIdFrom(response.headers))
           return
         }
-        setAuditList(auditRows(body))
+        const page = auditPage(body)
+        setAuditList(page.rows)
+        setAuditSkipped(page.skipped)
         setAuditState('ok')
       } catch {
         setAuditList(null)
@@ -591,7 +598,7 @@ export default function App() {
                         <button
                           className="registry-button ghost"
                           type="button"
-                          onClick={() => void loadAudit({ id: tenant.id, name: tenant.name }, session)}
+                          onClick={() => void loadAudit({ id: tenant.id, name: tenant.name }, session, { offset: 0 })}
                           disabled={auditState === 'loading'}
                         >
                           กิจกรรม
@@ -616,7 +623,7 @@ export default function App() {
                 className="registry-form"
                 onSubmit={(event) => {
                   event.preventDefault()
-                  void loadAudit(auditTenant, session, auditDraft)
+                  void loadAudit(auditTenant, session, { ...auditDraft, offset: 0 })
                 }}
               >
                 <label className="registry-label" htmlFor="audit-prefix">Action prefix</label>
@@ -727,8 +734,36 @@ export default function App() {
                       </tbody>
                     </table>
                     <p className="registry-note">
-                      {auditList.length} รายการจากหน้าแรก · request id ใช้ grep ใน log ของ API ได้ · อ่านอย่างเดียว ไม่มีการเขียนหรือลบ
+                      รายการที่ {auditOffset + 1}–{auditOffset + auditList.length} · request id ใช้ grep ใน log ของ API ได้ · อ่านอย่างเดียว ไม่มีการเขียนหรือลบ
+                      {auditSkipped > 0 && ` · ข้าม ${auditSkipped} รายการที่อ่านไม่ได้ (ไม่มี id/action/เวลา)`}
                     </p>
+                    <div className="registry-actions">
+                      <button
+                        className="registry-button ghost"
+                        type="button"
+                        onClick={() => {
+                          const next = auditStep(auditOffset, auditList.length, 'prev')
+                          if (next !== null) void loadAudit(auditTenant, session, { ...auditDraft, offset: next })
+                        }}
+                        disabled={auditStep(auditOffset, auditList.length, 'prev') === null}
+                      >
+                        ← {AUDIT_PAGE_SIZE} ก่อนหน้า
+                      </button>
+                      <button
+                        className="registry-button ghost"
+                        type="button"
+                        onClick={() => {
+                          const next = auditStep(auditOffset, auditList.length, 'next')
+                          if (next !== null) void loadAudit(auditTenant, session, { ...auditDraft, offset: next })
+                        }}
+                        disabled={auditStep(auditOffset, auditList.length, 'next') === null}
+                      >
+                        {AUDIT_PAGE_SIZE} ถัดไป →
+                      </button>
+                    </div>
+                    {auditList.length < AUDIT_PAGE_SIZE && (
+                      <p className="registry-note">หน้านี้ไม่เต็ม {AUDIT_PAGE_SIZE} รายการ จึงเป็นหน้าสุดท้ายของตัวกรองนี้</p>
+                    )}
                   </>
                 )
               )}

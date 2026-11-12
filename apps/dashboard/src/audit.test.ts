@@ -5,10 +5,12 @@ import {
   actionDomain,
   actorLabel,
   AUDIT_PAGE_SIZE,
+  auditPage,
   auditPath,
   auditQuery,
   auditQueryFor,
   auditRows,
+  auditStep,
   auditTime,
   requestIdFromDetails,
 } from './audit.ts'
@@ -138,4 +140,51 @@ test('the action domain is what precedes the dot', () => {
   assert.equal(actionDomain('project.status_changed'), 'project')
   assert.equal(actionDomain('account.global_role_changed'), 'account')
   assert.equal(actionDomain('plain'), 'plain')
+})
+
+test('an offset is sent only when it moves the page and a negative one is refused', () => {
+  assert.equal(auditQueryFor({ offset: 0 }).query, '?limit=20')
+  assert.equal(auditQueryFor({ offset: 20 }).query, '?limit=20&offset=20')
+  assert.equal(auditQueryFor({ offset: 40.9 }).query, '?limit=20&offset=40')
+  assert.equal(auditQueryFor({}).query, '?limit=20')
+
+  const negative = auditQueryFor({ offset: -20 })
+  assert.deepEqual(negative.rejected, ['offset'])
+  assert.equal(negative.query, '?limit=20')
+  assert.deepEqual(auditQueryFor({ offset: Number.NaN }).rejected, ['offset'])
+})
+
+test('a filtered page carries its offset in the path', () => {
+  assert.equal(
+    auditPath('4f6a1c1e-0d3b-4c7a-9d1e-2b7f6a5c4d3e', { actionPrefix: 'project.', offset: 20 }),
+    '/api/v1/tenants/4f6a1c1e-0d3b-4c7a-9d1e-2b7f6a5c4d3e/audit?limit=20&offset=20&action_prefix=project.',
+  )
+})
+
+test('a page reports the rows it could not read instead of quietly shrinking', () => {
+  const body = [
+    { id: 'a', action: 'tenant.updated', created_at: '2026-11-12T06:35:25+00:00', resource_type: 'tenant' },
+    { id: 'b', action: 'tenant.updated' },
+    { nope: true },
+  ]
+
+  const page = auditPage(body)
+
+  assert.equal(page.rows.length, 1)
+  assert.equal(page.skipped, 2)
+  assert.equal(page.rows[0]?.id, 'a')
+  assert.deepEqual(auditPage('not a list'), { rows: [], skipped: 0 })
+})
+
+test('paging never goes past the end or before the first page', () => {
+  assert.equal(auditStep(0, AUDIT_PAGE_SIZE, 'prev'), null)
+  assert.equal(auditStep(0, AUDIT_PAGE_SIZE, 'next'), AUDIT_PAGE_SIZE)
+  assert.equal(auditStep(AUDIT_PAGE_SIZE, AUDIT_PAGE_SIZE, 'next'), AUDIT_PAGE_SIZE * 2)
+  // A short page is the last page: there is nothing to ask for.
+  assert.equal(auditStep(AUDIT_PAGE_SIZE, AUDIT_PAGE_SIZE - 1, 'next'), null)
+  assert.equal(auditStep(AUDIT_PAGE_SIZE, 0, 'next'), null)
+  assert.equal(auditStep(AUDIT_PAGE_SIZE * 2, AUDIT_PAGE_SIZE, 'prev'), AUDIT_PAGE_SIZE)
+  // A page that was not a full step still returns to the start, never to a negative offset.
+  assert.equal(auditStep(5, AUDIT_PAGE_SIZE, 'prev'), 0)
+  assert.equal(auditStep(-5, AUDIT_PAGE_SIZE, 'next'), AUDIT_PAGE_SIZE)
 })
