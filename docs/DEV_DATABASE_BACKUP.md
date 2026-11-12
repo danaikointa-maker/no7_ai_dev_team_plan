@@ -46,7 +46,20 @@ scratch database again — including when the restore failed, so the next run ne
 The live database is only read. The command exits `1` when the counts differ, and it refuses to run against an
 empty database, because an empty restore "matching" an empty source proves nothing.
 
-Record the printed counts next to the dump path: that pair is the evidence a backup→restore drill happened.
+Record the counts next to the dump path — or let the drill write them down for you:
+
+```bash
+PYTHONPATH=apps/api .venv/bin/python scripts/db_maintenance.py restore-drill \
+  --backup backups/no7-<timestamp>.dump --report backups/drill-<timestamp>.json
+```
+
+`--report` writes one JSON object: `report_version`, `tool`, `recorded_at` (UTC, seconds), `backup` (the dump
+path), `database` and `scratch_database`, the `live` and `restored` counts for all three tables, and `matched`.
+The file is created with mode `0600` and `O_EXCL`, so it is never overwritten: a second run with the same path
+fails with exit `2` and says why, which keeps earlier evidence intact. A mismatch is recorded too (the command
+still exits `1`) — evidence that the backup did not reproduce the database is exactly what must be kept, not
+hidden. Keep both the dump and the report outside Git: `/backups/` is git-ignored, and the report names the
+dump that contains personal data.
 
 ## Validate and restore
 

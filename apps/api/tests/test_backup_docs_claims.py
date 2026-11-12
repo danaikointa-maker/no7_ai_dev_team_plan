@@ -106,3 +106,35 @@ def test_the_drill_compares_the_tables_the_documentation_names() -> None:
     assert db_maintenance.RESTORE_DRILL_TABLES == ("tenants", "projects", "audit_logs")
     assert db_maintenance.RESTORE_DRILL_DATABASE != db_maintenance.DATABASE_NAME
     assert db_maintenance.RESTORE_DRILL_DATABASE in doc()
+
+
+def test_the_page_lists_every_field_the_drill_report_writes(tmp_path: Path) -> None:
+    """A reader must be able to check the evidence file without running the drill first."""
+    import importlib.util
+    import json
+
+    script = REPO_ROOT / "scripts" / "db_maintenance.py"
+    spec = importlib.util.spec_from_file_location("no7_db_maintenance_cli_report", script)
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+
+    target = tmp_path / "drill.json"
+    module.write_drill_report(
+        {
+            "backup": "/backups/no7.dump",
+            "database": "no7",
+            "scratch_database": "no7_restore_drill",
+            "live": {"tenants": 1, "projects": 1, "audit_logs": 1},
+            "restored": {"tenants": 1, "projects": 1, "audit_logs": 1},
+            "matched": True,
+        },
+        target,
+    )
+
+    text = doc()
+    keys = set(json.loads(target.read_text(encoding="utf-8")))
+    missing = sorted(key for key in keys if f"`{key}`" not in text)
+    assert not missing, f"the backup page never names these report fields: {missing}"
+    assert module.DRILL_REPORT_VERSION >= 1
+    assert "`report_version`" in text

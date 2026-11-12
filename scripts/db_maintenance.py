@@ -2,7 +2,10 @@
 """Safe development-only PostgreSQL backup/restore helper for the Compose stack."""
 
 import argparse
+import json
+import os
 import sys
+from datetime import UTC, datetime
 from pathlib import Path
 
 from no7_api.db_maintenance import (
@@ -13,6 +16,9 @@ from no7_api.db_maintenance import (
     restore_drill,
     verify_backup,
 )
+
+# The drill report is evidence an operator keeps next to the dump, outside Git.
+DRILL_REPORT_VERSION = 1
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -63,6 +69,11 @@ def build_parser() -> argparse.ArgumentParser:
         type=Path,
         help="dump to restore (default: take a fresh dump first)",
     )
+    drill.add_argument(
+        "--report",
+        type=Path,
+        help="write the result to this new JSON file as evidence (mode 0600, never overwritten)",
+    )
 
     plan = commands.add_parser(
         "audit-retention-plan",
@@ -75,6 +86,28 @@ def build_parser() -> argparse.ArgumentParser:
         help="cutoff in days, at least 1 (default: 365)",
     )
     return parser
+
+
+def write_drill_report(report: dict, path: Path, *, now: datetime | None = None) -> Path:
+    """Write a drill result as JSON evidence, refusing to overwrite an existing file.
+
+    The file is created with `O_EXCL` and mode 0600 in one step, so two operators cannot race
+    each other into a half-written report and a second run cannot quietly replace the evidence of
+    the first. A mismatch is recorded too — evidence that the backup did not reproduce the
+    database is exactly what an operator needs to keep.
+    """
+    path = Path(path)
+    document = {
+        "report_version": DRILL_REPORT_VERSION,
+        "tool": "scripts/db_maintenance.py restore-drill",
+        "recorded_at": (now or datetime.now(UTC)).isoformat(timespec="seconds"),
+        **report,
+    }
+    payload = json.dumps(document, ensure_ascii=False, indent=2, sort_keys=True) + "\n"
+    handle = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    with os.fdopen(handle, "w", encoding="utf-8") as stream:
+        stream.write(payload)
+    return path
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -103,6 +136,9 @@ def main(argv: list[str] | None = None) -> int:
             print(f"Backup: {report['backup']}")
             print(f"Live database: {report['database']} rows={report['live']}")
             print(f"Restored into: {report['scratch_database']} rows={report['restored']}")
+            if args.report is not None:
+                written = write_drill_report(report, args.report)
+                print(f"Drill report written: {written} (mode 0600, keep it out of Git)")
             if not report["matched"]:
                 print(
                     "Row counts differ: the backup did NOT reproduce the live database",
