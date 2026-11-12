@@ -99,10 +99,10 @@ test('registryQuery asks for one bounded page and only documented statuses', () 
   assert.equal(registryQuery('active&limit=9999'), '?limit=100')
 
   // The page size stays inside the API's own bounds (1..200).
-  assert.equal(registryQuery(null, 0), '?limit=1')
-  assert.equal(registryQuery(null, 5000), '?limit=200')
-  assert.equal(registryQuery(null, 12.7), '?limit=12')
-  assert.equal(registryQuery(null, Number.NaN), '?limit=100')
+  assert.equal(registryQuery(null, { limit: 0 }), '?limit=1')
+  assert.equal(registryQuery(null, { limit: 5000 }), '?limit=200')
+  assert.equal(registryQuery(null, { limit: 12.7 }), '?limit=12')
+  assert.equal(registryQuery(null, { limit: Number.NaN }), '?limit=100')
 })
 
 test('identityFrom only reports the fields the API documents', () => {
@@ -145,4 +145,14 @@ test('an unreadable timestamp becomes a dash instead of throwing during render',
     assert.doesNotThrow(() => createdDay(value))
     assert.equal(createdDay(value), '—', value)
   }
+})
+
+test('the registry page carries an offset only when it moves, and never a broken one', () => {
+  assert.equal(registryQuery(null, { offset: 0 }), '?limit=100')
+  assert.equal(registryQuery(null, { offset: 100 }), '?limit=100&offset=100')
+  assert.equal(registryQuery('active', { offset: 200 }), '?limit=100&status=active&offset=200')
+  // Fractions are truncated; a negative or non-finite offset is a bug in the caller, not a request.
+  assert.equal(registryQuery(null, { offset: 150.9 }), '?limit=100&offset=150')
+  assert.equal(registryQuery(null, { offset: -100 }), '?limit=100')
+  assert.equal(registryQuery(null, { offset: Number.NaN }), '?limit=100')
 })

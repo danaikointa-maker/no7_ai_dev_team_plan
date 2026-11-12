@@ -73,11 +73,23 @@ export const REGISTRY_PAGE_SIZE = 100
 
 // The panel asks for one bounded page. The status filter is a value the API documents
 // (`active`/`suspended`); anything else is dropped rather than sent to be rejected.
-export function registryQuery(status: string | null, limit: number = REGISTRY_PAGE_SIZE): string {
-  const safeLimit = Number.isFinite(limit) ? Math.min(200, Math.max(1, Math.trunc(limit))) : REGISTRY_PAGE_SIZE
+export function registryQuery(
+  status: string | null = null,
+  page: { limit?: number; offset?: number } = {},
+): string {
+  const rawLimit = page.limit ?? REGISTRY_PAGE_SIZE
+  const safeLimit = Number.isFinite(rawLimit)
+    ? Math.min(200, Math.max(1, Math.trunc(rawLimit)))
+    : REGISTRY_PAGE_SIZE
   const params = new URLSearchParams({ limit: String(safeLimit) })
   if (status && (TENANT_STATUSES as readonly string[]).includes(status)) {
     params.set('status', status)
+  }
+  // Same rule as the audit panel: an offset that does not move the page is not written, and a
+  // negative or non-finite one can only come from a bug, so it is dropped instead of sent.
+  const rawOffset = page.offset
+  if (rawOffset !== undefined && Number.isFinite(rawOffset) && Math.trunc(rawOffset) > 0) {
+    params.set('offset', String(Math.trunc(rawOffset)))
   }
   return `?${params.toString()}`
 }
