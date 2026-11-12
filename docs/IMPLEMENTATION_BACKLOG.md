@@ -278,6 +278,13 @@ definition of "a short page is the last page" and "never step below zero", and `
 feeds it nonsense arguments. A new check in `test_dashboard_endpoints.py` requires every parameter the
 registry page sends to be declared on the route. 42 dashboard tests in total. No exit row moves.
 
+Item 71 closed the gap between what the API documents and what the panel offers. `AUDIT_QUERY_PARAMETERS` has
+ten names; the page sent six. The three that an operator hunting one change actually needs — the exact action,
+the resource id and the actor — are now inputs, validated before the request with the API's own patterns, and
+dropped with their names shown rather than sent to earn a 422. The API-side test reads `AUDIT_ACTION_PATTERN`
+and `AUDIT_RESOURCE_ID_PATTERN` from `no7_api.audit` and requires the same text in `audit.ts`, so the copy
+cannot drift. 45 dashboard tests in total. No exit row moves.
+
 Batch 6 needs an owner input or the target machine, in this order:
 
 1. OIDC provider, client audience and credentials, then the browser login/session UI. The dashboard registry

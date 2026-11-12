@@ -661,6 +661,15 @@ export default function App() {
                   void loadAudit(auditTenant, session, { ...auditDraft, offset: 0 })
                 }}
               >
+                <label className="registry-label" htmlFor="audit-action">Action (ตรงตัว)</label>
+                <input
+                  id="audit-action"
+                  className="registry-input"
+                  value={auditDraft.action ?? ''}
+                  onChange={(event) => setAuditDraft({ ...auditDraft, action: event.target.value })}
+                  placeholder="project.member_added"
+                  autoComplete="off"
+                />
                 <label className="registry-label" htmlFor="audit-prefix">Action prefix</label>
                 <input
                   id="audit-prefix"
@@ -691,6 +700,24 @@ export default function App() {
                     <option value={value} key={value}>{value}</option>
                   ))}
                 </select>
+                <label className="registry-label" htmlFor="audit-resource-id">Resource id</label>
+                <input
+                  id="audit-resource-id"
+                  className="registry-input"
+                  value={auditDraft.resourceId ?? ''}
+                  onChange={(event) => setAuditDraft({ ...auditDraft, resourceId: event.target.value })}
+                  placeholder="uuid ของ tenant/project/account"
+                  autoComplete="off"
+                />
+                <label className="registry-label" htmlFor="audit-actor">Actor user id (UUID)</label>
+                <input
+                  id="audit-actor"
+                  className="registry-input"
+                  value={auditDraft.actorUserId ?? ''}
+                  onChange={(event) => setAuditDraft({ ...auditDraft, actorUserId: event.target.value })}
+                  placeholder="9b2c3d4e-5f60-4172-8394-a5b6c7d8e9f0"
+                  autoComplete="off"
+                />
                 <label className="registry-label" htmlFor="audit-since">Since (ต้องมี timezone)</label>
                 <input
                   id="audit-since"
@@ -726,8 +753,9 @@ export default function App() {
                   </button>
                 </div>
                 <p className="registry-note">
-                  ค่าที่ API จะปฏิเสธไม่ถูกส่ง: prefix ต้องลงท้ายด้วยจุด (เช่น project.), request id ยาว 8–64,
-                  เวลาต้องมี timezone และ since ต้องไม่มากกว่า until · หน้าเดียว 20 รายการ
+                  ค่าที่ API จะปฏิเสธไม่ถูกส่ง: action ต้องเป็น <code>domain.event</code> ตัวพิมพ์เล็ก,
+                  prefix ต้องลงท้ายด้วยจุด (เช่น project.), request id ยาว 8–64, resource id ใช้ [A-Za-z0-9._:-],
+                  actor ต้องเป็น UUID, เวลาต้องมี timezone และ since ต้องไม่มากกว่า until · หน้าเดียว 20 รายการ
                 </p>
                 {auditRejected.length > 0 && (
                   <p className="registry-error" role="alert">
