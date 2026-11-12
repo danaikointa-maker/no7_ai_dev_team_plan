@@ -137,13 +137,24 @@ def test_keys_are_hashed_so_a_caller_cannot_choose_what_is_written() -> None:
     assert key != limiter_.redis_key("another key")
 
 
-def test_an_unreachable_redis_falls_back_to_the_in_process_limit(
-    caplog: pytest.LogCaptureFixture,
-) -> None:
+@pytest.fixture
+def limiter_log(caplog: pytest.LogCaptureFixture) -> pytest.LogCaptureFixture:
+    """Capture limiter warnings even when an in-process Alembic run disabled existing loggers."""
+    logger = logging.getLogger("no7_api.rate_limit")
+    previously_disabled = logger.disabled
+    logger.disabled = False
+    caplog.set_level(logging.WARNING, logger="no7_api.rate_limit")
+    try:
+        yield caplog
+    finally:
+        logger.disabled = previously_disabled
+
+
+def test_an_unreachable_redis_falls_back_to_the_in_process_limit(limiter_log) -> None:
     clock = FakeClock()
     client = BrokenRedis()
     limiter = build(client, clock)
-    caplog.set_level(logging.WARNING, logger="no7_api.rate_limit")
+    caplog = limiter_log
 
     limiter.record_failure("10.0.0.5")
     limiter.record_failure("10.0.0.5")
