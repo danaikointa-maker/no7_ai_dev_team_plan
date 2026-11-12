@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 
 import {
   bearerHeaders,
+  createdDay,
   detailFrom,
   identityFrom,
   projectRows,
@@ -593,7 +594,7 @@ export default function App() {
                       <td>{tenant.status}</td>
                       <td>{tenant.active_member_count}</td>
                       <td>{tenant.project_count}</td>
-                      <td>{new Date(tenant.created_at).toISOString().slice(0, 10)}</td>
+                      <td>{createdDay(tenant.created_at)}</td>
                       <td>
                         <button
                           className="registry-button ghost"
@@ -791,7 +792,7 @@ export default function App() {
                       <td>{project.name}<span className="registry-id">{project.id.slice(0, 8)}</span></td>
                       <td>{project.status}</td>
                       <td>{project.role ?? 'tenant admin'}</td>
-                      <td>{new Date(project.created_at).toISOString().slice(0, 10)}</td>
+                      <td>{createdDay(project.created_at)}</td>
                     </tr>
                   ))}
                 </tbody>

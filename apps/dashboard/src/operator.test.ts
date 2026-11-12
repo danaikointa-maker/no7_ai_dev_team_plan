@@ -3,6 +3,7 @@ import { test } from 'node:test'
 
 import {
   bearerHeaders,
+  createdDay,
   detailFrom,
   identityFrom,
   projectRows,
@@ -128,4 +129,20 @@ test('identityFrom only reports the fields the API documents', () => {
   assert.equal(identityFrom({ email: 'ops@example.test', is_active: true }), null)
   assert.equal(identityFrom({ email: 42, global_role: 'super_admin' }), null)
   assert.equal(identityFrom({ email: '', global_role: 'super_admin' }), null)
+})
+
+test('a created date is rendered from what the API sent, or as a dash', () => {
+  assert.equal(createdDay('2026-11-12T06:35:25.123456+00:00'), '2026-11-12')
+  // Local offsets are converted to UTC: the column is one timezone for every row.
+  assert.equal(createdDay('2026-11-12T23:30:00-05:00'), '2026-11-13')
+})
+
+test('an unreadable timestamp becomes a dash instead of throwing during render', () => {
+  const garbage = ['', 'not-a-date', '2026-13-45', '9999-99-99', 'null', '2026-11-12T99:99:99Z']
+
+  for (const value of garbage) {
+    // `new Date(value).toISOString()` throws here; the panel must not.
+    assert.doesNotThrow(() => createdDay(value))
+    assert.equal(createdDay(value), '—', value)
+  }
 })
