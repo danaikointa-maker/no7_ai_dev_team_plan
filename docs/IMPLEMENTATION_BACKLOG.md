@@ -241,6 +241,15 @@ are not trusted: `test_dashboard_endpoints.py` now reads `AUDIT_ACTION_PREFIX_PA
 `AUDIT_REQUEST_ID_PATTERN` and `MAX_PAGE_SIZE` from the API and requires the same text in `audit.ts`. Four
 new `node --test` cases cover the builder (30 dashboard tests in total). No exit row moves.
 
+Item 66 put the last untested script under test. `scripts/dev.sh` is what the README tells a developer to run
+for the whole stack, and it was nine lines that ran `docker compose up --build` with no checks at all — no
+daemon, no Compose plugin, no `.env` and the wrong directory all failed halfway through Docker. It now
+refuses outside the repository root, without `.env`, without `docker` and without the Compose v2 plugin
+(each with the fix in the message), warns when `.env` is not mode 600, and forwards `--detach`/`-d` once.
+`test_dev_script.py` (10 tests) drives it with a fake `docker` on `PATH`, so every refusal and the exact
+Compose invocation are checked without a daemon, and the README section on the script is pinned too. No exit
+row moves.
+
 Batch 6 needs an owner input or the target machine, in this order:
 
 1. OIDC provider, client audience and credentials, then the browser login/session UI. The dashboard registry
