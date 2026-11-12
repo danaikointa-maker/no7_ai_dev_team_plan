@@ -715,3 +715,104 @@ def test_the_drill_command_records_a_mismatch_as_evidence(
     assert "Database maintenance failed" in refused.err
     assert "FileExistsError" not in refused.err, "the refusal must be explained, not a traceback"
     assert str(target) in refused.err
+
+
+def _dump(path: Path, *, mode: int = 0o600, payload: bytes = b"PGDMP-inventory") -> Path:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(payload)
+    path.chmod(mode)
+    return path
+
+
+def test_the_inventory_counts_private_dumps_and_sizes(tmp_path: Path) -> None:
+    import os
+
+    from no7_api.db_maintenance import backup_inventory
+
+    older = _dump(tmp_path / "older.dump", payload=b"PGDMP" + b"a" * 10)
+    newer = _dump(tmp_path / "newer.dump", payload=b"PGDMP" + b"b" * 20)
+    # Explicit mtimes: two files written in the same instant must not make "newest" a coin flip.
+    os.utime(older, (1_760_000_000, 1_760_000_000))
+    os.utime(newer, (1_760_100_000, 1_760_100_000))
+    (tmp_path / "notes.txt").write_text("not a dump", encoding="utf-8")
+
+    inventory = backup_inventory(tmp_path)
+
+    assert inventory["exists"] is True
+    assert inventory["count"] == 2
+    assert inventory["total_bytes"] == 2 * len(b"PGDMP") + 30
+    assert inventory["ignored"] == 1
+    assert inventory["oldest"] == "older.dump"
+    assert inventory["newest"] == "newer.dump"
+    assert inventory["too_open"] == []
+    assert inventory["not_archives"] == []
+    assert inventory["symlinks"] == []
+
+
+def test_the_inventory_names_every_dump_that_should_not_be_trusted(tmp_path: Path) -> None:
+    from no7_api.db_maintenance import backup_inventory
+
+    _dump(tmp_path / "good.dump")
+    _dump(tmp_path / "shared.dump", mode=0o644)
+    _dump(tmp_path / "truncated.dump", payload=b"not an archive")
+    _dump(tmp_path / "empty.dump", payload=b"")
+    target = _dump(tmp_path / "real.dump")
+    (tmp_path / "link.dump").symlink_to(target)
+
+    inventory = backup_inventory(tmp_path)
+
+    assert inventory["too_open"] == ["shared.dump"]
+    assert inventory["not_archives"] == ["empty.dump", "truncated.dump"]
+    assert inventory["symlinks"] == ["link.dump"]
+    # The symlink is a finding, not a fifth dump: good, shared, truncated, empty and real.
+    assert inventory["count"] == 5
+
+
+def test_the_inventory_reports_stale_dumps_against_a_given_moment(tmp_path: Path) -> None:
+    import os
+    from datetime import UTC, datetime, timedelta
+
+    from no7_api.db_maintenance import backup_inventory
+
+    now = datetime(2026, 11, 10, 12, 0, tzinfo=UTC)
+    fresh = _dump(tmp_path / "fresh.dump")
+    stale = _dump(tmp_path / "stale.dump")
+    os.utime(fresh, (now.timestamp() - 3600, now.timestamp() - 3600))
+    os.utime(stale, ((now - timedelta(days=45)).timestamp(),) * 2)
+
+    inventory = backup_inventory(tmp_path, older_than_days=30, now=now)
+
+    assert inventory["stale"] == ["stale.dump"]
+    assert inventory["older_than_days"] == 30
+    assert backup_inventory(tmp_path, older_than_days=60, now=now)["stale"] == []
+    with pytest.raises(ValueError, match="at least 1"):
+        backup_inventory(tmp_path, older_than_days=0, now=now)
+
+
+def test_the_inventory_of_a_missing_directory_is_empty_not_an_error(tmp_path: Path) -> None:
+    from no7_api.db_maintenance import backup_inventory
+
+    inventory = backup_inventory(tmp_path / "not-created-yet")
+
+    assert inventory["exists"] is False
+    assert inventory["count"] == 0
+    assert inventory["oldest"] is None and inventory["newest"] is None
+    assert not list(tmp_path.iterdir())
+
+
+def test_the_inventory_command_fails_only_on_a_real_problem(tmp_path: Path, capsys) -> None:
+    module = load_cli()
+    _dump(tmp_path / "good.dump")
+
+    assert module.main(["list-backups", "--directory", str(tmp_path)]) == 0
+    clean = capsys.readouterr()
+    assert "dumps=1" in clean.out
+    assert "Read-only" in clean.out
+    assert clean.err == ""
+
+    _dump(tmp_path / "shared.dump", mode=0o644)
+    assert module.main(["list-backups", "--directory", str(tmp_path)]) == 1
+    dirty = capsys.readouterr()
+    assert "readable by group or others" in dirty.err
+    assert "shared.dump" in dirty.err
+    assert "problems" in dirty.err.lower()

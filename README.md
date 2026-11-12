@@ -48,7 +48,7 @@ PYTHONPATH=apps/api .venv/bin/python scripts/smoke_check.py \
   --check-dashboard --dashboard-url http://127.0.0.1:5173
 
 # 4) ทดสอบ
-.venv/bin/python -m pytest -q                    # 324 tests, 1 skipped without PostgreSQL
+.venv/bin/python -m pytest -q                    # 329 tests, 1 skipped without PostgreSQL
 npm run dashboard:test                           # 51 tests
 ```
 
@@ -60,7 +60,7 @@ npm run dashboard:test                           # 51 tests
 | คำถาม | คำตอบสั้น ๆ |
 | --- | --- |
 | นี่คืออะไร | ฐานราก (foundation) ของแพลตฟอร์มจัดการหลายโปรเจกต์ + ทีม AI: identity, tenant/workspace, project registry, สิทธิ์, audit, dashboard, limiter, metrics และเครื่องมือ operator |
-| สถานะ | Phase 1 foundation เสร็จ + Phase 2 ส่วน registry/RBAC/OIDC/audit เสร็จและทดสอบในเครื่อง (324 tests) |
+| สถานะ | Phase 1 foundation เสร็จ + Phase 2 ส่วน registry/RBAC/OIDC/audit เสร็จและทดสอบในเครื่อง (329 tests) |
 | ยังไม่มีอะไร | worker/orchestration, หน้า login/session, Compose ที่ยืนยันแล้วบน Proxmox, TLS/reverse proxy, metrics backend, log shipping, RLS, retention |
 | รันที่ไหนได้ | Linux VM (แนะนำ); ทุกพอร์ตผูกกับ loopback เท่านั้น — **ห้ามเปิดสู่อินเทอร์เน็ต** |
 | ใครใช้ไฟล์นี้ | operator ที่ต้องดูแล stack, developer ที่จะทำ Phase ถัดไป, และเจ้าของระบบที่ต้องอนุมัติ ADR |
@@ -383,6 +383,10 @@ PYTHONPATH=apps/api .venv/bin/python scripts/db_maintenance.py audit-retention-p
 # 8) drill การกู้คืน: restore ลงฐานข้อมูลชั่วคราวแล้วเทียบจำนวนแถว (ฐานจริงถูกอ่านเท่านั้น)
 PYTHONPATH=apps/api .venv/bin/python scripts/db_maintenance.py restore-drill --backup /backups/no7-manual.dump \
   --report /backups/drill-2026-11-10.json
+
+# 9) ก่อนเชื่อ dump ทั้งโฟลเดอร์: ตรวจว่าไฟล์ไหนอ่านได้โดยคนอื่น / ไม่ใช่ archive / เก่าเกินกำหนด
+PYTHONPATH=apps/api .venv/bin/python scripts/db_maintenance.py list-backups --directory /backups \
+  --older-than-days 30
 ```
 
 ธงที่ใช้บ่อย: `--offset` ข้ามแถวเมื่อไล่รายการบัญชี · `--manifest` ชี้ manifest เองแทนค่าเริ่มต้น
@@ -395,6 +399,11 @@ PYTHONPATH=apps/api .venv/bin/python scripts/db_maintenance.py restore-drill --b
 และ `matched` — ไฟล์นี้ **ไม่ถูกเขียนทับ** ถ้า path มีอยู่แล้ว คำสั่งจะจบด้วย exit 2 และบอกว่าไม่ยอมทับ
 หลักฐานเดิม และกรณีจำนวนแถวไม่ตรงก็ยังเขียนไฟล์ไว้ (พร้อม exit 1) เพราะหลักฐานว่า backup ไม่ reproduce
 ฐานจริงคือสิ่งที่ต้องเก็บไว้ ไม่ใช่สิ่งที่ต้องกลบ
+
+`list-backups` เป็นการตรวจทั้งโฟลเดอร์แบบอ่านอย่างเดียว (ไม่เริ่ม container ไม่เปิดไฟล์เกิน 5 ไบต์แรก
+ไม่แตะ dump เลย): นับจำนวน/ขนาด dump, บอก `oldest`/`newest`, รายงาน dump ที่เก่ากว่ากำหนด, dump ที่ group หรือ
+others อ่านได้ (ต้องเป็น `600`), ไฟล์ที่ไม่ขึ้นต้นด้วย `PGDMP`, ไฟล์ที่อ่านไม่ได้ และ symlink — exit 1 เมื่อมี
+ปัญหาเหล่านี้จริง เพื่อให้ "โฟลเดอร์ full of dumps ที่ไม่มีใครดู" กลายเป็นสิ่งที่ CI หรือ operator เห็น
 
 **ภาพที่ 7 — สำรอง → ตรวจ → กู้: จุดที่หยุดได้ และจุดที่ไม่มีการย้อนกลับ**
 
@@ -675,7 +684,7 @@ curl -fsS -H "Authorization: Bearer $TOKEN" "http://127.0.0.1:8000/api/v1/platfo
 python3 -m venv .venv && .venv/bin/pip install -r requirements-dev.lock
 .venv/bin/python -m ruff check apps/api scripts
 .venv/bin/python -m ruff format --check apps/api scripts
-.venv/bin/python -m pytest -q          # 324 tests, 1 skipped without PostgreSQL
+.venv/bin/python -m pytest -q          # 329 tests, 1 skipped without PostgreSQL
 .venv/bin/python -m pip check
 
 # dashboard (dependency อยู่ที่ root เพราะเป็น npm workspace)
@@ -685,12 +694,12 @@ npm run dashboard:build                # tsc -b && vite build
 npm audit --audit-level=moderate
 ```
 
-> ตัวเลข `324 tests` ในหัวข้อ 2/12/13 ไม่ได้พิมพ์ค้างไว้เฉย ๆ — `test_readme_diagrams.py` เทียบกับจำนวนที่ pytest
+> ตัวเลข `329 tests` ในหัวข้อ 2/12/13 ไม่ได้พิมพ์ค้างไว้เฉย ๆ — `test_readme_diagrams.py` เทียบกับจำนวนที่ pytest
 > เก็บได้จริงในรอบนั้น (นับครั้งเดียวใน `conftest.py`) ดังนั้นคนที่เพิ่มหรือลบ test ต้องอัปเดตตัวเลขให้ตรง
 > ไม่งั้น CI จะ fail พร้อมบอกทั้งสองค่า; ถ้ารันแบบบางส่วน (`pytest -k`, ไฟล์เดียว) การเทียบนี้จะถูก skip
 
 CI (`.github/workflows/ci.yml`) มี 2 job: `python` (PostgreSQL 16 service + lint + pytest) และ `dashboard` (`npm ci` → `npm audit` → `dashboard:test` → build)
-ชุดทดสอบครอบ: OIDC verification และรหัสปฏิเสธ, tenant/project isolation, RBAC, last-owner guard, audit windows (รวมขอบ), pagination bounds, provisioning rules, redaction, request context, migrations บน PostgreSQL จริง, smoke check (fail-closed + metrics + dashboard), Redis limiter (fake client), `/metrics`, audit-age, audit-retention-plan, restore-drill, **พื้นผิว API ที่ถูก pin ไว้** (28 route + เฉพาะ 3 เส้นทางที่ตอบได้โดยไม่ต้องมี credential), **คำอ้างในหน้า Compose bring-up กับ compose file และ image** (`test_compose_docs_claims.py`: service, condition, พอร์ต loopback, volume, ตัวแปรที่บังคับ, probe และ head revision ต้องตรงกับ `infra/compose.yaml`, `apps/api/Dockerfile` และ `smoke_check.py`), **คำอ้างในหน้า onboarding กับ validator + schema** (`test_onboarding_docs_claims.py`: ขนาด manifest, path `.no7/project.yaml`, ไฟล์ schema, รูปร่างของ report, ขอบของ schema และ `deny` ของ execution), **คำอ้างในหน้า backup กับค่าคงที่ของโค้ด** (`test_backup_docs_claims.py`: timeout, magic `PGDMP`, mode 0600/0700, restore flags, `--confirm-database`, path เริ่มต้น, `.gitignore` และการไม่รับรหัสผ่าน บน command line), **คำอ้างใน runbook กับค่าคงที่ของโค้ด** (`test_runbook_claims.py`: รายการ probe ของ `--check-fail-closed`, รหัสปฏิเสธที่ยอมรับ, 20 failures / 60 s, เพดาน 64 KiB และ 8 KiB, security headers ครบทั้งสี่ และชื่อ metric ที่ scrape, บันได bucket ของ histogram (5 ms–10 s) และสมการจำนวนบรรทัดต่อ class — ต้องตรงกับค่าคงที่จริง และ README ต้องเอ่ยชื่อ metric ทุกตัวที่ runbook อ้าง), **สัญญาระหว่างเอกสารกับ operator surface** (`test_operator_surface.py`: ตัวแปร `NO7_*` ในตาราง §9.5 ต้องตรงกับ `Settings` สองทาง, เอกสารต้องไม่เอ่ยตัวแปรที่ไม่มีจริง, และทุกธงของ `scripts/*.py` ที่เอกสารบอกให้ใช้ต้องมีอยู่จริง — รวมทั้งธงที่ไม่มีใครเขียนถึง), **สัญญาระหว่าง README กับ API** (`test_readme_api_contract.py`: route ที่มีจริงต้องอยู่ในตาราง §6 และ route ในตารางต้องมีจริง; รหัสข้อผิดพลาดที่โค้ดเปล่งได้ต้องถูกประกาศครบ และรหัสที่ประกาศต้องมีโค้ดเปล่งจริง — ตรวจจาก AST ของ `no7_api`), **ไดอะแกรมและลิงก์ของเอกสารทั้ง repo** (`test_docs_markdown.py` ตรวจ `README.md` + `docs/*.md`: โครงสร้างไดอะแกรม, endpoint/`NO7_*` ที่อ้างถึงในภาพต้องมีจริง, ทุกลิงก์ต้องชี้ไฟล์และหัวข้อที่มีอยู่, ทุกหน้าต้องถูก index ใน README) และตัวช่วยของแดชบอร์ด
+ชุดทดสอบครอบ: OIDC verification และรหัสปฏิเสธ, tenant/project isolation, RBAC, last-owner guard, audit windows (รวมขอบ), pagination bounds, provisioning rules, redaction, request context, migrations บน PostgreSQL จริง, smoke check (fail-closed + metrics + dashboard), Redis limiter (fake client), `/metrics`, audit-age, audit-retention-plan, restore-drill, list-backups, **พื้นผิว API ที่ถูก pin ไว้** (28 route + เฉพาะ 3 เส้นทางที่ตอบได้โดยไม่ต้องมี credential), **คำอ้างในหน้า Compose bring-up กับ compose file และ image** (`test_compose_docs_claims.py`: service, condition, พอร์ต loopback, volume, ตัวแปรที่บังคับ, probe และ head revision ต้องตรงกับ `infra/compose.yaml`, `apps/api/Dockerfile` และ `smoke_check.py`), **คำอ้างในหน้า onboarding กับ validator + schema** (`test_onboarding_docs_claims.py`: ขนาด manifest, path `.no7/project.yaml`, ไฟล์ schema, รูปร่างของ report, ขอบของ schema และ `deny` ของ execution), **คำอ้างในหน้า backup กับค่าคงที่ของโค้ด** (`test_backup_docs_claims.py`: timeout, magic `PGDMP`, mode 0600/0700, restore flags, `--confirm-database`, path เริ่มต้น, `.gitignore` และการไม่รับรหัสผ่าน บน command line), **คำอ้างใน runbook กับค่าคงที่ของโค้ด** (`test_runbook_claims.py`: รายการ probe ของ `--check-fail-closed`, รหัสปฏิเสธที่ยอมรับ, 20 failures / 60 s, เพดาน 64 KiB และ 8 KiB, security headers ครบทั้งสี่ และชื่อ metric ที่ scrape, บันได bucket ของ histogram (5 ms–10 s) และสมการจำนวนบรรทัดต่อ class — ต้องตรงกับค่าคงที่จริง และ README ต้องเอ่ยชื่อ metric ทุกตัวที่ runbook อ้าง), **สัญญาระหว่างเอกสารกับ operator surface** (`test_operator_surface.py`: ตัวแปร `NO7_*` ในตาราง §9.5 ต้องตรงกับ `Settings` สองทาง, เอกสารต้องไม่เอ่ยตัวแปรที่ไม่มีจริง, และทุกธงของ `scripts/*.py` ที่เอกสารบอกให้ใช้ต้องมีอยู่จริง — รวมทั้งธงที่ไม่มีใครเขียนถึง), **สัญญาระหว่าง README กับ API** (`test_readme_api_contract.py`: route ที่มีจริงต้องอยู่ในตาราง §6 และ route ในตารางต้องมีจริง; รหัสข้อผิดพลาดที่โค้ดเปล่งได้ต้องถูกประกาศครบ และรหัสที่ประกาศต้องมีโค้ดเปล่งจริง — ตรวจจาก AST ของ `no7_api`), **ไดอะแกรมและลิงก์ของเอกสารทั้ง repo** (`test_docs_markdown.py` ตรวจ `README.md` + `docs/*.md`: โครงสร้างไดอะแกรม, endpoint/`NO7_*` ที่อ้างถึงในภาพต้องมีจริง, ทุกลิงก์ต้องชี้ไฟล์และหัวข้อที่มีอยู่, ทุกหน้าต้องถูก index ใน README) และตัวช่วยของแดชบอร์ด
 
 ## 13. ด่านคุณภาพที่บังคับใน CI
 
@@ -755,7 +764,7 @@ flowchart LR
 | --- | --- | --- |
 | lint | `ruff check apps/api scripts` | import/รูปแบบ/ชื่อที่ผิด (รวม E501 100 คอลัมน์ ซึ่งเข้มกับข้อความไทยผสมอังกฤษ) |
 | format | `ruff format --check apps/api scripts` | ไฟล์ที่ไม่ได้ format (บังคับให้ diff ไม่ปนเรื่องจัดหน้า) |
-| unit + integration | `pytest -q` | 324 tests (1 skipped เมื่อไม่มี PostgreSQL) — รวม migrations บน PostgreSQL 16 จริงใน CI; ตัวเลขในเอกสารถูกตรวจโดย `test_readme_diagrams.py` |
+| unit + integration | `pytest -q` | 329 tests (1 skipped เมื่อไม่มี PostgreSQL) — รวม migrations บน PostgreSQL 16 จริงใน CI; ตัวเลขในเอกสารถูกตรวจโดย `test_readme_diagrams.py` |
 | surface | `test_route_surface.py` | route ใหม่/หาย หรือ route ที่เผื่อเปิดโดยไม่ต้องยืนยันตัวตน |
 | dependency hygiene | `pip check`, `npm audit --audit-level=moderate` | dependency ขัดกัน/CVE ระดับ moderate ขึ้นไป |
 | dashboard | `npm ci` → `npm run dashboard:test` → `npm run dashboard:build` | ตรรกะที่แตะ token/error code (`node --test`) + type check + bundle |
