@@ -6,6 +6,7 @@ import {
   createdDay,
   detailFrom,
   identityFrom,
+  PROJECT_STATUSES,
   PROJECTS_PAGE_SIZE,
   projectRows,
   projectsQuery,
@@ -127,6 +128,7 @@ export default function App() {
   const [statusFilter, setStatusFilter] = useState<string>('')
   const [registryOffset, setRegistryOffset] = useState(0)
   const [projectsOffset, setProjectsOffset] = useState(0)
+  const [projectStatus, setProjectStatus] = useState<string>('')
   const [identity, setIdentity] = useState<OperatorIdentity | null>(null)
   const [metricsSnapshot, setMetricsSnapshot] = useState<MetricsSnapshot | null>(null)
   const [metricsState, setMetricsState] = useState<MetricsState>('idle')
@@ -324,7 +326,10 @@ export default function App() {
     }
     setProjectsError(null)
     try {
-      const response = await fetch(`/api/v1/projects${projectsQuery({ offset: page })}`, { headers })
+      const response = await fetch(
+        `/api/v1/projects${projectsQuery({ offset: page, status: projectStatus })}`,
+        { headers },
+      )
       const text = await response.text()
       const body: unknown = text ? JSON.parse(text) : null
       if (!response.ok) {
@@ -337,7 +342,7 @@ export default function App() {
       setProjects(null)
       setProjectsError('network_error')
     }
-  }, [])
+  }, [projectStatus])
 
   const applyToken = useCallback(async () => {
     const headers = bearerHeaders(tokenDraft)
@@ -884,6 +889,24 @@ export default function App() {
         <section className="lower-grid">
           <article className="panel project-panel">
             <div className="panel-heading"><div><h2>Projects</h2><p>GET /api/v1/projects · เฉพาะที่ token นี้มองเห็น</p></div><span className="count-pill">{projects ? projects.length : '—'}</span></div>
+            <div className="registry-actions">
+              <label className="registry-label" htmlFor="project-status">สถานะโปรเจกต์</label>
+              <select
+                id="project-status"
+                className="registry-input"
+                value={projectStatus}
+                onChange={(event) => {
+                  // A new filter starts at the first page: keeping an old offset can look empty.
+                  setProjectStatus(event.target.value)
+                  void loadProjects(session, 0)
+                }}
+              >
+                <option value="">ทั้งหมด</option>
+                {PROJECT_STATUSES.map((value) => (
+                  <option value={value} key={value}>{value}</option>
+                ))}
+              </select>
+            </div>
             {projectsError ? (
               <p className="registry-error" role="alert">API ปฏิเสธรายการโปรเจกต์: <code>{projectsError}</code></p>
             ) : projects === null ? (
@@ -910,7 +933,8 @@ export default function App() {
             {projects !== null && projects.length > 0 && (
               <>
                 <p className="registry-note">
-                  โปรเจกต์ที่ {projectsOffset + 1}–{projectsOffset + projects.length} (ทีละ 50)
+                  โปรเจกต์ที่ {projectsOffset + 1}–{projectsOffset + projects.length} (ทีละ 50
+                  {projectStatus ? `, status=${projectStatus}` : ''})
                   {projects.length < PROJECTS_PAGE_SIZE && ' · หน้านี้ไม่เต็ม 50 รายการ จึงเป็นหน้าสุดท้าย'}
                 </p>
                 <div className="registry-actions">

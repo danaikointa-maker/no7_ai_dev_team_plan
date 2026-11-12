@@ -6,6 +6,7 @@ import {
   createdDay,
   detailFrom,
   identityFrom,
+  PROJECT_STATUSES,
   projectRows,
   projectsQuery,
   registryQuery,
@@ -167,4 +168,20 @@ test('the projects page is bounded the same way the registry page is', () => {
   // A negative offset is a caller bug, not a request to send.
   assert.equal(projectsQuery({ offset: -50 }), '?limit=50')
   assert.equal(projectsQuery({ offset: Number.NaN }), '?limit=50')
+})
+
+test('the projects filter is one of the statuses the API declares', () => {
+  assert.deepEqual([...PROJECT_STATUSES], ['registered', 'active', 'archived'])
+  assert.equal(projectsQuery({ status: 'archived' }), '?limit=50&status=archived')
+  assert.equal(
+    projectsQuery({ status: 'active', offset: 50 }),
+    '?limit=50&offset=50&status=active',
+  )
+  // Surrounding whitespace is tolerated (the value is trimmed); anything else is dropped instead of
+  // being sent to earn a 422.
+  assert.equal(projectsQuery({ status: ' archived ' }), '?limit=50&status=archived')
+  for (const bad of ['ARCHIVED', 'deleted', '', '  ', 'archived&limit=999']) {
+    const query = projectsQuery({ status: bad })
+    assert.ok(!query.includes('status='), `${bad} -> ${query}`)
+  }
 })

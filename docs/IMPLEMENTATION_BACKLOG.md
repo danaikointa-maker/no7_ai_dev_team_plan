@@ -326,6 +326,12 @@ formula-shaped cell (`=`, `+`, `@`, tab, CR) that a spreadsheet would execute. T
 the offset and the time, and a tenant name cannot smuggle a path into it. 50 dashboard tests in total. No exit
 row moves.
 
+Item 78 closed the last filter gap. `GET /api/v1/projects` accepts `status` (`registered`, `active`,
+`archived`); the panel had no way to ask. `projectsQuery` now takes it, keeps only a declared value (whitespace
+trimmed, anything else dropped rather than sent to earn a `422`), and the panel resets to page one when the
+filter changes. The enum is not retyped on trust: the API-side check reads it from the OpenAPI schema and
+requires the same three strings in `operator.ts`. 51 dashboard tests in total. No exit row moves.
+
 Batch 6 needs an owner input or the target machine, in this order:
 
 1. OIDC provider, client audience and credentials, then the browser login/session UI. The dashboard registry

@@ -148,11 +148,27 @@ def test_every_project_parameter_the_page_sends_is_declared() -> None:
     projects_query = projects_query[: following if following != -1 else len(projects_query)]
     sent = set(re.findall(r"params\.set\(\s*'([a-z_]+)'", projects_query))
 
-    assert sent == {"offset"}, sorted(sent)
+    assert sent == {"offset", "status"}, sorted(sent)
     assert "limit: String(safeLimit)" in projects_query
     assert sent | {"limit"} <= declared, sorted((sent | {"limit"}) - declared)
     # Both panels page through the API, never through a filter the route does not accept.
     assert {"limit", "offset"} <= declared
+
+
+def test_the_projects_status_filter_is_the_enum_the_route_declares() -> None:
+    """A status the page invents is a 422: offer the API's lifecycle values, in its order."""
+    parameter = next(
+        parameter
+        for parameter in app.openapi()["paths"]["/api/v1/projects"]["get"]["parameters"]
+        if parameter["name"] == "status"
+    )
+    declared = next(option["enum"] for option in parameter["schema"]["anyOf"] if "enum" in option)
+    typescript = (SOURCE_DIR / "operator.ts").read_text(encoding="utf-8")
+    # The panel's list must be exactly the enum, in the route's order, not a superset.
+    quoted = ", ".join(f"'{value}'" for value in declared)
+    offered = f"PROJECT_STATUSES = [{quoted}]"
+    assert offered in typescript, offered
+    assert typescript.count("PROJECT_STATUSES = [") == 1
 
 
 def test_the_vite_proxy_target_is_documented() -> None:
