@@ -257,6 +257,14 @@ it away — `Bearer <token>` becomes `[redacted:bearer]`, a JWT becomes `[redact
 such as `sk_live_…` become `[redacted:key]`. Redaction runs before truncation so a cut string can never leave
 half a token behind.
 
+In the dashboard the audit panel builds the same query from the same names, and refuses in the browser
+anything the API would answer `422` for: an action that is not `domain.event` in lower case, a prefix without
+its trailing dot, a request id shorter than 8 characters, a resource id with characters outside
+`[A-Za-z0-9._:-]`, an actor that is not a UUID, a timestamp without a timezone, or `since` after `until`
+(shown with the API's own `invalid_audit_window` code). The panel names the values it dropped instead of
+sending them. It reads 20 rows at a time and walks the trail with `offset`; the "ก่อนหน้า"/"ถัดไป" buttons
+disable themselves when there is nowhere to go, and a page shorter than 20 is the last page.
+
 Account trail example:
 
 ```bash
@@ -293,9 +301,36 @@ The dashboard has the same view: paste a super-admin bearer token into **Operato
 - A **status** selector narrows the registry to `active` or `suspended` by adding `?status=` to the same
   call (the API accepts only those two; anything else is a 422 there and is never sent from the page). The
   selector takes effect on the next “ใช้ token นี้” / “โหลดใหม่” — changing it does not fire a request by itself.
-- The same token loads the **Projects** panel (`GET /api/v1/projects?limit=50`). That list is scoped to the
-  caller's memberships, so an empty table means *this token sees no projects*, not that the platform has none
-  — the panel says which of the two it is, and a rejected call shows the API's code instead of an empty list.
+- The registry reads **100 rows at a time** and pages with `offset` ("100 ก่อนหน้า" / "100 ถัดไป"). A page
+  shorter than 100 is the last page and the buttons disable themselves; loading a new token, clearing it or
+  changing the status filter puts the table back on page one.
+- The same token loads the **Projects** panel (`GET /api/v1/projects?limit=50&offset=…`), which pages in
+  steps of 50 with its own buttons. That list is scoped to the caller's memberships, so an empty table means
+  *this token sees no projects*, not that the platform has none — the panel says which of the two it is, and
+  a rejected call shows the API's code instead of an empty list.
+
+### A table is empty or missing rows — which is it?
+
+Three different things look the same on screen: a filter that excludes everything, a page beyond the end, and
+a token that genuinely cannot see the resource. Work down this order before touching the database:
+
+```mermaid
+flowchart TD
+    empty["ตารางว่าง หรือ แถวหาย"] --> code{"มีแถบ error พร้อมรหัสไหม"}
+    code -->|"มี"| api["อ่านรหัสของ API: super_admin_required · user_not_provisioned<br/>invalid_identity_token · identity_provider_not_configured · database_not_configured"]
+    code -->|"ไม่มี"| filters{"มีตัวกรองค้างอยู่ไหม<br/>(status · action/prefix · resource · actor · since/until)"}
+    filters -->|"มี"| clear["กดปุ่มล้างตัวกรอง แล้วโหลดใหม่"]
+    filters -->|"ไม่มี"| offset{"อยู่หน้าไหน<br/>(ข้อความ 'รายการที่ N–M')"}
+    offset -->|"ไม่ใช่หน้าแรก"| first["กลับหน้าแรก: ปุ่มก่อนหน้า หรือ ใส่ token ใหม่"]
+    offset -->|"หน้าแรก"| scope{"หน้านี้ไม่เต็มหน้าสุดท้าย<br/>และ API ตอบ 200 ไหม"}
+    scope -->|"ใช่"| allowed["token นี้เห็นเท่านี้จริง<br/>ตรวจ membership ที่ API ไม่ใช่ในเบราว์เซอร์"]
+    scope -->|"ไม่"| request["เอา request id จากแถบ error ไป grep ใน log ของ API"]
+    api --> request
+    clear --> first
+```
+
+The page never invents rows and never hides a refusal: if the API answered, the panel shows its code, and if
+it answered with fewer rows than the page size, that page is the end of the list.
 
 ### Member listings
 
