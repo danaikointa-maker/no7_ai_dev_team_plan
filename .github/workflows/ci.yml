@@ -29,6 +29,15 @@ jobs:
           --health-interval 5s
           --health-timeout 3s
           --health-retries 12
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 12
     env:
       NO7_DATABASE_HOST: 127.0.0.1
       NO7_DATABASE_PORT: "5432"
@@ -69,35 +78,58 @@ jobs:
       - run: python -m json.tool config/project-manifest.schema.json > /dev/null
       - run: python -c "import yaml; yaml.safe_load(open('infra/compose.yaml'))"
       - name: Create the database schema
-        run: alembic upgrade head
+        run: PYTHONPATH=apps/api alembic upgrade head
       - name: Boot the API and run the operator smoke check against it
         env:
           NO7_METRICS_ENABLED: "1"
+          # Only this step talks to Redis: a job-wide URL would change what the suite starts with.
+          NO7_REDIS_URL: redis://127.0.0.1:6379/0
+        # The default shell is `bash -e`, which would abort before the annotations are written.
+        shell: bash --noprofile --norc {0}
         run: |
-          set -euo pipefail
-          PYTHONPATH=apps/api python -m uvicorn no7_api.main:app --host 127.0.0.1 --port 8000 --log-level warning &
+          set -uo pipefail
+          PYTHONPATH=apps/api python -m uvicorn no7_api.main:app \
+            --host 127.0.0.1 --port 8000 --log-level warning > /tmp/no7-uvicorn.log 2>&1 &
           server=$!
           trap 'kill "$server" 2>/dev/null || true' EXIT
+          ready=0
           for attempt in $(seq 1 30); do
             if curl -fsS http://127.0.0.1:8000/health/live > /dev/null; then
+              ready=1
               break
             fi
             sleep 1
           done
+          if [ "$ready" -ne 1 ]; then
+            echo "::error title=smoke::the API never answered /health/live"
+            exit 1
+          fi
           PYTHONPATH=apps/api python scripts/smoke_check.py \
             --base-url http://127.0.0.1:8000 \
             --check-fail-closed --check-metrics --check-migrations \
             | tee /tmp/no7-smoke.json
           python - <<'PY'
           import json
+          import pathlib
           import sys
 
-          document = json.load(open("/tmp/no7-smoke.json", encoding="utf-8"))
-          failed = [check for check in document["checks"] if check["status"] == "failed"]
-          for check in failed:
-              print(f"::error title=smoke {check['name']}::{check['detail']}")
+          try:
+              document = json.loads(pathlib.Path("/tmp/no7-smoke.json").read_text(encoding="utf-8"))
+          except (OSError, ValueError) as error:
+              print(f"::error title=smoke::no usable JSON from the smoke check: {error}")
+              sys.exit(1)
+          for check in document["checks"]:
+              if check["status"] == "failed":
+                  print(f"::error title=smoke {check['name']}::{check['detail']}")
           skipped = [check["name"] for check in document["checks"] if check["status"] == "skipped"]
-          print(f"smoke check ok={document['ok']} skipped={skipped or 'none'}")
+          print(f"smoke ok={document['ok']} skipped={skipped or 'none'}")
+          if not document["ok"]:
+              # The server log is the only place the reason usually lives; surface its tail too.
+              tail = pathlib.Path("/tmp/no7-uvicorn.log").read_text(
+                  encoding="utf-8", errors="replace"
+              )
+              lines = [line.strip() for line in tail.strip().splitlines()[-8:] if line.strip()]
+              print("::error title=smoke uvicorn::" + " | ".join(lines)[:900])
           sys.exit(0 if document["ok"] else 1)
           PY
 

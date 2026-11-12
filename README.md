@@ -48,7 +48,7 @@ PYTHONPATH=apps/api .venv/bin/python scripts/smoke_check.py \
   --check-dashboard --dashboard-url http://127.0.0.1:5173
 
 # 4) ทดสอบ
-.venv/bin/python -m pytest -q                    # 342 tests, 1 skipped without PostgreSQL
+.venv/bin/python -m pytest -q                    # 344 tests, 1 skipped without PostgreSQL
 npm run dashboard:test                           # 51 tests
 ```
 
@@ -60,7 +60,7 @@ npm run dashboard:test                           # 51 tests
 | คำถาม | คำตอบสั้น ๆ |
 | --- | --- |
 | นี่คืออะไร | ฐานราก (foundation) ของแพลตฟอร์มจัดการหลายโปรเจกต์ + ทีม AI: identity, tenant/workspace, project registry, สิทธิ์, audit, dashboard, limiter, metrics และเครื่องมือ operator |
-| สถานะ | Phase 1 foundation เสร็จ + Phase 2 ส่วน registry/RBAC/OIDC/audit เสร็จและทดสอบในเครื่อง (342 tests) |
+| สถานะ | Phase 1 foundation เสร็จ + Phase 2 ส่วน registry/RBAC/OIDC/audit เสร็จและทดสอบในเครื่อง (344 tests) |
 | ยังไม่มีอะไร | worker/orchestration, หน้า login/session, Compose ที่ยืนยันแล้วบน Proxmox, TLS/reverse proxy, metrics backend, log shipping, RLS, retention |
 | รันที่ไหนได้ | Linux VM (แนะนำ); ทุกพอร์ตผูกกับ loopback เท่านั้น — **ห้ามเปิดสู่อินเทอร์เน็ต** |
 | ใครใช้ไฟล์นี้ | operator ที่ต้องดูแล stack, developer ที่จะทำ Phase ถัดไป, และเจ้าของระบบที่ต้องอนุมัติ ADR |
@@ -697,7 +697,7 @@ curl -fsS -H "Authorization: Bearer $TOKEN" "http://127.0.0.1:8000/api/v1/platfo
 python3 -m venv .venv && .venv/bin/pip install -r requirements-dev.lock
 .venv/bin/python -m ruff check apps/api scripts
 .venv/bin/python -m ruff format --check apps/api scripts
-.venv/bin/python -m pytest -q          # 342 tests, 1 skipped without PostgreSQL
+.venv/bin/python -m pytest -q          # 344 tests, 1 skipped without PostgreSQL
 .venv/bin/python -m pip check
 
 # dashboard (dependency อยู่ที่ root เพราะเป็น npm workspace)
@@ -707,7 +707,7 @@ npm run dashboard:build                # tsc -b && vite build
 npm audit --audit-level=moderate
 ```
 
-> ตัวเลข `342 tests` ในหัวข้อ 2/12/13 ไม่ได้พิมพ์ค้างไว้เฉย ๆ — `test_readme_diagrams.py` เทียบกับจำนวนที่ pytest
+> ตัวเลข `344 tests` ในหัวข้อ 2/12/13 ไม่ได้พิมพ์ค้างไว้เฉย ๆ — `test_readme_diagrams.py` เทียบกับจำนวนที่ pytest
 > เก็บได้จริงในรอบนั้น (นับครั้งเดียวใน `conftest.py`) ดังนั้นคนที่เพิ่มหรือลบ test ต้องอัปเดตตัวเลขให้ตรง
 > ไม่งั้น CI จะ fail พร้อมบอกทั้งสองค่า; ถ้ารันแบบบางส่วน (`pytest -k`, ไฟล์เดียว) การเทียบนี้จะถูก skip
 
@@ -779,12 +779,12 @@ flowchart LR
 | --- | --- | --- |
 | lint | `ruff check apps/api scripts` | import/รูปแบบ/ชื่อที่ผิด (รวม E501 100 คอลัมน์ ซึ่งเข้มกับข้อความไทยผสมอังกฤษ) |
 | format | `ruff format --check apps/api scripts` | ไฟล์ที่ไม่ได้ format (บังคับให้ diff ไม่ปนเรื่องจัดหน้า) |
-| unit + integration | `pytest -q` | 342 tests (1 skipped เมื่อไม่มี PostgreSQL) — รวม migrations บน PostgreSQL 16 จริงใน CI; ตัวเลขในเอกสารถูกตรวจโดย `test_readme_diagrams.py` |
+| unit + integration | `pytest -q` | 344 tests (1 skipped เมื่อไม่มี PostgreSQL) — รวม migrations บน PostgreSQL 16 จริงใน CI; ตัวเลขในเอกสารถูกตรวจโดย `test_readme_diagrams.py` |
 | surface | `test_route_surface.py` | route ใหม่/หาย หรือ route ที่เผื่อเปิดโดยไม่ต้องยืนยันตัวตน |
 | dependency hygiene | `pip check`, `npm audit --audit-level=moderate` | dependency ขัดกัน/CVE ระดับ moderate ขึ้นไป |
 | dashboard | `npm ci` → `npm run dashboard:test` → `npm run dashboard:build` | ตรรกะที่แตะ token/error code (`node --test`) + type check + bundle |
 | config | `python -m json.tool config/*.json`, `yaml.safe_load(infra/compose.yaml)`, `alembic upgrade head --sql` | ไฟล์ config/compose/migration ที่ parse ไม่ได้หรือ SQL ที่สร้างไม่ได้ |
-| smoke check กับ API จริง | `alembic upgrade head` → `scripts/smoke_check.py --base-url … --check-fail-closed --check-metrics --check-migrations` | สตาร์ท `uvicorn` บนพอร์ต 8000, รอ `/health/live`, ยิง HTTP จริงแล้วตัดสินจาก `ok` ใน JSON (ไม่ใช่แค่ process exit) — พิสูจน์ว่าเครื่องมือ operator ใช้ได้กับเซิร์ฟเวอร์จริง ไม่ใช่แค่ฟังก์ชันที่มีเทสต์; `tee` เก็บ JSON ไว้ใน log และ `trap` ปิดเซิร์ฟเวอร์เสมอ |
+| smoke check กับ API จริง | `alembic upgrade head` → `scripts/smoke_check.py --base-url … --check-fail-closed --check-metrics --check-migrations` | สตาร์ท `uvicorn` บนพอร์ต 8000, รอ `/health/live`, ยิง HTTP จริงแล้วตัดสินจาก `ok` ใน JSON (ไม่ใช่แค่ process exit) — พิสูจน์ว่าเครื่องมือ operator ใช้ได้กับเซิร์ฟเวอร์จริง ไม่ใช่แค่ฟังก์ชันที่มีเทสต์; job มี service `postgres` และ `redis` (`redis:7-alpine` ตัวเดียวกับ Compose, probe `redis-cli ping`) เพื่อให้ `/health/ready` เขียวจริง — `tee` เก็บ JSON ไว้ใน log และ `trap` ปิดเซิร์ฟเวอร์เสมอ; เมื่อไม่ผ่านจะพิมพ์ `::error` ต่อ check พร้อมท้าย log ของ uvicorn เพื่อให้รู้เหตุผลจากหน้า PR โดยไม่ต้องไล่ log ทั้งก้อน |
 | ไดอะแกรม/โครงสร้างเอกสาร | `test_docs_markdown.py` | ไดอะแกรม Mermaid ที่พังทุกไฟล์ใน `README.md` + `docs/*.md` (ชนิดที่รองรับ, `subgraph`/`end`, node ที่ไม่ถูกเชื่อม, participant), ลิงก์ที่ชี้ไฟล์/หัวข้อที่ไม่มี, ลิงก์ที่หลุดออกนอก repo, code fence ที่ไม่ปิด, หัวข้อซ้ำที่ทำให้ anchor กำกวม และหน้าใน `docs/` ที่ไม่มีใครลิงก์ถึง |
 | สคริปต์ `dev.sh` | `test_dev_script.py` | สคริปต์ shell ตัวเดียวที่ไม่มีเทสต์: ตรวจว่า parse ได้, ปฏิเสธเมื่อไม่ได้รันจาก root/ไม่มี `.env`/ไม่มี `docker`/ไม่มี Compose v2 (พร้อมข้อความที่บอกทางแก้), เตือนเมื่อ `.env` ไม่ใช่ mode 600, เรียกคำสั่ง `docker compose --env-file .env -f infra/compose.yaml up --build` ตรงตามเอกสาร, ส่ง `--detach`/`-d` ต่อโดยไม่ซ้ำ และ README อธิบายพฤติกรรมนั้นครบ |
 | สัญญาแดชบอร์ด ↔ API | `test_dashboard_endpoints.py` | ทุก path ที่แดชบอร์ดเรียก (`/api/v1/*`, `/health/*`, `/metrics`) ต้องมีจริงใน OpenAPI หรือเป็น endpoint ที่ตั้งใจให้เบราว์เซอร์เรียก, ทุก route ที่ตาราง §7 อ้างต้องถูกเรียกจริง (สองทาง), ทุก path ต้องถูก proxy ใน `vite.config.ts`, ไม่มี request ที่เขียนข้อมูล (`method`/POST/PATCH/DELETE) และ `VITE_API_PROXY_TARGET` ต้องตรงกับค่าใน compose |
