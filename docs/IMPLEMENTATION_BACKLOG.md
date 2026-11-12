@@ -178,6 +178,14 @@ the runbook documents. The README gained a seventeenth diagram: which series ans
 an incident, and what the build still does not have (no metrics backend, no retention, no alerting, no
 p95/p99). No exit row moves — the numbers exist, the backend that would keep them does not.
 
+Item 60 made that histogram prove itself. `--check-metrics` used to accept a scrape that merely declared
+the series; a histogram with `_count 0` says nothing and would have passed. The probe now sends one
+`GET /health/live` before scraping (the scrape is rendered before its own request is counted) and fails on
+`histogram_samples=0` with the reason in the detail. `LATENCY_METRIC` became a constant so the script, the
+page and the tests quote one name, and `test_runbook_claims.py` now checks that the page describes the probe
+the script actually runs, not a weaker one. Verified against a live local API: `histogram_samples=5`,
+`_sum 0.04711`, sane `le="0.05"` and `+Inf` buckets. No exit row moves.
+
 Batch 6 needs an owner input or the target machine, in this order:
 
 1. OIDC provider, client audience and credentials, then the browser login/session UI. The dashboard registry
