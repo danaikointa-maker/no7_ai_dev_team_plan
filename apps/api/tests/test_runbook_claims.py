@@ -13,10 +13,12 @@ from pathlib import Path
 
 from no7_api.auth import MAX_BEARER_TOKEN_LENGTH
 from no7_api.main import SECURITY_HEADERS
+from no7_api.metrics import DURATION_BUCKETS, STATUS_CLASSES
 from no7_api.rate_limit import DEFAULT_MAX_FAILURES, DEFAULT_WINDOW_SECONDS
 from no7_api.request_limits import MAX_REQUEST_BODY_BYTES
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
+README_PATH = REPO_ROOT / "README.md"
 RUNBOOK_PATH = REPO_ROOT / "docs" / "OPERATOR_RUNBOOK.md"
 SMOKE_CHECK_PATH = REPO_ROOT / "scripts" / "smoke_check.py"
 CODE = re.compile(r"`([a-z][a-z0-9]*(?:_[a-z0-9]+)*)`")
@@ -84,6 +86,25 @@ def test_the_runbook_names_every_security_header_the_api_sets() -> None:
     expected = [f"{name}: {value}" for name, value in SECURITY_HEADERS.items()]
     missing = [pair for pair in expected if pair not in text]
     assert not missing, f"headers missing from the runbook: {missing}"
+
+
+def test_the_runbook_quotes_the_real_duration_buckets() -> None:
+    text = runbook()
+
+    for bound in DURATION_BUCKETS:
+        label = f"{bound:g} s" if bound >= 1 else f"{bound * 1000:g} ms"
+        assert f"`{label}`" in text, f"the runbook does not quote the {label} bucket"
+    # The counts in the page are derived from the ladder, so a new bucket has to be documented.
+    assert "six classes × twelve lines" in text
+    assert len(STATUS_CLASSES) == 6
+    assert len(DURATION_BUCKETS) + 1 == 12
+
+
+def test_the_readme_names_the_metrics_the_runbook_documents() -> None:
+    text = README_PATH.read_text(encoding="utf-8")
+
+    missing = [name for name in smoke_check().EXPECTED_METRIC_NAMES if name not in text]
+    assert not missing, f"metrics missing from the README: {missing}"
 
 
 def test_the_metrics_the_runbook_lists_are_the_ones_scraped() -> None:

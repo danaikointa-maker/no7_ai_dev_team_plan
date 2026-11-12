@@ -190,8 +190,16 @@ curl -s http://127.0.0.1:8000/metrics
 | `no7_http_requests_total{class="2xx"}`, `4xx`, `5xx` | responses handled, by status class only (no paths, no addresses) |
 | `no7_auth_failures_total{code="…"}` | refusals by reason code — a jump in `invalid_identity_token` or `too_many_authentication_failures` is the first sign of a credential-stuffing attempt |
 | `no7_auth_failure_limiter{backend="redis"}`, `in_process` | which limiter this process uses (see the section above) |
+| `no7_http_request_duration_seconds_bucket{class="2xx",le="0.05"}` … `_sum` / `_count` | how long a response took, in a fixed ladder of buckets (5 ms … 10 s) and only by status class. This is the only latency signal in the build: `_count` is the number of timed responses and `_sum / _count` is their mean, so a class that stays in the slow buckets after a deploy is visible without reading the access log |
 
 `/metrics` is a plain text scrape, needs no credentials, and carries nothing request-specific by design.
+
+The histogram uses a **fixed** bucket ladder and the status class as its only label, so a scrape cannot
+grow with traffic: at most six classes × twelve lines (`5 ms`, `10 ms`, `25 ms`, `50 ms`, `100 ms`,
+`250 ms`, `500 ms`, `1 s`, `2.5 s`, `5 s`, `10 s`, `+Inf`) plus one `_sum` and one `_count` line each.
+A request whose duration was not measured is still counted by `no7_http_requests_total` but adds no
+histogram sample — a missing sample is better than an invented one. There is no percentile summary, no
+`_created` series and no exemplar, so read the buckets, not a p99 you did not compute.
 In `NO7_ENVIRONMENT=production` it answers **404** unless `NO7_METRICS_ENABLED=true`: decide who may scrape
 it before opening it. These counters are not shipped anywhere — there is still no metrics backend.
 

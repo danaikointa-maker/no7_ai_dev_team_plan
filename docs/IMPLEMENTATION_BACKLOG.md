@@ -166,6 +166,18 @@ makes that class of drift impossible: an "อ่านภาพที่ N" para
 a sixteenth diagram — which page is pinned to which artefact, and which pages are deliberately historical.
 No exit row moves; the page itself still says the sequence has never run.
 
+Item 59 gave the build its first latency signal. `/metrics` could say *what* failed but never *how slow*:
+the middleware already measured every request for the access log and then threw the number away. That
+measurement now fills `no7_http_request_duration_seconds`, a histogram with the status class as its only
+label and a fixed ladder of eleven buckets plus `+Inf` (5 ms … 10 s), so the series count is bounded at six
+classes × twelve lines and cannot grow with traffic. A request that was never timed still increments the
+counter but adds no histogram sample, and a negative measurement is clamped instead of skewing `_sum`.
+`--check-metrics` now expects the fourth series, the runbook table lists every bucket (compared with
+`DURATION_BUCKETS` by `test_runbook_claims.py`, arithmetic included) and the README must name every series
+the runbook documents. The README gained a seventeenth diagram: which series answers which question during
+an incident, and what the build still does not have (no metrics backend, no retention, no alerting, no
+p95/p99). No exit row moves — the numbers exist, the backend that would keep them does not.
+
 Batch 6 needs an owner input or the target machine, in this order:
 
 1. OIDC provider, client audience and credentials, then the browser login/session UI. The dashboard registry
