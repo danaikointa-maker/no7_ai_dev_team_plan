@@ -21,6 +21,35 @@ service as ready based on `/health/live` alone. The body stays coarse (it is una
 logged server-side as `dependency_unavailable dependency=<database|redis> error=<ExceptionClass>` — an
 exception class only, never the host, the DSN or a driver message.
 
+### Triage in one diagram
+
+Start from liveness, never from a guess. Every branch below names the artifact to read next; the
+codes are the fixed refusal codes the API returns, not driver messages.
+
+```mermaid
+flowchart TD
+    probe(["start at /health/live"]) --> live{"/health/live = alive"}
+    live -->|"no"| down["process is down: docker compose ps, then logs api"]
+    live -->|"yes"| ready{"/health/ready = 200"}
+    ready -->|"no: 503"| deps["read the dependencies map in the response body"]
+    deps --> dbdep["database unavailable: check NO7_DATABASE_HOST, NO7_DATABASE_PORT, NO7_DATABASE_NAME and logs postgres"]
+    deps --> redep["redis unavailable: logs redis; the limiter falls back and warns once a minute"]
+    ready -->|"yes"| smoke["run smoke_check.py --check-migrations, then --check-fail-closed"]
+    smoke --> refused{"did a protected route answer 2xx or an unknown code"}
+    refused -->|"yes"| stop["stop the bring-up: authentication is not being enforced"]
+    refused -->|"no"| bycode{"which refusal code came back"}
+    bycode -->|"identity_provider_not_configured"| idp["set NO7_OIDC_ISSUER, NO7_OIDC_AUDIENCE and NO7_OIDC_JWKS_URL, then restart"]
+    bycode -->|"database_not_configured"| nodb["set NO7_DATABASE_HOST, NO7_DATABASE_USER, NO7_DATABASE_PASSWORD, NO7_DATABASE_NAME: fail-closed is correct, not a bug"]
+    bycode -->|"invalid_identity_token"| badtok["expired token or wrong issuer and audience: watch no7_auth_failures_total"]
+    bycode -->|"too_many_authentication_failures"| throttle["wait for Retry-After, then check the auth_failure_limiter backend"]
+    bycode -->|"user_not_provisioned"| prov["provision_user.py --subject ... --email ... --display-name ..."]
+    idp --> done(["grep the request id, then re-run the smoke check"])
+    nodb --> done
+    badtok --> done
+    throttle --> done
+    prov --> done
+```
+
 ### One-command smoke check
 
 ```bash

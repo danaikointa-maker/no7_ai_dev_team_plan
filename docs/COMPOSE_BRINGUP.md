@@ -7,6 +7,27 @@ This page is the copy-paste sequence for starting the development stack on the a
 3. `scripts/smoke_check.py --check-migrations` (run inside the api container: proves readiness and that the
    schema is at head, with the container's own database settings).
 
+The same order as a diagram — every "no" branch sends you back to the failing gate, never past it:
+
+```mermaid
+flowchart TD
+    pre["Preconditions: .env with NO7_POSTGRES_PASSWORD, docker group, ssh tunnel"] --> up["1. docker compose up -d"]
+    up --> healthy{"postgres and redis healthy"}
+    healthy -->|"no"| logs1["logs postgres and logs redis, then up -d again"]
+    healthy -->|"yes"| migrated{"migrate exited 0"}
+    migrated -->|"no"| fixmig["read logs migrate: fix the migration or the connection, never skip the gate"]
+    migrated -->|"yes"| ready2{"api /health/ready = 200"}
+    ready2 -->|"no"| fixapi["the dependencies map names the failing dependency"]
+    ready2 -->|"yes"| head["2. alembic current = 20261110_06_optional_audit_actor"]
+    head --> smoke2["3. smoke_check.py --check-migrations inside the api container"]
+    smoke2 --> dash2["4. dashboard on 5173 shows the same readiness"]
+    dash2 --> evidence["6. save the evidence file outside Git"]
+    evidence --> row["only then update the exit-checklist row in PHASE_2_REPORT.md"]
+    logs1 --> healthy
+    fixmig --> migrated
+    fixapi --> ready2
+```
+
 **Status: not executed anywhere yet.** The development sandbox this repository was built in has no Docker
 daemon, no Compose plugin and no PostgreSQL 16 server, so neither the stack nor this sequence has ever been
 run, and the api image was never built either — including the copy of `scripts/smoke_check.py` that §3
