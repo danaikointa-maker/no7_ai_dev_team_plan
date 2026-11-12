@@ -4,8 +4,8 @@ from pathlib import Path
 from typing import Annotated, Any
 
 import asyncpg
-from fastapi import Depends, FastAPI, Request, status
-from fastapi.responses import JSONResponse
+from fastapi import Depends, FastAPI, HTTPException, Request, status
+from fastapi.responses import JSONResponse, Response
 from redis.asyncio import Redis
 
 from no7_api import __version__
@@ -16,6 +16,7 @@ from no7_api.auth import (
     oidc_is_configured,
 )
 from no7_api.contracts import load_team_config
+from no7_api.metrics import metrics
 from no7_api.models import User
 from no7_api.platform import router as platform_router
 from no7_api.projects import router as projects_router
@@ -117,6 +118,18 @@ def docs_enabled(settings: Any | None = None) -> bool:
 
 
 _DOCS_URL = "/docs" if docs_enabled() else None
+
+
+def metrics_enabled(settings: Any | None = None) -> bool:
+    """`/metrics` follows the same rule as the docs: off in production unless forced on.
+
+    The body is aggregate counters only (no paths, addresses or tokens), but a production deployment
+    should still decide deliberately who can scrape it, so the default stays closed there.
+    """
+    resolved = settings if settings is not None else get_settings()
+    if resolved.metrics_enabled is not None:
+        return resolved.metrics_enabled
+    return resolved.environment.strip().lower() not in PRODUCTION_ENVIRONMENTS
 
 
 app = FastAPI(
@@ -229,6 +242,19 @@ async def readiness() -> JSONResponse:
         "dependencies": dependencies,
     }
     return JSONResponse(body, status_code=code)
+
+
+@app.get("/metrics", include_in_schema=False)
+async def prometheus_metrics() -> Response:
+    """Aggregate counters in Prometheus text format, or 404 when metrics are not enabled."""
+    if not metrics_enabled():
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND)
+    metrics.set_gauge(
+        "no7_auth_failure_limiter",
+        {"backend": limiter_backend()},
+        1,
+    )
+    return Response(content=metrics.render(), media_type="text/plain; version=0.0.4; charset=utf-8")
 
 
 @app.get("/api/v1/status", tags=["system"])

@@ -13,6 +13,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from no7_api.database import get_db_session
+from no7_api.metrics import metrics
 from no7_api.models import User
 from no7_api.rate_limit import (
     FailureLimiter,
@@ -123,6 +124,8 @@ def _auth_failure(
     # The request id joins this line to the access log for the same request, so an operator given a
     # request id can find out why it was refused. The token, subject and claims never appear.
     request_id = current_request_id()
+    # The reason code is a constant from this module, so the series stays bounded.
+    metrics.record_auth_failure(code)
     auth_logger.warning(
         "authentication_failed code=%s status=%s request_id=%s",
         code,
