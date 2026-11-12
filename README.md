@@ -4,8 +4,8 @@
 วันนี้โปรเจกต์นี้มี **registry ของ tenant/project, RBAC/OIDC แบบ fail-closed, audit log, แดชบอร์ดผู้ดูแล, failure limiter ที่ใช้ Redis ได้ และ `/metrics`** ที่รันและทดสอบได้จริงในเครื่อง
 แต่ยัง **ไม่ใช่** ระบบที่ติดตั้งเสร็จแล้ว: ยังไม่มี worker/orchestration, ยังไม่มีหน้า login และยังไม่ได้ยืนยัน Compose บนเครื่องเป้าหมาย
 
-> ทุกอย่างที่ไฟล์นี้อ้างว่าทำแล้ว ตรวจสอบได้ด้วยคำสั่งในหัวข้อ [การทดสอบและ CI](#11-การทดสอบและ-ci)
-> รายการในหัวข้อ [ข้อจำกัดที่ยังไม่ปิด](#14-ข้อจำกัดที่ยังไม่ปิด-do-not-claim) คือสิ่งที่ **ยังไม่ได้ทำ** — กรุณาอย่าถือว่ามี
+> ทุกอย่างที่ไฟล์นี้อ้างว่าทำแล้ว ตรวจสอบได้ด้วยคำสั่งในหัวข้อ [การทดสอบและ CI](#12-การทดสอบและ-ci)
+> รายการในหัวข้อ [ข้อจำกัดที่ยังไม่ปิด](#16-ข้อจำกัดที่ยังไม่ปิด-do-not-claim) คือสิ่งที่ **ยังไม่ได้ทำ** — กรุณาอย่าถือว่ามี
 
 ## สารบัญ
 1. [เริ่มเร็ว (5 นาที)](#1-เริ่มเร็ว-5-นาที)
@@ -17,14 +17,17 @@
 7. [แดชบอร์ด](#7-แดชบอร์ด)
 8. [สคริปต์สำหรับ operator](#8-สคริปต์สำหรับ-operator)
 9. [การติดตั้ง](#9-การติดตั้ง)
-10. [วิธีใช้งาน (walkthrough)](#10-วิธีใช้งาน-walkthrough)
-11. [การทดสอบและ CI](#11-การทดสอบและ-ci)
-12. [ความปลอดภัย](#12-ความปลอดภัย)
-13. [แก้ปัญหาที่พบบ่อย](#13-แก้ปัญหาที่พบบ่อย)
-14. [ข้อจำกัดที่ยังไม่ปิด (do not claim)](#14-ข้อจำกัดที่ยังไม่ปิด-do-not-claim)
-15. [เอกสารในโปรเจกต์](#15-เอกสารในโปรเจกต์)
-16. [แผนงานต่อไป](#16-แผนงานต่อไป)
-17. [การร่วมพัฒนาและสัญญาอนุญาต](#17-การร่วมพัฒนาและสัญญาอนุญาต)
+10. [โทโพโลยีของ Compose](#10-โทโพโลยีของ-compose)
+11. [วิธีใช้งาน (walkthrough)](#11-วิธีใช้งาน-walkthrough)
+12. [การทดสอบและ CI](#12-การทดสอบและ-ci)
+13. [ด่านคุณภาพที่บังคับใน CI](#13-ด่านคุณภาพที่บังคับใน-ci)
+14. [ความปลอดภัย](#14-ความปลอดภัย)
+15. [แก้ปัญหาที่พบบ่อย](#15-แก้ปัญหาที่พบบ่อย)
+16. [ข้อจำกัดที่ยังไม่ปิด (do not claim)](#16-ข้อจำกัดที่ยังไม่ปิด-do-not-claim)
+17. [เอกสารในโปรเจกต์](#17-เอกสารในโปรเจกต์)
+18. [สถานะ ADR](#18-สถานะ-adr)
+19. [แผนงานต่อไป](#19-แผนงานต่อไป)
+20. [การร่วมพัฒนาและสัญญาอนุญาต](#20-การร่วมพัฒนาและสัญญาอนุญาต)
 
 ---
 
@@ -300,7 +303,46 @@ docker compose -f infra/compose.yaml --env-file .env exec -T api alembic upgrade
 
 head ปัจจุบัน: `20261110_06_optional_audit_actor` — ถ้า `alembic heads` ให้มากกว่าหนึ่ง head ให้หยุดและแก้ก่อน อย่ารัน `upgrade` มั่ว
 
-## 10. วิธีใช้งาน (walkthrough)
+## 10. โทโพโลยีของ Compose
+
+```
+host: Linux VM (Proxmox guest) — ไม่ผูกกับ 0.0.0.0
+network: no7-private (bridge) + named volumes
+
+postgres:16  ──healthcheck pg_isready──►  พร้อมก่อนทุกคน
+redis:7      ──healthcheck redis-cli───►  พร้อมก่อน api
+migrate      ── alembic upgrade head ──►  จบแล้ว api จึงเริ่ม (service_completed_successfully)
+api :8000    ── healthcheck /health/ready ─► dashboard จึงเริ่ม
+dashboard    ── VITE_API_PROXY_TARGET=http://api:8000
+             proxy:  /api  → api:8000 ,  /health → api:8000
+
+เปิดออก host เฉพาะ:  127.0.0.1:8000 (api),  127.0.0.1:5173 (dashboard)
+```
+
+**ลำดับ bring-up ที่ compose บังคับไว้แล้ว**
+1. `postgres` และ `redis` ขึ้นก่อน (มี healthcheck ทั้งคู่)
+2. `migrate` รัน `alembic upgrade head` แล้วจบ — `api` จะเริ่มเมื่อ `service_completed_successfully`
+3. `api` ต้องผ่าน healthcheck `/health/ready` ก่อน
+4. `dashboard` เริ่มหลัง `api` healthy และ proxy `/api`, `/health` ไปที่ `api:8000`
+
+**สิ่งที่ compose ไม่ได้ให้**: TLS, reverse proxy, metrics backend, log shipping, backup อัตโนมัติ — ทั้งหมดยังเป็นงานที่ต้องทำบนเครื่องเป้าหมาย (ดู [ข้อจำกัด](#16-ข้อจำกัดที่ยังไม่ปิด-do-not-claim))
+
+**ชีวิตของคำขอหนึ่งครั้งบนแดชบอร์ด (operator registry)**
+
+```
+ผู้ใช้วาง token ──► applyToken() ──► bearerHeaders() ตรวจ/ตัด "Bearer " ซ้ำ, ว่าง = ไม่ยิง request
+                                        │
+                                        ▼
+                     GET /api/v1/platform/tenants?limit=100&status=…   (เฉพาะตอนกดปุ่ม)
+                                        │
+              ┌─────────────────────────┼──────────────────────────┐
+              ▼                         ▼                          ▼
+        2xx → registryRows(body)   4xx/5xx → detailFrom(body)    network/JSON พัง
+        + GET /api/v1/me            + requestIdFrom(headers)     → "network_error"
+        + GET /api/v1/projects      (ไม่มีตารางว่างแทน error)
+```
+
+## 11. วิธีใช้งาน (walkthrough)
 
 1. **ตั้ง OIDC** (เมื่อมี IdP แล้ว) — ใส่ `NO7_OIDC_ISSUER`, `NO7_OIDC_AUDIENCE`, `NO7_OIDC_JWKS_URL` แล้วรีสตาร์ท API; startup log จะบอกว่าตั้งครบหรือไม่ (ไม่พิมพ์ค่าจริง)
 2. **Provision บัญชี** — `scripts/provision_user.py --subject … --email … --display-name …`; ให้สิทธิ์แพลตฟอร์มด้วย `--promote` เฉพาะคนที่ควรเป็น `super_admin`
@@ -308,7 +350,7 @@ head ปัจจุบัน: `20261110_06_optional_audit_actor` — ถ้า 
 4. **เพิ่มสมาชิก** — `POST /api/v1/tenants/{id}/members` ด้วย role `owner`/`admin`/`member`
 5. **สร้างโปรเจกต์** — `POST /api/v1/projects` (ต้องเป็นสมาชิก tenant) แล้วเพิ่ม project members ตาม role
 6. **ตรวจย้อนหลัง** — `GET /api/v1/tenants/{id}/audit?since=…&until=…` หรือเปิดแผง registry ในแดชบอร์ด
-7. **เฝ้าระวัง** —  scrape `/metrics` (หรือดูด้วยตา) และรัน `scripts/smoke_check.py --check-fail-closed` หลัง deploy ทุกครั้ง
+7. **เฝ้าระวัง** — scrape `/metrics` (หรือดูด้วยตา) และรัน `scripts/smoke_check.py --check-fail-closed` หลัง deploy ทุกครั้ง
 
 ตัวอย่างด้วย curl (ต้องมี token จาก IdP จริง):
 
@@ -318,7 +360,7 @@ curl -fsS -H "Authorization: Bearer $TOKEN" http://127.0.0.1:8000/api/v1/me
 curl -fsS -H "Authorization: Bearer $TOKEN" "http://127.0.0.1:8000/api/v1/platform/tenants?status=suspended"
 ```
 
-## 11. การทดสอบและ CI
+## 12. การทดสอบและ CI
 
 ```bash
 # backend
@@ -338,7 +380,19 @@ npm audit --audit-level=moderate
 CI (`.github/workflows/ci.yml`) มี 2 job: `python` (PostgreSQL 16 service + lint + pytest) และ `dashboard` (`npm ci` → `npm audit` → `dashboard:test` → build)
 ชุดทดสอบครอบ: OIDC verification และรหัสปฏิเสธ, tenant/project isolation, RBAC, last-owner guard, audit windows (รวมขอบ), pagination bounds, provisioning rules, redaction, request context, migrations บน PostgreSQL จริง, smoke check (fail-closed + metrics + dashboard), Redis limiter (fake client), `/metrics`, audit-age, **พื้นผิว API ที่ถูก pin ไว้** (28 route + เฉพาะ 3 เส้นทางที่ตอบได้โดยไม่ต้องมี credential) และตัวช่วยของแดชบอร์ด
 
-## 12. ความปลอดภัย
+## 13. ด่านคุณภาพที่บังคับใน CI
+
+| ด่าน | คำสั่ง | จับอะไร |
+| --- | --- | --- |
+| lint | `ruff check apps/api scripts` | import/รูปแบบ/ชื่อที่ผิด (รวม E501 100 คอลัมน์ ซึ่งเข้มกับข้อความไทยผสมอังกฤษ) |
+| format | `ruff format --check apps/api scripts` | ไฟล์ที่ไม่ได้ format (บังคับให้ diff ไม่ปนเรื่องจัดหน้า) |
+| unit + integration | `pytest -q` | 205 passed, 1 skipped — รวม migrations บน PostgreSQL 16 จริงใน CI |
+| surface | `test_route_surface.py` | route ใหม่/หาย หรือ route ที่เผื่อเปิดโดยไม่ต้องยืนยันตัวตน |
+| dependency hygiene | `pip check`, `npm audit --audit-level=moderate` | dependency ขัดกัน/CVE ระดับ moderate ขึ้นไป |
+| dashboard | `npm ci` → `npm run dashboard:test` → `npm run dashboard:build` | ตรรกะที่แตะ token/error code (`node --test`) + type check + bundle |
+| config | `python -m json.tool config/*.json`, `yaml.safe_load(infra/compose.yaml)`, `alembic upgrade head --sql` | ไฟล์ config/compose/migration ที่ parse ไม่ได้หรือ SQL ที่สร้างไม่ได้ |
+
+## 14. ความปลอดภัย
 
 บังคับใช้จริงใน build นี้:
 - **Fail-closed identity** — ไม่ตั้ง OIDC = ปฏิเสธ (503) ไม่ใช่ปล่อยผ่าน; token ผิด = 401; ไม่ provision = 403
@@ -357,7 +411,7 @@ CI (`.github/workflows/ci.yml`) มี 2 job: `python` (PostgreSQL 16 service + 
 - **Secrets** — `.env` ไม่ถูกคอมมิต, CLI ไม่รับ/ไม่พิมพ์ token, dump อยู่ใน `/backups/` ที่ถูก ignore
 - **Dashboard token** — memory-only ตามหัวข้อ [แดชบอร์ด](#7-แดชบอร์ด)
 
-## 13. แก้ปัญหาที่พบบ่อย
+## 15. แก้ปัญหาที่พบบ่อย
 
 | อาการ | สาเหตุ | ทางแก้ |
 | --- | --- | --- |
@@ -372,7 +426,7 @@ CI (`.github/workflows/ci.yml`) มี 2 job: `python` (PostgreSQL 16 service + 
 | `npm run build` ฟ้อง `tsc: not found` | ยังไม่ได้ติดตั้ง dependency (npm workspace) | `npm ci` ที่ root ก่อน |
 | `pytest` เห็น `ModuleNotFoundError: no7_api` | ไม่ได้ใส่ `PYTHONPATH` | `PYTHONPATH=apps/api .venv/bin/python -m pytest -q` |
 
-## 14. ข้อจำกัดที่ยังไม่ปิด (do not claim)
+## 16. ข้อจำกัดที่ยังไม่ปิด (do not claim)
 
 - **OIDC จริง + หน้า login/session** — ไม่มี IdP ที่ตั้งค่าแล้ว ไม่มีหน้า login; การวาง token เองเป็นขั้นตอน manual
 - **Worker/orchestration** — ยังไม่มี task queue, model routing, skills, memory, approvals, event ingestion
@@ -387,7 +441,7 @@ CI (`.github/workflows/ci.yml`) มี 2 job: `python` (PostgreSQL 16 service + 
   แบบอ่านอย่างเดียวเพื่อให้เจ้าของระบบใช้ตัดสินใจ (ต้องมีคำอนุมัติก่อนจึงจะเขียนโค้ดลบ)
 - **Postgres-only** — แอปรันกับ SQLite ไม่ได้ (tests ใช้ SQLite แต่ runtime ต้อง PostgreSQL)
 
-## 15. เอกสารในโปรเจกต์
+## 17. เอกสารในโปรเจกต์
 
 | ไฟล์ | เนื้อหา |
 | --- | --- |
@@ -403,7 +457,20 @@ CI (`.github/workflows/ci.yml`) มี 2 job: `python` (PostgreSQL 16 service + 
 | `docs/DEV_DATABASE_BACKUP.md` | backup/verify/restore สำหรับ development เท่านั้น พร้อม safety gate |
 | `docs/PROJECT_ONBOARDING.md` | ขอบเขตของ onboarding ที่มีอยู่ (read-only) |
 
-## 16. แผนงานต่อไป
+## 18. สถานะ ADR
+
+ทุกฉบับใน `docs/ARCHITECTURE_DECISIONS.md` ยังเป็น **Proposed** — ข้อเสนอ ADR จะเปลี่ยนเป็น Accepted เมื่อเจ้าของระบบยืนยัน target/security/operation requirements
+
+| ADR | หัวข้อ | สถานะ | สิ่งที่ต้องตัดสิน |
+| --- | --- | --- | --- |
+| ADR-001 | Backend API และ orchestration | Proposed | รูปแบบ orchestration และขอบเขตของ worker |
+| ADR-002 | Durable data กับ queue/event transport | Proposed | PostgreSQL + Redis พอหรือต้องมี event bus |
+| ADR-003 | Dashboard และ Virtual Office | Proposed | ขอบเขต visualization เทียบกับข้อมูลจริง |
+| ADR-004 | Authentication, RBAC และ tenant/project boundary | Proposed | IdP จริง, ใครเป็น super admin, นิยามขอบเขต tenant |
+| ADR-005 | Worker runtime และ execution safety | Proposed | sandbox/คำสั่งที่อนุญาต, นโยบาย shell/deploy |
+| ADR-006 | Audit retention และการลบประวัติ | Proposed | ระยะเก็บ, ผู้อนุมัติ, export/checksum, การรายงานผล, ข้อผูกพันทางกฎหมาย |
+
+## 19. แผนงานต่อไป
 
 ลำดับถัดไปต้องรอ **owner input หรือเครื่องเป้าหมาย** (รายละเอียดใน `docs/IMPLEMENTATION_BACKLOG.md`):
 
@@ -414,9 +481,9 @@ CI (`.github/workflows/ci.yml`) มี 2 job: `python` (PostgreSQL 16 service + 
 
 **คำถามที่รอเจ้าของระบบ (ADR-006):** เก็บ audit นานเท่าใดนับจากอะไร · ใครอนุมัติการลบ · เก็บสำเนา/checksum ก่อนลบหรือไม่ และเก็บที่ใด · จะรายงานผลการลบอย่างไรให้ตรวจย้อนกลับได้ · มีข้อผูกพันทางกฎหมาย/สัญญาเรื่องระยะเก็บหรือไม่
 
-## 17. การร่วมพัฒนาและสัญญาอนุญาต
+## 20. การร่วมพัฒนาและสัญญาอนุญาต
 
 - ทำงานบน branch แยกต่อหนึ่งงาน → เปิด PR → CI ต้องเขียวก่อน merge; PR/คอมมิต/เอกสารเป็นภาษาไทย
 - ทุกครั้งที่ปิดงานหนึ่ง ให้ระบุด้วยว่า **ยังไม่ปิดแถวใด** ของ checklist (เช่น `Real OIDC issuer and browser sign-in — Not done`)
-- ห้ามอ้างว่าอะไร "เสร็จ" โดยไม่มีคำสั่งหรือหลักฐานที่รันได้ในหัวข้อ [การทดสอบและ CI](#11-การทดสอบและ-ci)
+- ห้ามอ้างว่าอะไร "เสร็จ" โดยไม่มีคำสั่งหรือหลักฐานที่รันได้ในหัวข้อ [การทดสอบและ CI](#12-การทดสอบและ-ci)
 - สัญญาอนุญาต: **GNU GPL v3** (ดู `LICENSE`)
