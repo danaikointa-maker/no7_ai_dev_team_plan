@@ -5,7 +5,7 @@ import argparse
 import sys
 from pathlib import Path
 
-from no7_api.db_maintenance import create_backup, restore_backup, verify_backup
+from no7_api.db_maintenance import audit_age, create_backup, restore_backup, verify_backup
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -35,6 +35,17 @@ def build_parser() -> argparse.ArgumentParser:
         "--confirm-database",
         help="must exactly match 'no7' to authorize a destructive dev-database restore",
     )
+
+    age = commands.add_parser(
+        "audit-age",
+        help="read-only count of audit rows older than a cutoff (no rows are deleted or printed)",
+    )
+    age.add_argument(
+        "--older-than-days",
+        type=int,
+        default=365,
+        help="cutoff in days, at least 1 (default: 365)",
+    )
     return parser
 
 
@@ -45,6 +56,18 @@ def main(argv: list[str] | None = None) -> int:
             path = create_backup(args.output)
             print(f"Development database backup created: {path}")
             print("This file may contain personal/project data; keep it private and out of Git.")
+            return 0
+
+        if args.command == "audit-age":
+            report = audit_age(older_than_days=args.older_than_days)
+            print(
+                "audit_logs: "
+                f"total={report['total']} "
+                f"older_than_days={report['older_than_days']} "
+                f"older_than_cutoff={report['older_than_cutoff']} "
+                f"oldest={report['oldest']} newest={report['newest']}"
+            )
+            print("Read-only: nothing was deleted. See docs/ARCHITECTURE_DECISIONS.md (ADR-006).")
             return 0
 
         if args.command == "verify":

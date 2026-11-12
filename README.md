@@ -31,7 +31,7 @@
 | คำถาม | คำตอบสั้น ๆ |
 | --- | --- |
 | นี่คืออะไร | ฐานราก (foundation) ของแพลตฟอร์มจัดการหลายโปรเจกต์ + ทีม AI: identity, tenant/workspace, project registry, สิทธิ์, audit, dashboard และเครื่องมือ operator |
-| สถานะ | Phase 1 foundation เสร็จ + Phase 2 ส่วน registry/RBAC/OIDC/audit เสร็จและทดสอบในเครื่อง (194 tests) |
+| สถานะ | Phase 1 foundation เสร็จ + Phase 2 ส่วน registry/RBAC/OIDC/audit เสร็จและทดสอบในเครื่อง (196 tests) |
 | ยังไม่มีอะไร | worker/orchestration, หน้า login/session, Compose ที่ยืนยันแล้วบน Proxmox, TLS/reverse proxy, metrics, RLS, retention |
 | รันที่ไหนได้ | Linux VM (แนะนำ); ทุกพอร์ตผูกกับ loopback เท่านั้น — **ห้ามเปิดสู่อินเทอร์เน็ต** |
 | ภาษา | เอกสาร/คอมมิต/PR เป็นภาษาไทย; โค้ด ตัวแปร และชื่อฟังก์ชันเป็นภาษาอังกฤษ |
@@ -200,6 +200,9 @@ PYTHONPATH=apps/api .venv/bin/python scripts/onboard_project.py --repository /pa
 
 # 5) backup/verify/restore ฐานข้อมูล development เท่านั้น
 PYTHONPATH=apps/api .venv/bin/python scripts/db_maintenance.py backup
+
+# 6) audit มีอยู่มากแค่ไหน (อ่านอย่างเดียว ไม่ลบ) — ใช้ประกอบการตัดสินใจ ADR-006
+PYTHONPATH=apps/api .venv/bin/python scripts/db_maintenance.py audit-age --older-than-days 365
 ```
 
 `smoke_check.py` พิมพ์ JSON หนึ่งก้อนและ exit `1` เมื่อมีข้อใดผิด:
@@ -290,7 +293,7 @@ curl -fsS -H "Authorization: Bearer $TOKEN" "http://127.0.0.1:8000/api/v1/platfo
 python3 -m venv .venv && .venv/bin/pip install -r requirements-dev.lock
 .venv/bin/python -m ruff check apps/api scripts
 .venv/bin/python -m ruff format --check apps/api scripts
-.venv/bin/python -m pytest -q          # 194 passed, 1 skipped
+.venv/bin/python -m pytest -q          # 196 passed, 1 skipped
 .venv/bin/python -m pip check
 
 # dashboard (dependency อยู่ที่ root เพราะเป็น npm workspace)
@@ -330,8 +333,10 @@ CI (`.github/workflows/ci.yml`) มี 2 job: `python` (PostgreSQL 16 service + 
 - **Distributed rate limiter ที่พิสูจน์กับ Redis จริง** — โค้ด Redis มีแล้วและถูกเลือกอัตโนมัติเมื่อตั้ง
   `NO7_REDIS_URL` แต่ทดสอบด้วย fake client เท่านั้น (sandbox ไม่มี Redis) — บนเครื่องเป้าหมายต้องดูบรรทัด
   `auth_failure_limiter backend=redis` ก่อนเชื่อว่าขีดจำกัดใช้ร่วมกันจริง
-- **TLS/reverse proxy, metrics backend/log shipping, DB RLS, audit retention (ADR-006)** — ยังไม่มี (`/metrics`
-  มี endpoint แล้ว แต่ยังไม่มีตัวเก็บ/scrape จริง และไม่มี log shipping)
+- **TLS/reverse proxy, metrics backend/log shipping, DB RLS** — ยังไม่มี (`/metrics` มี endpoint แล้ว แต่ยังไม่มี
+  ตัวเก็บ/scrape จริง และไม่มี log shipping)
+- **Audit retention (ADR-006)** — ยังเป็น *Proposed*: ระบบยังไม่มีโค้ดลบ/prune เลย มีเพียงรายงาน `audit-age`
+  แบบอ่านอย่างเดียวเพื่อให้เจ้าของระบบใช้ตัดสินใจ (ต้องมีคำอนุมัติก่อนจึงจะเขียนโค้ดลบ)
 - **Postgres-only** — แอปรันกับ SQLite ไม่ได้ (tests ใช้ SQLite แต่ runtime ต้อง PostgreSQL)
 
 ## 13. เอกสารในโปรเจกต์
