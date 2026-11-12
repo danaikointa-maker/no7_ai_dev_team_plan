@@ -186,6 +186,12 @@ panel is loaded by the same token and stays empty-with-a-reason until one is acc
 is possible yet, so these two panels are the whole dashboard scope on the target. The readiness panel re-checks every 30 seconds and prints the time of its last read, so a
 dependency that recovers shows up without a reload.
 
+The metrics panel reads `/metrics` through the same proxy on every refresh: the `2xx/4xx/5xx`
+counters, the limiter backend and one row per status class with `_sum / _count` as the mean and the
+first bucket that holds every sample as the upper bound. `NO7_ENVIRONMENT=development` in this file
+keeps the scrape open on purpose; if it answers 404 the panel says the scrape is closed instead of
+drawing zeros, so a production default is never mistaken for "no traffic".
+
 ## 5. Stop or reset
 
 ```bash

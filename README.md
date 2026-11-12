@@ -49,7 +49,7 @@ PYTHONPATH=apps/api .venv/bin/python scripts/smoke_check.py \
 
 # 4) ทดสอบ
 .venv/bin/python -m pytest -q                    # 285 tests, 1 skipped without PostgreSQL
-npm run dashboard:test                           # 8 tests
+npm run dashboard:test                           # 17 tests
 ```
 
 ยังไม่มีฐานข้อมูลในโหมดนี้: `/health/ready` จะ `503` และเส้นทางที่ต้องยืนยันตัวตนจะตอบ `503 database_not_configured`
@@ -213,7 +213,7 @@ apps/api/                 FastAPI service
 apps/dashboard/           React + Vite
   src/App.tsx               สามแผง: readiness, operator registry, projects
   src/operator.ts           helper บริสุทธิ์ที่ทดสอบได้ (header, error code, query, request id, identity)
-  src/operator.test.ts      node --test (8 tests)
+  src/operator.test.ts      node --test (17 tests รวม src/metrics.test.ts)
 infra/compose.yaml        dev topology: postgres, redis, migrate, api, dashboard (loopback เท่านั้น)
 infra/migrations/         Alembic (head 20261110_06_optional_audit_actor)
 config/team.example.yaml  ตัวอย่าง team config (validator ทดสอบได้, ยังไม่ใช่ runtime config จริง)
@@ -295,6 +295,33 @@ erDiagram
 | Readiness | `/health/live`, `/health/ready`, `/api/v1/status` ทุก 30 วินาที | แสดง dependency ตามที่ API บอก; ค่าที่ไม่รู้จักเป็น `UNKNOWN` ไม่ใช่ `OK` |
 | Operator registry | `GET /api/v1/platform/tenants?limit=…&status=…` | ต้องวาง bearer token; เลือกสถานะ `active`/`suspended` ได้ |
 | Projects | `GET /api/v1/projects?limit=50` | ใช้ token ตัวเดียวกัน แสดงเฉพาะที่ token นั้นมองเห็น |
+| Metrics | `GET /metrics` (Prometheus text) ทุกรอบเดียวกับ readiness | ไม่ต้องใช้ token; อ่านเฉพาะ 4 ซีรีส์ที่ API เปล่งจริง — 404 ใน production แสดงว่า "ปิด scrape" ไม่ใช่เลขศูนย์, ค่าเฉลี่ยคือ `_sum / _count`, "ขอบบนที่วัดได้" คือ bucket แรกที่ใส่ sample ครบทุกตัว (`+Inf` แปลว่ามีคำขอหลุดบันได) และไม่มี p95/p99 ที่ไม่ได้คำนวณ |
+
+**ภาพที่ 5 — แผงทั้งหมดบนหน้าเดียว: แผงไหนเรียก endpoint ไหน และอะไรที่ยังไม่มี**
+
+```mermaid
+flowchart LR
+    browser["เบราว์เซอร์ operator"] -->|"relative path เท่านั้น"| vite["Vite: proxy /api /health /metrics"]
+    vite --> panels["แผงใน App.tsx"]
+    panels --> ready["Readiness: /health/live + /health/ready<br/>UNKNOWN ไม่ใช่ OK"]
+    panels --> runtime["Runtime cards: /api/v1/status<br/>agent_execution ยัง disabled"]
+    panels --> metrics["Metrics: /metrics<br/>404 = ปิด scrape ใน production"]
+    panels --> token["แผงที่ต้องใช้ token (เก็บใน memory เท่านั้น)"]
+    panels --> activity["Recent activity<br/>ยังไม่มี event pipeline: NOT CONFIGURED"]
+    token --> registry["GET /api/v1/platform/tenants<br/>super admin เท่านั้น"]
+    token --> projects["GET /api/v1/projects<br/>เฉพาะที่ token นี้มองเห็น"]
+    token --> me["GET /api/v1/me<br/>บอกว่า token นี้เป็นใคร"]
+    ready --> api["FastAPI :8000"]
+    runtime --> api
+    metrics --> api
+    registry --> api
+    projects --> api
+    me --> api
+```
+
+อ่านภาพที่ 5: แผง readiness, runtime และ metrics ไม่ต้องใช้ token จึงทำงานได้แม้ยังไม่มี IdP — และเป็นส่วนที่
+บอกได้ว่า stack ยังดีอยู่ไหม ส่วนแผง registry/projects/`/api/v1/me` ต้องมี token ที่ถูกต้อง และเมื่อถูกปฏิเสธ
+จะแสดงรหัสของ API ตรง ๆ ไม่ใช่ตารางว่าง กล่อง activity ยังเป็น `NOT CONFIGURED` เพราะบิลด์นี้ยังไม่มี event pipeline
 
 **กติกาของ token ในแดชบอร์ด (สำคัญ)**
 - อยู่ในหน่วยความจำของ component เท่านั้น: ไม่เขียน `localStorage`/`sessionStorage`/cookie, ไม่ขึ้นใน URL, ไม่แสดงบนจอ, ไม่ถูก log
@@ -306,7 +333,7 @@ erDiagram
 
 ## 8. สคริปต์สำหรับ operator
 
-**ภาพที่ 5 — เลือกสคริปต์ให้ตรงกับงาน (อ่านอย่างเดียว: smoke check, `--list`, onboard, audit-age; ที่เหลือเขียนข้อมูลหรือไฟล์)**
+**ภาพที่ 6 — เลือกสคริปต์ให้ตรงกับงาน (อ่านอย่างเดียว: smoke check, `--list`, onboard, audit-age; ที่เหลือเขียนข้อมูลหรือไฟล์)**
 
 ```mermaid
 flowchart TD
@@ -353,7 +380,7 @@ PYTHONPATH=apps/api .venv/bin/python scripts/db_maintenance.py audit-age --older
 (ค่าเริ่มต้น `backups/no7-<UTC timestamp>.dump`) — `test_operator_surface.py` ตรวจว่าทุกธงที่เอกสาร
 บอกให้ใช้มีอยู่จริงในสคริปต์ และทุกธงในสคริปต์มีที่ไหนสักแห่งในเอกสารที่บอกวิธีใช้
 
-**ภาพที่ 6 — สำรอง → ตรวจ → กู้: จุดที่หยุดได้ และจุดที่ไม่มีการย้อนกลับ**
+**ภาพที่ 7 — สำรอง → ตรวจ → กู้: จุดที่หยุดได้ และจุดที่ไม่มีการย้อนกลับ**
 
 ```mermaid
 flowchart TD
@@ -373,11 +400,11 @@ flowchart TD
     record --> done2(["ปิดงานได้"])
 ```
 
-อ่านภาพที่ 6: มีสองจุดที่ **หยุดได้ฟรี** (ตรวจ dump, และ `restore` แบบไม่ใส่ `--apply`) และมีจุดเดียวที่
+อ่านภาพที่ 7: มีสองจุดที่ **หยุดได้ฟรี** (ตรวจ dump, และ `restore` แบบไม่ใส่ `--apply`) และมีจุดเดียวที่
 เปลี่ยนฐานข้อมูลจริง (`--apply --confirm-database no7`) ซึ่งอยู่ใน transaction เดียวจึงย้อนกลับได้ทั้งก้อน —
 แต่ยังไม่มีใครเคยรัน drill นี้บนเครื่องเป้าหมาย (`docs/DEV_DATABASE_BACKUP.md` บอกไว้ตรง ๆ)
 
-**ภาพที่ 7 — ขอบเขตของ onboarding: อ่านเท่านั้น และอะไรที่ยังไม่ต่อ**
+**ภาพที่ 8 — ขอบเขตของ onboarding: อ่านเท่านั้น และอะไรที่ยังไม่ต่อ**
 
 ```mermaid
 flowchart LR
@@ -392,7 +419,7 @@ flowchart LR
     report -.->|"execution.test_commands เป็นข้อมูลเท่านั้น"| never["ไม่มีโค้ด runtime อ่าน field นี้<br/>มี test สแกนทั้ง no7_api และ scripts กันไว้"]
 ```
 
-อ่านภาพที่ 7: onboarding ตอนนี้จบที่ "อ่านแล้วรายงาน" — ไม่มี clone, checkout, เขียนไฟล์ หรือรันคำสั่ง
+อ่านภาพที่ 8: onboarding ตอนนี้จบที่ "อ่านแล้วรายงาน" — ไม่มี clone, checkout, เขียนไฟล์ หรือรันคำสั่ง
 (`read_only: true` ในผลลัพธ์) และ `execution.test_commands` เป็นข้อมูลที่ owner ประกาศไว้สำหรับเฟสถัดไป
 เท่านั้น ถ้ามีโค้ดส่วนไหนเริ่มอ่านหรือรัน field นี้ test จะ fail ก่อน — ตัวเลขในภาพ (32 KiB, ขอบของ schema)
 ถูกตรวจกับโค้ดและ schema โดย `test_onboarding_docs_claims.py`
@@ -405,7 +432,7 @@ flowchart LR
 
 ## 9. การติดตั้ง
 
-**ภาพที่ 8 — เลือกทางติดตั้งให้ตรงกับสิ่งที่ต้องการตรวจ**
+**ภาพที่ 9 — เลือกทางติดตั้งให้ตรงกับสิ่งที่ต้องการตรวจ**
 
 ```mermaid
 flowchart TD
@@ -455,7 +482,7 @@ cp .env.example .env       # ตั้ง NO7_POSTGRES_PASSWORD เป็นค�
 
 ### 9.5 ตัวแปรสภาพแวดล้อม (ทุกตัวขึ้นต้นด้วย `NO7_`)
 
-**ภาพที่ 9 — ตัวแปร `NO7_*` ตัวไหนคุมส่วนไหนของระบบ**
+**ภาพที่ 10 — ตัวแปร `NO7_*` ตัวไหนคุมส่วนไหนของระบบ**
 
 ```mermaid
 flowchart LR
@@ -472,7 +499,7 @@ flowchart LR
     exposure --> prod["production: docs และ metrics ปิดเอง<br/>เว้นแต่สั่งเปิด"]
 ```
 
-อ่านภาพที่ 9: ตัวแปรทุกตัวอ่านที่ `Settings` ที่เดียวจึงตรวจได้ตอน startup (เช่น scheme ของ `NO7_REDIS_URL`
+อ่านภาพที่ 10: ตัวแปรทุกตัวอ่านที่ `Settings` ที่เดียวจึงตรวจได้ตอน startup (เช่น scheme ของ `NO7_REDIS_URL`
 ผิดจะไม่ยอมเริ่ม ดีกว่าไปพังที่ readiness ทีหลัง) — และตารางข้างล่างถูกตรวจสองทางโดย
 `test_operator_surface.py`: ตัวแปรในโค้ดต้องอยู่ในตาราง และตัวแปรในตารางต้องมีจริงในโค้ด
 
@@ -500,7 +527,7 @@ head ปัจจุบัน: `20261110_06_optional_audit_actor` — ถ้า 
 
 ## 10. โทโพโลยีของ Compose
 
-**ภาพที่ 10 — ลำดับ bring-up ที่ compose บังคับไว้ (ไม่ใช่คำแนะนำ)**
+**ภาพที่ 11 — ลำดับ bring-up ที่ compose บังคับไว้ (ไม่ใช่คำแนะนำ)**
 
 ```mermaid
 flowchart LR
@@ -522,7 +549,7 @@ flowchart LR
 
 **สิ่งที่ compose ไม่ได้ให้**: TLS, reverse proxy, metrics backend, log shipping, backup อัตโนมัติ — ทั้งหมดยังเป็นงานที่ต้องทำบนเครื่องเป้าหมาย (ดู [ข้อจำกัด](#16-ข้อจำกัดที่ยังไม่ปิด-do-not-claim))
 
-**ภาพที่ 11 — ชีวิตของคำขอหนึ่งครั้งบนแดชบอร์ด (operator registry)**
+**ภาพที่ 12 — ชีวิตของคำขอหนึ่งครั้งบนแดชบอร์ด (operator registry)**
 
 ```mermaid
 flowchart TD
@@ -536,7 +563,7 @@ flowchart TD
 
 ## 11. วิธีใช้งาน (walkthrough)
 
-**ภาพที่ 12 — เส้นทางใช้งานตั้งแต่ยังไม่มีอะไร จนถึงเฝ้าระวัง**
+**ภาพที่ 13 — เส้นทางใช้งานตั้งแต่ยังไม่มีอะไร จนถึงเฝ้าระวัง**
 
 ```mermaid
 flowchart TD
@@ -577,7 +604,7 @@ python3 -m venv .venv && .venv/bin/pip install -r requirements-dev.lock
 
 # dashboard (dependency อยู่ที่ root เพราะเป็น npm workspace)
 npm ci
-npm run dashboard:test                 # 8 tests (node --test)
+npm run dashboard:test                 # 17 tests (node --test)
 npm run dashboard:build                # tsc -b && vite build
 npm audit --audit-level=moderate
 ```
@@ -591,7 +618,7 @@ CI (`.github/workflows/ci.yml`) มี 2 job: `python` (PostgreSQL 16 service + 
 
 ## 13. ด่านคุณภาพที่บังคับใน CI
 
-**ภาพที่ 13 — ลำดับด่านใน CI (ตกที่ด่านใด ด่านถัดไปไม่รัน)**
+**ภาพที่ 14 — ลำดับด่านใน CI (ตกที่ด่านใด ด่านถัดไปไม่รัน)**
 
 ```mermaid
 flowchart LR
@@ -608,7 +635,7 @@ flowchart LR
 
 ด่านในภาพที่ 13 ไม่ใช่คำโฆษณา: `test_ci_workflow_claims.py` อ่าน `.github/workflows/ci.yml` แล้วเทียบสองทาง — ด่านที่ตารางอ้างแต่ CI ไม่รันจะ fail และคำสั่งที่ CI รันแต่ไม่มีใครเขียนถึงก็ fail เช่นกัน
 
-**ภาพที่ 14 — หน้าเอกสารไหนถูกเทสต์จับคู่กับโค้ดอะไร (และหน้าประวัติศาสตร์ที่ไม่ถูกจับ)**
+**ภาพที่ 15 — หน้าเอกสารไหนถูกเทสต์จับคู่กับโค้ดอะไร (และหน้าประวัติศาสตร์ที่ไม่ถูกจับ)**
 
 ```mermaid
 flowchart LR
@@ -644,7 +671,7 @@ flowchart LR
     sec --> t5["test_security_notes.py"]
 ```
 
-อ่านภาพที่ 14: ทุกหน้าเอกสารที่ operator ใช้ตัดสินใจ ("ทำอะไรได้/ขนาดเท่าไร/ลำดับไหน") มีเทสต์ที่อ้างค่าจาก
+อ่านภาพที่ 15: ทุกหน้าเอกสารที่ operator ใช้ตัดสินใจ ("ทำอะไรได้/ขนาดเท่าไร/ลำดับไหน") มีเทสต์ที่อ้างค่าจาก
 โค้ดจริง ไม่ใช่สำเนาที่ค้างไว้ — แก้ค่าคงที่ในโค้ดโดยไม่แก้เอกสาร CI จะฟ้องพร้อมบอกทั้งสองค่า ส่วนเอกสารประเภท
 บันทึก (Phase report, blueprint, backlog, ADR) ตั้งใจไม่ถูกตรึง เพราะเป็นภาพ ณ วันที่เขียน
 
@@ -691,7 +718,7 @@ flowchart LR
 - **Secrets** — `.env` ไม่ถูกคอมมิต, CLI ไม่รับ/ไม่พิมพ์ token, dump อยู่ใน `/backups/` ที่ถูก ignore
 - **Dashboard token** — memory-only ตามหัวข้อ [แดชบอร์ด](#7-แดชบอร์ด)
 
-**ภาพที่ 15 — ขอบเขตความเชื่อถือ: อะไรถูกบังคับแล้ว และอะไรยังเป็นช่องว่าง**
+**ภาพที่ 16 — ขอบเขตความเชื่อถือ: อะไรถูกบังคับแล้ว และอะไรยังเป็นช่องว่าง**
 
 ```mermaid
 flowchart TB
@@ -728,7 +755,7 @@ flowchart TB
     headers -.->|"ทุก response"| browser
 ```
 
-อ่านภาพที่ 15: ของที่อยู่ในกรอบ "ยังไม่มีการพิสูจน์" ไม่ใช่คำมั่น — TLS, reverse proxy, RLS, login/session
+อ่านภาพที่ 16: ของที่อยู่ในกรอบ "ยังไม่มีการพิสูจน์" ไม่ใช่คำมั่น — TLS, reverse proxy, RLS, login/session
 และ IdP จริงยังไม่มี (ดู[ข้อจำกัด](#16-ข้อจำกัดที่ยังไม่ปิด-do-not-claim)); ส่วนกรอบกลางคือสิ่งที่ CI ตรวจได้ทุก push
 ถ้าคุณกำลังจะเปิดระบบให้คนอื่นเข้าถึง ให้ปิดช่องว่างในกรอบบนก่อน แล้วค่อยขยับกรอบล่าง
 
@@ -747,7 +774,7 @@ flowchart TB
 | `npm run build` ฟ้อง `tsc: not found` | ยังไม่ได้ติดตั้ง dependency (npm workspace) | `npm ci` ที่ root ก่อน |
 | `pytest` เห็น `ModuleNotFoundError: no7_api` | ไม่ได้ใส่ `PYTHONPATH` | `PYTHONPATH=apps/api .venv/bin/python -m pytest -q` |
 
-**ภาพที่ 16 — เมื่อคำขอถูกปฏิเสธ: อะไรถูกบันทึกที่ไหน และ join กลับได้อย่างไร**
+**ภาพที่ 17 — เมื่อคำขอถูกปฏิเสธ: อะไรถูกบันทึกที่ไหน และ join กลับได้อย่างไร**
 
 ```mermaid
 sequenceDiagram
@@ -768,12 +795,12 @@ sequenceDiagram
     Note over L,D: operator ใช้ request_id เดียวกัน grep ได้ทั้ง log และ audit row
 ```
 
-อ่านภาพที่ 16: การปฏิเสธถูกบันทึกสามที่ที่ตอบคำถามต่างกัน — log บอก *ทำไม* (รหัส + request id),
+อ่านภาพที่ 17: การปฏิเสธถูกบันทึกสามที่ที่ตอบคำถามต่างกัน — log บอก *ทำไม* (รหัส + request id),
 `/metrics` บอก *มากแค่ไหน* (นับตามรหัส ไม่มี path/token) และ audit บอก *ใครทำอะไรสำเร็จ* (เฉพาะ mutation
 ที่ผ่าน auth แล้ว) ถ้าต้องสอบสวนเหตุการณ์ ให้เริ่มจาก request id ในหัวข้อ response แล้ว grep ใน log ของ API
 ตามลำดับใน `docs/OPERATOR_RUNBOOK.md` (§1)
 
-**ภาพที่ 17 — มีปัญหาแล้วดูตัวเลขชุดไหนก่อน (และอะไรที่ยังไม่มีให้ดู)**
+**ภาพที่ 18 — มีปัญหาแล้วดูตัวเลขชุดไหนก่อน (และอะไรที่ยังไม่มีให้ดู)**
 
 ```mermaid
 flowchart TD
@@ -791,7 +818,7 @@ flowchart TD
     gap --> dash["แดชบอร์ดแสดง readiness<br/>ไม่มีการ์ดกราฟ"]
 ```
 
-อ่านภาพที่ 17: สองคำถามแรกแยกได้ว่าปัญหาเป็น *การปฏิเสธ* (counter ตามรหัส) หรือ *ความช้า* (histogram)
+อ่านภาพที่ 18: สองคำถามแรกแยกได้ว่าปัญหาเป็น *การปฏิเสธ* (counter ตามรหัส) หรือ *ความช้า* (histogram)
 ส่วนคำถามถัดไปบอกว่าตัวนับ limiter อยู่ที่ไหน — และกล่องสุดท้ายคือสิ่งที่ยังไม่มีในบิลด์นี้ การไม่มี
 p95/p99, metrics backend หรือ alerting ไม่ใช่ช่องโหว่ที่ซ่อนไว้ แต่เป็นการบอกตรง ๆ ว่าต้อง scrape เอง
 
