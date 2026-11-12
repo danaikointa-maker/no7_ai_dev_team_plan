@@ -11,6 +11,7 @@ class Settings(BaseSettings):
     environment: str = "development"
     # Defaults to enabled outside production; set NO7_EXPOSE_DOCS explicitly to override.
     expose_docs: bool | None = None
+    metrics_enabled: bool | None = None
     database_host: str | None = None
     database_port: int = Field(default=5432, ge=1, le=65535)
     database_user: str | None = None

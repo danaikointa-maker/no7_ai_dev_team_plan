@@ -76,7 +76,8 @@ so the target bring-up records that authentication actually refuses, not just th
 shows that id in the dashboard when the registry call is refused, 41 added the registry status filter
 with a bounded page size, 42 added `--check-dashboard` so a bring-up also proves the dashboard serves its
 page and can still reach the API through its own proxy, 43 shows which token is loaded, and 44 added the Redis-backed failure limiter (with an in-process fallback)
-plus startup logging that makes `no7_api.*` INFO lines visible in a container.
+plus startup logging that makes `no7_api.*` INFO lines visible in a container, and 45 added the `/metrics`
+endpoint (bounded counters, closed in production by default).
 
 Batch 6 needs an owner input or the target machine, in this order:
 

@@ -132,6 +132,22 @@ Rules the CLI enforces today:
 - Only creating a new account requires a configured HTTPS OIDC issuer; `--list`, `--promote`, `--demote`,
   `--deactivate` and `--reactivate` work with just the database.
 
+### Metrics
+
+```bash
+curl -s http://127.0.0.1:8000/metrics
+```
+
+| Metric | Meaning |
+| --- | --- |
+| `no7_http_requests_total{class="2xx"}`, `4xx`, `5xx` | responses handled, by status class only (no paths, no addresses) |
+| `no7_auth_failures_total{code="…"}` | refusals by reason code — a jump in `invalid_identity_token` or `too_many_authentication_failures` is the first sign of a credential-stuffing attempt |
+| `no7_auth_failure_limiter{backend="redis"}`, `in_process` | which limiter this process uses (see the section above) |
+
+`/metrics` is a plain text scrape, needs no credentials, and carries nothing request-specific by design.
+In `NO7_ENVIRONMENT=production` it answers **404** unless `NO7_METRICS_ENABLED=true`: decide who may scrape
+it before opening it. These counters are not shipped anywhere — there is still no metrics backend.
+
 ### Which rate limit is in force?
 
 The API logs exactly one line at startup:

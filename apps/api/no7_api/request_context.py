@@ -14,6 +14,8 @@ from contextvars import ContextVar
 from typing import Any
 from uuid import uuid4
 
+from no7_api.metrics import metrics
+
 REQUEST_ID_HEADER = "x-request-id"
 REQUEST_ID_PATTERN = re.compile(r"\A[A-Za-z0-9._-]{8,64}\Z")
 # A percent-encoded newline or control byte can reach the ASGI scope inside the path, which
@@ -82,6 +84,8 @@ class RequestContextMiddleware:
         finally:
             request_id_context.reset(token)
             duration_ms = round((time.perf_counter() - started) * 1000, 2)
+            # One increment per response, keyed by status class only: no path, no client address.
+            metrics.record_request(status_code)
             self.logger.info(
                 "method=%s path=%s status=%s duration_ms=%s request_id=%s",
                 method,

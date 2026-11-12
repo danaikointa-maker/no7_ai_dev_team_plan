@@ -30,6 +30,7 @@ repository in this build.
 | Operator token in the dashboard | A pasted bearer token is kept in component memory only: no `localStorage`, `sessionStorage` or cookie, never in a URL or the rendered output, sent only on the explicit registry call (not on the readiness poll), and dropped by reload or “ล้าง token” | `apps/dashboard/src/App.tsx` |
 | Refusal logging | Each 401/403/429/503 from the auth dependency logs one warning with the reason code, the status and the request id — never the token, subject or claims — so a refused request can be traced without exposing anything | `apps/api/no7_api/auth.py` |
 | Secret handling | `.env` is not committed (only `.env.example` placeholders), dumps live in a git-ignored `/backups/`, and the CLIs never accept or print bearer tokens | `.gitignore`, `scripts/provision_user.py` |
+| Metrics exposure | `/metrics` returns only bounded counters (status class, refusal code, limiter backend) — no path, address, request id, user id or token — and it is **off in production** unless `NO7_METRICS_ENABLED` is set explicitly | `apps/api/no7_api/metrics.py`, `apps/api/no7_api/main.py` |
 | Docs exposure | `/docs`, `/redoc` and `/openapi.json` are off when `NO7_ENVIRONMENT` is production unless `NO7_EXPOSE_DOCS` overrides it | `apps/api/no7_api/main.py` |
 
 The operator-facing proof that these are on in a running deployment is `scripts/smoke_check.py`

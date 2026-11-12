@@ -31,7 +31,7 @@
 | คำถาม | คำตอบสั้น ๆ |
 | --- | --- |
 | นี่คืออะไร | ฐานราก (foundation) ของแพลตฟอร์มจัดการหลายโปรเจกต์ + ทีม AI: identity, tenant/workspace, project registry, สิทธิ์, audit, dashboard และเครื่องมือ operator |
-| สถานะ | Phase 1 foundation เสร็จ + Phase 2 ส่วน registry/RBAC/OIDC/audit เสร็จและทดสอบในเครื่อง (187 tests) |
+| สถานะ | Phase 1 foundation เสร็จ + Phase 2 ส่วน registry/RBAC/OIDC/audit เสร็จและทดสอบในเครื่อง (194 tests) |
 | ยังไม่มีอะไร | worker/orchestration, หน้า login/session, Compose ที่ยืนยันแล้วบน Proxmox, TLS/reverse proxy, metrics, RLS, retention |
 | รันที่ไหนได้ | Linux VM (แนะนำ); ทุกพอร์ตผูกกับ loopback เท่านั้น — **ห้ามเปิดสู่อินเทอร์เน็ต** |
 | ภาษา | เอกสาร/คอมมิต/PR เป็นภาษาไทย; โค้ด ตัวแปร และชื่อฟังก์ชันเป็นภาษาอังกฤษ |
@@ -105,6 +105,7 @@ apps/api/                 FastAPI service
   no7_api/onboarding.py     ตรวจ .no7/project.yaml แบบ read-only
   no7_api/db_maintenance.py backup/verify/restore (dev-only)
   no7_api/rate_limit.py     failure limiter: in-process (มีขอบเขต) หรือ Redis เมื่อตั้ง NO7_REDIS_URL
+  no7_api/metrics.py        counter ขนาดเล็กสำหรับ /metrics (label จากชุดค่าคงที่เท่านั้น)
   no7_api/request_limits.py เพดานขนาด body/header
   no7_api/redaction.py      ล้างข้อมูลอ่อนไหว + attach_request_id
   tests/                    pytest (SQLite async + PostgreSQL migration test)
@@ -146,6 +147,7 @@ examples/                 ตัวอย่าง event/team config
 | กลุ่ม | เส้นทาง | หมายเหตุ |
 | --- | --- | --- |
 | Health/identity | `GET /health/live`, `GET /health/ready`, `GET /api/v1/status`, `GET /api/v1/me` | `/health/ready` ต้องได้ `available` ทุก dependency |
+| Metrics | `GET /metrics` | Prometheus text; label มีแค่ status class / refusal code / limiter backend — ปิดใน production เว้นแต่ตั้ง `NO7_METRICS_ENABLED=true` |
 | Tenants | `GET/POST /api/v1/tenants`, `GET/PATCH /api/v1/tenants/{id}`, `PATCH .../{id}/status` | ต้องเป็นสมาชิก/owner ตามกรณี |
 | Tenant members | `GET/POST /api/v1/tenants/{id}/members`, `PATCH/DELETE .../members/{member_id}`, `POST .../transfer-owner` | ป้องกันการทิ้ง tenant ให้ไร้ owner |
 | Tenant audit | `GET /api/v1/tenants/{id}/audit` | กรอง `action`, `actor_user_id`, `since`/`until` (รวมขอบทั้งสองด้าน), `request_id` |
@@ -248,6 +250,7 @@ cp .env.example .env       # ตั้ง NO7_POSTGRES_PASSWORD เป็นค�
 | `NO7_DATABASE_HOST` / `_PORT` / `_USER` / `_PASSWORD` / `_NAME` | เชื่อม PostgreSQL (ต้องครบทั้ง 4 ตัวแรก + name) | ว่าง = ยังไม่ตั้งค่า |
 | `NO7_REDIS_URL` | Redis (`redis://…`) — ใช้ทั้ง readiness และ **failure limiter แบบใช้ร่วมกันทุก process** | ว่าง = limiter เป็นแบบ in-process |
 | `NO7_OIDC_ISSUER` / `NO7_OIDC_AUDIENCE` / `NO7_OIDC_JWKS_URL` | ตรวจ bearer token; ต้องครบทั้งสาม | ว่าง = ปฏิเสธทุกคำขอที่ต้องยืนยันตัวตน |
+| `NO7_METRICS_ENABLED` | เปิด `/metrics` ใน production (ค่านี้ชนะค่าเริ่มต้น) | ปิดเองเมื่อ production |
 | `NO7_CONFIG_PATH` | team config ที่ตรวจตอน startup | `config/team.example.yaml` |
 | `NO7_POSTGRES_PASSWORD` | ใช้โดย Compose เท่านั้น | — (ต้องตั้งเอง) |
 
@@ -287,7 +290,7 @@ curl -fsS -H "Authorization: Bearer $TOKEN" "http://127.0.0.1:8000/api/v1/platfo
 python3 -m venv .venv && .venv/bin/pip install -r requirements-dev.lock
 .venv/bin/python -m ruff check apps/api scripts
 .venv/bin/python -m ruff format --check apps/api scripts
-.venv/bin/python -m pytest -q          # 187 passed, 1 skipped
+.venv/bin/python -m pytest -q          # 194 passed, 1 skipped
 .venv/bin/python -m pip check
 
 # dashboard (dependency อยู่ที่ root เพราะเป็น npm workspace)
@@ -313,6 +316,8 @@ CI (`.github/workflows/ci.yml`) มี 2 job: `python` (PostgreSQL 16 service + 
   key ถูก hash); ถ้า Redis ล่ม บังคับใช้ด้วยตัวนับใน process ต่อและ log เตือนนาทีละครั้ง — ไม่ปล่อยผ่าน
 - **Log ที่อ่านได้จริง** — `no7_api.*` ทำงานที่ระดับ INFO และมี handler ของตัวเอง เพราะ uvicorn ปล่อย root
   logger ไว้ไม่มี handler (ก่อนหน้านี้บรรทัด startup/OIDC จึงถูกทิ้งในคอนเทนเนอร์)
+- **Observability ขั้นแรก** — `/metrics` มี counter 3 ตัว (status class, refusal code, limiter backend) โดยไม่มี
+  path/address/request id/token อยู่ในผลลัพธ์เลย และปิดใน production ตามค่าเริ่มต้น
 - **Secrets** — `.env` ไม่ถูกคอมมิต, CLI ไม่รับ/ไม่พิมพ์ token, dump อยู่ใน `/backups/` ที่ถูก ignore
 - **Dashboard token** — memory-only ตามหัวข้อ [แดชบอร์ด](#6-แดชบอร์ด)
 
@@ -325,7 +330,8 @@ CI (`.github/workflows/ci.yml`) มี 2 job: `python` (PostgreSQL 16 service + 
 - **Distributed rate limiter ที่พิสูจน์กับ Redis จริง** — โค้ด Redis มีแล้วและถูกเลือกอัตโนมัติเมื่อตั้ง
   `NO7_REDIS_URL` แต่ทดสอบด้วย fake client เท่านั้น (sandbox ไม่มี Redis) — บนเครื่องเป้าหมายต้องดูบรรทัด
   `auth_failure_limiter backend=redis` ก่อนเชื่อว่าขีดจำกัดใช้ร่วมกันจริง
-- **TLS/reverse proxy, metrics, log shipping, DB RLS, audit retention (ADR-006)** — ยังไม่มี
+- **TLS/reverse proxy, metrics backend/log shipping, DB RLS, audit retention (ADR-006)** — ยังไม่มี (`/metrics`
+  มี endpoint แล้ว แต่ยังไม่มีตัวเก็บ/scrape จริง และไม่มี log shipping)
 - **Postgres-only** — แอปรันกับ SQLite ไม่ได้ (tests ใช้ SQLite แต่ runtime ต้อง PostgreSQL)
 
 ## 13. เอกสารในโปรเจกต์
