@@ -79,7 +79,8 @@ page and can still reach the API through its own proxy, 43 shows which token is 
 plus startup logging that makes `no7_api.*` INFO lines visible in a container, and 45 added the `/metrics`
 endpoint (bounded counters, closed in production by default). Item 46 added the read-only `audit-age` report
 that feeds the ADR-006 decision; the decision itself is still waiting for the owner. Item 48 taught the smoke
-check to verify `/metrics` too.
+check to verify `/metrics` too, and 49 pinned the API surface (routes + which ones are public) so an
+accidental exposure fails CI.
 
 Batch 6 needs an owner input or the target machine, in this order:
 
