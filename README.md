@@ -48,7 +48,7 @@ PYTHONPATH=apps/api .venv/bin/python scripts/smoke_check.py \
   --check-dashboard --dashboard-url http://127.0.0.1:5173
 
 # 4) ทดสอบ
-.venv/bin/python -m pytest -q                    # 350 tests, 6 skipped without Redis/PostgreSQL
+.venv/bin/python -m pytest -q                    # 352 tests, 6 skipped without Redis/PostgreSQL
 npm run dashboard:test                           # 51 tests
 ```
 
@@ -60,7 +60,7 @@ npm run dashboard:test                           # 51 tests
 | คำถาม | คำตอบสั้น ๆ |
 | --- | --- |
 | นี่คืออะไร | ฐานราก (foundation) ของแพลตฟอร์มจัดการหลายโปรเจกต์ + ทีม AI: identity, tenant/workspace, project registry, สิทธิ์, audit, dashboard, limiter, metrics และเครื่องมือ operator |
-| สถานะ | Phase 1 foundation เสร็จ + Phase 2 ส่วน registry/RBAC/OIDC/audit เสร็จและทดสอบในเครื่อง (350 tests) |
+| สถานะ | Phase 1 foundation เสร็จ + Phase 2 ส่วน registry/RBAC/OIDC/audit เสร็จและทดสอบในเครื่อง (352 tests) |
 | ยังไม่มีอะไร | worker/orchestration, หน้า login/session, Compose ที่ยืนยันแล้วบน Proxmox, TLS/reverse proxy, metrics backend, log shipping, RLS, retention |
 | รันที่ไหนได้ | Linux VM (แนะนำ); ทุกพอร์ตผูกกับ loopback เท่านั้น — **ห้ามเปิดสู่อินเทอร์เน็ต** |
 | ใครใช้ไฟล์นี้ | operator ที่ต้องดูแล stack, developer ที่จะทำ Phase ถัดไป, และเจ้าของระบบที่ต้องอนุมัติ ADR |
@@ -390,6 +390,9 @@ PYTHONPATH=apps/api .venv/bin/python scripts/db_maintenance.py restore-drill --b
 # 9) ก่อนเชื่อ dump ทั้งโฟลเดอร์: ตรวจว่าไฟล์ไหนอ่านได้โดยคนอื่น / ไม่ใช่ archive / เก่าเกินกำหนด
 PYTHONPATH=apps/api .venv/bin/python scripts/db_maintenance.py list-backups --directory /backups \
   --older-than-days 30
+
+# 9.1) รูป machine-readable สำหรับ nightly check: JSON ก้อนเดียว ไม่มีข้อความอื่นบน stdout
+PYTHONPATH=apps/api .venv/bin/python scripts/db_maintenance.py list-backups --directory /backups --json
 ```
 
 ธงที่ใช้บ่อย: `--offset` ข้ามแถวเมื่อไล่รายการบัญชี · `--manifest` ชี้ manifest เองแทนค่าเริ่มต้น
@@ -411,6 +414,10 @@ symlink, mode `600` (ไม่ให้ group/others อ่าน), ไม่ว
 `live_revision`/`restored_revision`/`schema_matched` และ `matched` — ไฟล์นี้ **ไม่ถูกเขียนทับ** ถ้า path มีอยู่แล้ว คำสั่งจะจบด้วย exit 2 และบอกว่าไม่ยอมทับ
 หลักฐานเดิม และกรณีจำนวนแถวไม่ตรงก็ยังเขียนไฟล์ไว้ (พร้อม exit 1) เพราะหลักฐานว่า backup ไม่ reproduce
 ฐานจริงคือสิ่งที่ต้องเก็บไว้ ไม่ใช่สิ่งที่ต้องกลบ
+
+`list-backups --json` ให้ JSON ก้อนเดียว (`report_version`, `tool`, `read_only`, ตัวเลขทั้งหมด + `problems`)
+และ exit code ยังเป็นตัวบอกผล (1 เมื่อมีปัญหาจริง) — ในโหมดนี้ไม่มีข้อความ human หรือ stderr ให้ต้องแกะ
+(ทุกอย่างอยู่ใน JSON) เหมาะกับการต่อ CI/สคริปต์ ต่างจากโหมดปกติที่พิมพ์ตารางสรุปและอธิบายปัญหาเป็นภาษา operator
 
 `list-backups` เป็นการตรวจทั้งโฟลเดอร์แบบอ่านอย่างเดียว (ไม่เริ่ม container ไม่เปิดไฟล์เกิน 5 ไบต์แรก
 ไม่แตะ dump เลย): นับจำนวน/ขนาด dump, บอก `oldest`/`newest`, รายงาน dump ที่เก่ากว่ากำหนด, dump ที่ group หรือ
@@ -697,7 +704,7 @@ curl -fsS -H "Authorization: Bearer $TOKEN" "http://127.0.0.1:8000/api/v1/platfo
 python3 -m venv .venv && .venv/bin/pip install -r requirements-dev.lock
 .venv/bin/python -m ruff check apps/api scripts
 .venv/bin/python -m ruff format --check apps/api scripts
-.venv/bin/python -m pytest -q          # 350 tests, 6 skipped without Redis/PostgreSQL
+.venv/bin/python -m pytest -q          # 352 tests, 6 skipped without Redis/PostgreSQL
 .venv/bin/python -m pip check
 
 # dashboard (dependency อยู่ที่ root เพราะเป็น npm workspace)
@@ -707,7 +714,7 @@ npm run dashboard:build                # tsc -b && vite build
 npm audit --audit-level=moderate
 ```
 
-> ตัวเลข `350 tests` ในหัวข้อ 2/12/13 ไม่ได้พิมพ์ค้างไว้เฉย ๆ — `test_readme_diagrams.py` เทียบกับจำนวนที่ pytest
+> ตัวเลข `352 tests` ในหัวข้อ 2/12/13 ไม่ได้พิมพ์ค้างไว้เฉย ๆ — `test_readme_diagrams.py` เทียบกับจำนวนที่ pytest
 > เก็บได้จริงในรอบนั้น (นับครั้งเดียวใน `conftest.py`) ดังนั้นคนที่เพิ่มหรือลบ test ต้องอัปเดตตัวเลขให้ตรง
 > ไม่งั้น CI จะ fail พร้อมบอกทั้งสองค่า; ถ้ารันแบบบางส่วน (`pytest -k`, ไฟล์เดียว) การเทียบนี้จะถูก skip
 
@@ -779,7 +786,7 @@ flowchart LR
 | --- | --- | --- |
 | lint | `ruff check apps/api scripts` | import/รูปแบบ/ชื่อที่ผิด (รวม E501 100 คอลัมน์ ซึ่งเข้มกับข้อความไทยผสมอังกฤษ) |
 | format | `ruff format --check apps/api scripts` | ไฟล์ที่ไม่ได้ format (บังคับให้ diff ไม่ปนเรื่องจัดหน้า) |
-| unit + integration | `pytest -q` | 350 tests (6 skipped ในเครื่องที่ไม่มี Redis/PostgreSQL; CI มี service ทั้งคู่และเปิด `NO7_TEST_REDIS=1` ให้ชุดเทสต์ที่ต้องใช้ Redis จริงรัน) — รวม migrations บน PostgreSQL 16 จริงใน CI; ตัวเลขในเอกสารถูกตรวจโดย `test_readme_diagrams.py` |
+| unit + integration | `pytest -q` | 352 tests (6 skipped ในเครื่องที่ไม่มี Redis/PostgreSQL; CI มี service ทั้งคู่และเปิด `NO7_TEST_REDIS=1` ให้ชุดเทสต์ที่ต้องใช้ Redis จริงรัน) — รวม migrations บน PostgreSQL 16 จริงใน CI; ตัวเลขในเอกสารถูกตรวจโดย `test_readme_diagrams.py` |
 | surface | `test_route_surface.py` | route ใหม่/หาย หรือ route ที่เผื่อเปิดโดยไม่ต้องยืนยันตัวตน |
 | dependency hygiene | `pip check`, `npm audit --audit-level=moderate` | dependency ขัดกัน/CVE ระดับ moderate ขึ้นไป |
 | dashboard | `npm ci` → `npm run dashboard:test` → `npm run dashboard:build` | ตรรกะที่แตะ token/error code (`node --test`) + type check + bundle |

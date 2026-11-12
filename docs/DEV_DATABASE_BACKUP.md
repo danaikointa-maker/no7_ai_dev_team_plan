@@ -85,6 +85,10 @@ group or others (mode must be `600`), a file that does not start with `PGDMP`, a
 `*.dump` symlink pointing somewhere else. It also names the `oldest` and `newest` dump and every dump at least
 `--older-than-days` old (default `30`). It starts no container, reads five bytes per file and writes nothing.
 
+Add `--json` to print the same inventory as one JSON object (`report_version`, `tool`, `read_only: true`, the
+counts and the four problem lists plus `problems`); the exit code still carries the verdict, and nothing else is
+printed, so a script can parse stdout without filtering.
+
 Exit `1` means one of the four real problems above was found and the dumps should not be trusted until it is
 fixed; an old dump only appears under `stale` and is not a failure, because how long to keep dumps is a policy
 nobody has decided yet (ADR-006). A directory that does not exist yet is reported as empty, not as an error.

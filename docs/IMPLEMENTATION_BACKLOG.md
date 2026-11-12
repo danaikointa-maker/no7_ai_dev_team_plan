@@ -401,6 +401,13 @@ reads the JUnit report and fails when more than one test skipped (the single all
 one, which CI normally runs anyway), printing the skipped names as an annotation. Without that step, "the Redis
 tests pass in CI" would be a claim nobody could check from a green checkmark.
 
+Item 87 gave the inventory the same machine-readable form as the audit reports: `list-backups --json` prints one
+object with `report_version`, `tool`, `read_only: true`, the counts, `oldest`/`newest`, the four problem lists and
+a `problems` summary, and keeps the verdict in the exit code — in this mode nothing else is printed, so a nightly
+check does not have to scrape text. The shared helper is now `_json_document(payload, tool=...)` with one
+`REPORT_VERSION`, so the three read-only reports cannot drift into three different shapes. Two tests: a clean
+directory and a `644` dump with empty stderr. No exit row moves.
+
 Batch 6 needs an owner input or the target machine, in this order:
 
 1. OIDC provider, client audience and credentials, then the browser login/session UI. The dashboard registry

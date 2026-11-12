@@ -863,8 +863,8 @@ def test_the_audit_age_command_can_emit_one_json_object(capsys, monkeypatch) -> 
     out = capsys.readouterr().out
     assert out.count("\n") == 1, "a single JSON object on one line, nothing else"
     document = json.loads(out)
-    assert document["report_version"] == module.AUDIT_REPORT_VERSION
-    assert document["tool"] == "scripts/db_maintenance.py audit"
+    assert document["report_version"] == module.REPORT_VERSION
+    assert document["tool"] == "scripts/db_maintenance.py audit-age"
     assert document["read_only"] is True
     assert document["total"] == "4000"
     assert document["older_than_cutoff"] == "12"
@@ -904,7 +904,8 @@ def test_the_retention_plan_command_can_emit_one_json_object(capsys, monkeypatch
     out = capsys.readouterr().out
     assert out.count("\n") == 1
     document = json.loads(out)
-    assert document["report_version"] == module.AUDIT_REPORT_VERSION
+    assert document["report_version"] == module.REPORT_VERSION
+    assert document["tool"] == "scripts/db_maintenance.py audit-retention-plan"
     assert document["older_than_days"] == "400"
     assert document["months"][0]["resource_type"] == "tenant"
     assert document["read_only"] is True
@@ -1011,3 +1012,37 @@ def test_the_restore_drill_refuses_a_dump_that_is_not_an_archive(tmp_path: Path)
         "CREATE DATABASE" in " ".join(call[0]) or "DROP DATABASE" in " ".join(call[0])
         for call in calls
     )
+
+
+def test_the_inventory_command_can_emit_one_json_object(tmp_path: Path, capsys) -> None:
+    import json
+
+    module = load_cli()
+    _dump(tmp_path / "good.dump")
+
+    assert module.main(["list-backups", "--directory", str(tmp_path), "--json"]) == 0
+    out = capsys.readouterr().out
+    assert out.count("\n") == 1, "a single JSON object on one line, nothing else"
+    document = json.loads(out)
+    assert document["report_version"] == module.REPORT_VERSION
+    assert document["tool"] == "scripts/db_maintenance.py list-backups"
+    assert document["read_only"] is True
+    assert document["count"] == 1
+    assert document["problems"] == []
+
+
+def test_the_inventory_json_still_reports_problems_through_the_exit_code(
+    tmp_path: Path, capsys
+) -> None:
+    import json
+
+    module = load_cli()
+    _dump(tmp_path / "shared.dump", mode=0o644)
+
+    assert module.main(["list-backups", "--directory", str(tmp_path), "--json"]) == 1
+    captured = capsys.readouterr()
+    document = json.loads(captured.out)
+    assert document["problems"] == ["too_open"]
+    assert document["too_open"] == ["shared.dump"]
+    # Machine mode says everything once, in the JSON: no half-human stderr to parse.
+    assert captured.err == ""
