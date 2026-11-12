@@ -182,7 +182,7 @@ endpoint (usually a missing tunnel), and `not_configured` on a dependency means 
 settings — neither is a green light. The `Operator registry` panel reads the tenant registry only when a
 super-admin token is pasted into it; with OIDC still unconfigured the API answers
 `identity_provider_not_configured`, which the panel shows verbatim instead of an empty table; the Projects
-panel is loaded by the same token and stays empty-with-a-reason until one is accepted. No sign-in
+panel is loaded by the same token and stays empty-with-a-reason until one is accepted. The audit panel follows the same token: press "กิจกรรม" on a tenant row and the last 20 rows of `GET /api/v1/tenants/{id}/audit` appear with the action, the actor and the `request_id` that ties the row to the API log. On a fresh stack that table is empty because nothing has been mutated yet — an empty audit trail is the expected first state here, not a broken panel. No sign-in
 is possible yet, so these two panels are the whole dashboard scope on the target. The readiness panel re-checks every 30 seconds and prints the time of its last read, so a
 dependency that recovers shows up without a reload.
 

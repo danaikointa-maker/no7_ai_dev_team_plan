@@ -211,6 +211,17 @@ with samples" was always `+Inf`, so the panel would have claimed every request n
 helper now returns the first full bucket. No exit row moves — there is still no login page, no metrics
 backend and no p95/p99.
 
+Item 63 gave that page the trail it was missing. The registry listed tenants and stopped there; an operator
+asking "what happened in this tenant" had to leave the dashboard. Each row now has a "กิจกรรม" button that
+loads one bounded page of `GET /api/v1/tenants/{id}/audit` with the same in-memory token and shows time,
+action, domain, actor, resource and the `request_id` from `details` — the value that connects a mutation to
+its log line. `apps/dashboard/src/audit.ts` keeps the rules pure and testable (nine new `node --test` cases):
+the tenant id must be a UUID before it becomes a path, a row missing an id/an action/a timestamp is skipped
+rather than half-shown, `limit` is clamped, and only a well-formed `request_id` is offered for search. The
+README gained a row in the section 7 table and the dashboard diagram gained the audit edge. Verified in the
+running stack that the route refuses without a database and still returns `x-request-id`; **the panel has not
+rendered a real audit row, because no PostgreSQL is reachable here**. No exit row moves.
+
 Batch 6 needs an owner input or the target machine, in this order:
 
 1. OIDC provider, client audience and credentials, then the browser login/session UI. The dashboard registry

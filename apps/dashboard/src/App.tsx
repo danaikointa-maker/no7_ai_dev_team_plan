@@ -19,6 +19,14 @@ import {
   slowestMeasuredBucket,
   type MetricsSnapshot,
 } from './metrics.ts'
+import {
+  actionDomain,
+  actorLabel,
+  auditPath,
+  auditRows,
+  auditTime,
+  type AuditRow,
+} from './audit.ts'
 
 type RuntimeStatus = {
   service: string
@@ -108,6 +116,11 @@ export default function App() {
   const [identity, setIdentity] = useState<OperatorIdentity | null>(null)
   const [metricsSnapshot, setMetricsSnapshot] = useState<MetricsSnapshot | null>(null)
   const [metricsState, setMetricsState] = useState<MetricsState>('idle')
+  const [auditTenant, setAuditTenant] = useState<{ id: string; name: string } | null>(null)
+  const [auditList, setAuditList] = useState<AuditRow[] | null>(null)
+  const [auditState, setAuditState] = useState<'idle' | 'loading' | 'ok' | 'error'>('idle')
+  const [auditError, setAuditError] = useState<string | null>(null)
+  const [auditRequestId, setAuditRequestId] = useState<string | null>(null)
 
   const loadSnapshot = useCallback(async () => {
     const [statusResult, liveResult, readyResult, metricsResult] = await Promise.all([
@@ -148,6 +161,49 @@ export default function App() {
     }
     setCheckedAt(new Date())
   }, [])
+
+  // Read-only: one bounded page of a tenant's audit trail, with the same token as the registry.
+  const loadAudit = useCallback(
+    async (tenant: { id: string; name: string }, active: OperatorSession) => {
+      const path = auditPath(tenant.id)
+      setAuditTenant(tenant)
+      setAuditError(null)
+      setAuditRequestId(null)
+      if (!path || !active) {
+        setAuditList(null)
+        setAuditState('error')
+        setAuditError(path ? 'token_required' : 'invalid_tenant_id')
+        return
+      }
+      const headers = bearerHeaders(active.token)
+      if (!headers) {
+        setAuditList(null)
+        setAuditState('error')
+        setAuditError('token_required')
+        return
+      }
+      setAuditState('loading')
+      try {
+        const response = await fetch(path, { headers })
+        const text = await response.text()
+        const body: unknown = text ? JSON.parse(text) : null
+        if (!response.ok) {
+          setAuditList(null)
+          setAuditState('error')
+          setAuditError(detailFrom(body, response.status))
+          setAuditRequestId(requestIdFrom(response.headers))
+          return
+        }
+        setAuditList(auditRows(body))
+        setAuditState('ok')
+      } catch {
+        setAuditList(null)
+        setAuditState('error')
+        setAuditError('network_error')
+      }
+    },
+    [],
+  )
 
   const refresh = useCallback(async () => {
     // A manual click while the interval is already fetching must not start a second request pair.
@@ -503,7 +559,7 @@ export default function App() {
             ) : (
               <table className="registry-table">
                 <thead>
-                  <tr><th scope="col">Tenant</th><th scope="col">Status</th><th scope="col">Members</th><th scope="col">Projects</th><th scope="col">Created</th></tr>
+                  <tr><th scope="col">Tenant</th><th scope="col">Status</th><th scope="col">Members</th><th scope="col">Projects</th><th scope="col">Created</th><th scope="col">Audit</th></tr>
                 </thead>
                 <tbody>
                   {tenants.map((tenant) => (
@@ -513,6 +569,16 @@ export default function App() {
                       <td>{tenant.active_member_count}</td>
                       <td>{tenant.project_count}</td>
                       <td>{new Date(tenant.created_at).toISOString().slice(0, 10)}</td>
+                      <td>
+                        <button
+                          className="registry-button ghost"
+                          type="button"
+                          onClick={() => void loadAudit({ id: tenant.id, name: tenant.name }, session)}
+                          disabled={auditState === 'loading'}
+                        >
+                          กิจกรรม
+                        </button>
+                      </td>
                     </tr>
                   ))}
                 </tbody>
@@ -523,6 +589,50 @@ export default function App() {
             <p className="registry-note">{tenants.length} tenant จากหน้าแรก (limit 100{statusFilter ? `, status=${statusFilter}` : ''}) · ตัวเลข members นับเฉพาะ membership ที่ยัง active</p>
           )}
         </article>
+
+        {auditTenant && (
+          <>
+            <section className="section-heading"><div><h2>Audit — {auditTenant.name}</h2><p>GET /api/v1/tenants/{auditTenant.id.slice(0, 8)}…/audit · หน้าเดียว 20 รายการ</p></div><span className="section-tag">READ ONLY</span></section>
+            <article className="panel registry-panel">
+              {auditState === 'loading' && <p className="registry-empty">กำลังอ่าน audit…</p>}
+              {auditState === 'error' && (
+                <p className="registry-error" role="alert">
+                  API ปฏิเสธการอ่าน audit: <code>{auditError}</code>
+                  {auditError === 'super_admin_required' && ' — ต้องเป็น super admin หรือ owner/admin ของ tenant นี้'}
+                  {auditRequestId && <span className="registry-id"> · request {auditRequestId}</span>}
+                </p>
+              )}
+              {auditState === 'ok' && auditList && (
+                auditList.length === 0 ? (
+                  <p className="registry-empty">ยังไม่มีรายการ audit สำหรับ tenant นี้</p>
+                ) : (
+                  <>
+                    <table className="registry-table">
+                      <thead>
+                        <tr><th scope="col">เวลา (UTC)</th><th scope="col">Action</th><th scope="col">Domain</th><th scope="col">Actor</th><th scope="col">Resource</th><th scope="col">Request</th></tr>
+                      </thead>
+                      <tbody>
+                        {auditList.map((entry) => (
+                          <tr key={entry.id}>
+                            <td>{auditTime(entry.createdAt)}</td>
+                            <td><code>{entry.action}</code></td>
+                            <td>{actionDomain(entry.action)}</td>
+                            <td>{actorLabel(entry.actorUserId)}</td>
+                            <td>{entry.resourceType}<span className="registry-id">{entry.resourceId.slice(0, 8)}</span></td>
+                            <td>{entry.requestId ?? '—'}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                    <p className="registry-note">
+                      {auditList.length} รายการจากหน้าแรก · request id ใช้ grep ใน log ของ API ได้ · อ่านอย่างเดียว ไม่มีการเขียนหรือลบ
+                    </p>
+                  </>
+                )
+              )}
+            </article>
+          </>
+        )}
 
         <section className="lower-grid">
           <article className="panel project-panel">

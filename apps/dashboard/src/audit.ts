@@ -1,0 +1,93 @@
+// Pure helpers for the audit panel: no React, no DOM, so `node --test` can pin every rule.
+//
+// The API answers `GET /api/v1/tenants/{id}/audit` with a list of `AuditLogRead` rows. This module
+// decides what may be shown: an action, who did it, when, and the correlation id if the row carries
+// one. A row whose shape does not match is skipped — a half-read audit trail is worse than none.
+
+export const AUDIT_PAGE_SIZE = 20
+export const AUDIT_MAX_PAGE_SIZE = 200
+
+const REQUEST_ID_PATTERN = /^[A-Za-z0-9._-]{8,64}$/
+
+export type AuditRow = {
+  id: string
+  action: string
+  resourceType: string
+  resourceId: string
+  actorUserId: string | null
+  createdAt: string
+  requestId: string | null
+}
+
+// Bounded page: the API caps `limit` at 200, so an out-of-range value is clamped instead of sent.
+export function auditQuery(limit: number = AUDIT_PAGE_SIZE): string {
+  const safe = Number.isFinite(limit)
+    ? Math.min(AUDIT_MAX_PAGE_SIZE, Math.max(1, Math.trunc(limit)))
+    : AUDIT_PAGE_SIZE
+  return `?limit=${safe}`
+}
+
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
+// The tenant id travels in the path, so it is validated before it is used: an id that is not a UUID
+// cannot become a request at all.
+export function auditPath(tenantId: string, limit: number = AUDIT_PAGE_SIZE): string | null {
+  if (!UUID_PATTERN.test(tenantId)) return null
+  return `/api/v1/tenants/${tenantId}/audit${auditQuery(limit)}`
+}
+
+function text(value: unknown): string | null {
+  return typeof value === 'string' && value.length > 0 ? value : null
+}
+
+// The audit writer attaches the producing request id into `details`; only a well-formed one is shown,
+// because it is meant to be pasted into a log search.
+export function requestIdFromDetails(details: unknown): string | null {
+  if (!details || typeof details !== 'object') return null
+  const candidate = text((details as { request_id?: unknown }).request_id)
+  return candidate !== null && REQUEST_ID_PATTERN.test(candidate) ? candidate : null
+}
+
+export function auditRows(body: unknown): AuditRow[] {
+  if (!Array.isArray(body)) return []
+  const rows: AuditRow[] = []
+  for (const item of body) {
+    if (!item || typeof item !== 'object') continue
+    const candidate = item as Record<string, unknown>
+    const id = text(candidate.id)
+    const action = text(candidate.action)
+    const createdAt = text(candidate.created_at)
+    // A row without an id, an action or a timestamp cannot be trusted to mean anything.
+    if (id === null || action === null || createdAt === null) continue
+    rows.push({
+      id,
+      action,
+      resourceType: text(candidate.resource_type) ?? 'unknown',
+      resourceId: text(candidate.resource_id) ?? '—',
+      actorUserId: text(candidate.actor_user_id),
+      createdAt,
+      requestId: requestIdFromDetails(candidate.details),
+    })
+  }
+  return rows
+}
+
+// `2026-11-12T06:35:25.123456+00:00` is unreadable in a table; keep the date and the minute.
+export function auditTime(createdAt: string): string {
+  const parsed = new Date(createdAt)
+  if (Number.isNaN(parsed.getTime())) return createdAt
+  const iso = parsed.toISOString()
+  return `${iso.slice(0, 10)} ${iso.slice(11, 16)}`
+}
+
+// An actor id is a UUID; eight characters are enough to follow one account through a trail.
+export function actorLabel(actorUserId: string | null): string {
+  if (actorUserId === null) return 'system'
+  return actorUserId.slice(0, 8)
+}
+
+// The action is a stable `domain.event` code (`tenant.updated`, `project.status_changed`, ...).
+export function actionDomain(action: string): string {
+  const dot = action.indexOf('.')
+  return dot === -1 ? action : action.slice(0, dot)
+}
