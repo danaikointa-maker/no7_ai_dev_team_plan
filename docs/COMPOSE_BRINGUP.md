@@ -144,7 +144,10 @@ python3 scripts/smoke_check.py --base-url http://127.0.0.1:8000 \
 that line with the smoke-check output, and record one `/metrics` scrape (`no7_http_requests_total`,
 `no7_auth_failures_total`, `no7_auth_failure_limiter{backend="redis"}` and a non-empty
 `no7_http_request_duration_seconds_count`, which proves the histogram is filled on a real stack). `dashboard_api_proxy` calls `/health/live` **through the dashboard**, which is the only way to catch a wrong
-`VITE_API_PROXY_TARGET` before an operator concludes "the dashboard is broken". Record both rows.
+`VITE_API_PROXY_TARGET` before an operator concludes "the dashboard is broken". `dashboard_audit_proxy` goes one
+step further and calls a real panel path — `GET /api/v1/tenants/…/audit?limit=20&offset=0` — again through the
+dashboard and without a token, so it proves nested `/api` paths and their query strings survive the proxy; the
+answer must be one of the API's fail-closed codes with an `x-request-id`. Record all three rows.
 
 `--check-fail-closed` is the step that proves authentication is actually on in this deployment: it calls four
 protected `GET` routes without a usable token and records the refusal code each one returned. Record that

@@ -76,9 +76,14 @@ histogram to hold samples: a `no7_http_request_duration_seconds` that is declare
 with `histogram_samples=0 … the middleware is not timing requests`. A series that exists and says nothing is
 exactly the failure this row is for, so “the name is there” is not a pass.
 
-`--check-dashboard --dashboard-url http://127.0.0.1:5173` adds two rows for the dashboard container:
-`dashboard_page` (the page is served with a mount point and a module script) and `dashboard_api_proxy`
-(`/health/live` answered *through* the dashboard, so a wrong `VITE_API_PROXY_TARGET` is caught).
+`--check-dashboard --dashboard-url http://127.0.0.1:5173` adds three rows for the dashboard container:
+`dashboard_page` (the page is served with a mount point and a module script), `dashboard_api_proxy`
+(`/health/live` answered *through* the dashboard, so a wrong `VITE_API_PROXY_TARGET` is caught) and
+`dashboard_audit_proxy` — `GET /api/v1/tenants/00000000-0000-4000-8000-000000000000/audit?limit=20&offset=0`
+through the dashboard with no token. That last row is the one that matches what the panels actually do: a
+nested API path **with** a query string must come back as the API's own refusal (401/403/429/503 with a
+`detail` code) carrying an `x-request-id`. A `404`/`405` means the dev server is dropping nested paths or the
+query, and no credentials are ever sent.
 
 It prints one JSON summary and exits `1` when any check fails. It asserts `/health/live` is alive,
 `/health/ready` reports **every** dependency as `available`, `/api/v1/status` identifies the service and

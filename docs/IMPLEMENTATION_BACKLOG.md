@@ -297,6 +297,13 @@ applied, is this a page past the end, is a short page simply the end of the list
 contract plainly — it never invents rows and never hides a refusal — and records the two page sizes and the
 values the page refuses locally. No code changes, no exit row moves.
 
+Item 74 made `--check-dashboard` prove the path every panel actually uses. `/health/live` being forwarded says
+nothing about `/api/v1/tenants/{id}/audit?limit=20`, and a dev server that drops nested paths or query strings
+would still pass the old check. The new probe asks for that exact path without a token and requires the API's
+own refusal: a known code in `detail` plus an `x-request-id` that matches the middleware pattern, which a proxy
+error page cannot produce. `404`/`405` is reported as "not proxied". Five tests cover the probe with an injected
+fetcher, so the suite needs no network. No exit row moves.
+
 Batch 6 needs an owner input or the target machine, in this order:
 
 1. OIDC provider, client audience and credentials, then the browser login/session UI. The dashboard registry

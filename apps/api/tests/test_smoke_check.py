@@ -391,16 +391,35 @@ def dashboard_fetch_page(html: str, status: int = 200):
     return fetch
 
 
+AUDIT_PROBE_REQUEST_ID = "4f6a1c1e0d3b4c7a9d1e2b7f6a5c4d3e"
+
+
+def fake_probe(status: int, payload: object, request_id: str | None = AUDIT_PROBE_REQUEST_ID):
+    seen: list[str] = []
+
+    def probe(url: str):
+        seen.append(url)
+        headers = {"content-type": "application/json"}
+        if request_id is not None:
+            headers["x-request-id"] = request_id
+        return status, headers, payload
+
+    probe.seen = seen  # type: ignore[attr-defined]
+    return probe
+
+
 def test_dashboard_check_requires_a_page_and_a_working_api_proxy() -> None:
     module = load_smoke_check()
     checks = module.check_dashboard(
         "http://dash.test",
         fetch_page=dashboard_fetch_page(DASHBOARD_HTML),
         fetch=fake_fetch({"health/live": (200, {"status": "alive"})}),
+        probe=fake_probe(503, {"detail": "database_not_configured"}),
     )
     assert {check["name"]: check["status"] for check in checks} == {
         "dashboard_page": "ok",
         "dashboard_api_proxy": "ok",
+        "dashboard_audit_proxy": "ok",
     }
 
 
@@ -412,6 +431,7 @@ def test_dashboard_check_reports_a_wrong_route_and_a_broken_proxy() -> None:
         "http://dash.test",
         fetch_page=dashboard_fetch_page("<html><body>Not Found</body></html>", status=404),
         fetch=fake_fetch({"health/live": (200, {"status": "alive"})}),
+        probe=fake_probe(503, {"detail": "database_not_configured"}),
     )
     by_name = {check["name"]: check for check in wrong_port}
     assert by_name["dashboard_page"]["status"] == "failed"
@@ -422,6 +442,7 @@ def test_dashboard_check_reports_a_wrong_route_and_a_broken_proxy() -> None:
         "http://dash.test",
         fetch_page=dashboard_fetch_page(DASHBOARD_HTML),
         fetch=fake_fetch({"health/live": (500, {"error": "ECONNREFUSED"})}),
+        probe=fake_probe(503, {"detail": "database_not_configured"}),
     )
     by_name = {check["name"]: check for check in broken_proxy}
     assert by_name["dashboard_page"]["status"] == "ok"
@@ -509,3 +530,62 @@ def test_metrics_check_explains_the_production_404() -> None:
     checks = module.check_metrics("http://api.test", fetch_text_url=metrics_fetch(404, ""))
     assert checks[0]["status"] == "failed"
     assert "NO7_METRICS_ENABLED" in checks[0]["detail"]
+
+
+def test_the_audit_probe_asks_for_a_nested_api_path_with_a_query() -> None:
+    module = load_smoke_check()
+    probe = fake_probe(503, {"detail": "database_not_configured"})
+
+    check = module.check_dashboard_audit_proxy("http://dash.test/", probe=probe)
+
+    assert check["status"] == "ok", check
+    assert probe.seen == [
+        "http://dash.test/api/v1/tenants/00000000-0000-4000-8000-000000000000/audit?limit=20&offset=0"
+    ]
+    assert "database_not_configured" in check["detail"]
+
+
+def test_the_audit_probe_accepts_a_real_page_and_counts_it() -> None:
+    module = load_smoke_check()
+
+    check = module.check_dashboard_audit_proxy(
+        "http://dash.test", probe=fake_probe(200, [{"id": "a"}, {"id": "b"}])
+    )
+
+    assert check["status"] == "ok", check
+    assert "rows=2" in check["detail"]
+
+
+def test_the_audit_probe_fails_when_the_api_path_is_not_forwarded() -> None:
+    module = load_smoke_check()
+
+    for status in (404, 405):
+        check = module.check_dashboard_audit_proxy(
+            "http://dash.test", probe=fake_probe(status, {"detail": "Not Found"})
+        )
+        assert check["status"] == "failed"
+        assert "/api is not proxied" in check["detail"], check
+
+
+def test_the_audit_probe_needs_a_refusal_code_and_a_correlation_id() -> None:
+    module = load_smoke_check()
+
+    # A refusal without the API's code could be the proxy talking, not the API.
+    no_code = module.check_dashboard_audit_proxy(
+        "http://dash.test", probe=fake_probe(503, {"error": "ECONNREFUSED"})
+    )
+    assert no_code["status"] == "failed"
+
+    # The correlation id is how a refusal is found in the log, so it is part of the contract.
+    no_request_id = module.check_dashboard_audit_proxy(
+        "http://dash.test",
+        probe=fake_probe(503, {"detail": "database_not_configured"}, request_id=None),
+    )
+    assert no_request_id["status"] == "failed"
+    assert "request_id=missing" in no_request_id["detail"]
+
+    # A 200 that is not a list is not the audit page either.
+    wrong_shape = module.check_dashboard_audit_proxy(
+        "http://dash.test", probe=fake_probe(200, {"detail": "ok"})
+    )
+    assert wrong_shape["status"] == "failed"
