@@ -1,7 +1,7 @@
 """The README publishes diagrams, a table of contents and a test count — keep all of it true.
 
 The structural checks live in `test_docs_markdown.py` (they cover every document). This file holds
-what only the README promises: eighteen labelled diagrams of the right kinds, a table of contents
+what only the README promises: nineteen labelled diagrams of the right kinds, a table of contents
 that matches the headings, paths that exist, prose that points at the right diagram, and a test
 count equal to what pytest actually collects.
 """

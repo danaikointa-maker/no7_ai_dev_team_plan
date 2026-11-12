@@ -48,7 +48,7 @@ PYTHONPATH=apps/api .venv/bin/python scripts/smoke_check.py \
   --check-dashboard --dashboard-url http://127.0.0.1:5173
 
 # 4) ทดสอบ
-.venv/bin/python -m pytest -q                    # 291 tests, 1 skipped without PostgreSQL
+.venv/bin/python -m pytest -q                    # 301 tests, 1 skipped without PostgreSQL
 npm run dashboard:test                           # 30 tests
 ```
 
@@ -60,7 +60,7 @@ npm run dashboard:test                           # 30 tests
 | คำถาม | คำตอบสั้น ๆ |
 | --- | --- |
 | นี่คืออะไร | ฐานราก (foundation) ของแพลตฟอร์มจัดการหลายโปรเจกต์ + ทีม AI: identity, tenant/workspace, project registry, สิทธิ์, audit, dashboard, limiter, metrics และเครื่องมือ operator |
-| สถานะ | Phase 1 foundation เสร็จ + Phase 2 ส่วน registry/RBAC/OIDC/audit เสร็จและทดสอบในเครื่อง (291 tests) |
+| สถานะ | Phase 1 foundation เสร็จ + Phase 2 ส่วน registry/RBAC/OIDC/audit เสร็จและทดสอบในเครื่อง (301 tests) |
 | ยังไม่มีอะไร | worker/orchestration, หน้า login/session, Compose ที่ยืนยันแล้วบน Proxmox, TLS/reverse proxy, metrics backend, log shipping, RLS, retention |
 | รันที่ไหนได้ | Linux VM (แนะนำ); ทุกพอร์ตผูกกับ loopback เท่านั้น — **ห้ามเปิดสู่อินเทอร์เน็ต** |
 | ใครใช้ไฟล์นี้ | operator ที่ต้องดูแล stack, developer ที่จะทำ Phase ถัดไป, และเจ้าของระบบที่ต้องอนุมัติ ADR |
@@ -478,6 +478,36 @@ cp .env.example .env       # ตั้ง NO7_POSTGRES_PASSWORD เป็นค�
 
 `compose` ประกอบด้วย `postgres:16-alpine`, `redis:7-alpine`, `migrate` (รัน `alembic upgrade head` ก่อน API เริ่ม), `api`, `dashboard` — **ทุกพอร์ตผูกกับ 127.0.0.1 เท่านั้น** และ `api` ได้ `NO7_REDIS_URL` มาด้วย ทำให้ limiter ใช้ Redis
 
+`scripts/dev.sh` **ตรวจก่อนหนึ่งครั้ง** แล้วจึงเรียก Docker — ทุกข้อตกเร็วกว่าที่ Docker จะแตะเครื่อง:
+- ต้องรันจาก root ของ repo (`infra/compose.yaml` ต้องมี) และต้องมี `.env` (ถ้าไม่มี จะบอกให้ copy จาก `.env.example`)
+- ต้องมี `docker` และ **Compose v2 plugin** (`docker compose version` ต้องออก v2.x — `docker-compose` แบบเดิมไม่รองรับ)
+- ถ้า `.env` ไม่ได้เป็น mode 600 จะ **เตือน** แต่ยังรันต่อ (ไม่ใช่ข้อผิดพลาด)
+- คำสั่งจริงคือ `docker compose --env-file .env -f infra/compose.yaml up --build` — ส่ง `--detach` (หรือ `-d`) เพื่อรันเบื้องหลังได้, ไม่ใส่ = foreground พร้อม Ctrl-C ปิดทั้ง stack
+
+พฤติกรรมทั้งหมดนี้ถูกตรวจด้วย `apps/api/tests/test_dev_script.py` โดยใช้ `docker` ปลอมบน `PATH` (ไม่ต้องมี daemon): ข้อความปฏิเสธแต่ละแบบ, คำสั่งที่ถูกเรียกจริง และการไม่ส่ง `--detach` ซ้ำ
+
+**ภาพที่ 10 — `scripts/dev.sh` ตรวจอะไรก่อนถึงมือ Docker (ทุกทางออกคือข้อความที่บอกทางแก้)**
+
+```mermaid
+flowchart TD
+    start["/scripts/dev.sh (อาจใส่ --detach หรือ -d)"] --> root{"อยู่ที่ root ของ repo?<br/>infra/compose.yaml มีไหม"}
+    root -->|"ไม่"| e1["exit 1 — Run this from the repository root"]
+    root -->|"ใช่"| env{".env มีไหม"}
+    env -->|"ไม่"| e2["exit 1 — Missing .env<br/>copy .env.example แล้วแก้รหัส"]
+    env -->|"ใช่"| mode{".env เป็น mode 600?"}
+    mode -->|"ไม่"| warn["เตือน chmod 600 .env แล้วไปต่อ"]
+    mode -->|"ใช่"| hasdocker{"มี docker ไหม"}
+    warn --> hasdocker
+    hasdocker -->|"ไม่"| e3["exit 1 — docker is not installed"]
+    hasdocker -->|"ใช่"| plugin{"docker compose version<br/>ออก v2.x ไหม"}
+    plugin -->|"ไม่"| e4["exit 1 — ต้องมี Compose v2 plugin"]
+    plugin -->|"ใช่"| up["exec docker compose --env-file .env<br/>-f infra/compose.yaml up --build<br/>เติม --detach เมื่อสั่ง"]
+    up --> after["postgres/redis healthy → migrate exit 0<br/>→ api healthy → dashboard"]
+```
+
+อ่านภาพที่ 10: สี่ข้อแรกตกเร็วกว่าที่ Docker จะแตะเครื่อง และแต่ละข้อพิมพ์ทางแก้ไว้ในข้อความเอง —
+ถ้าไฟล์นี้เปลี่ยนคำสั่งหรือลำดับการตรวจ เทสต์ `test_dev_script.py` จะ fail ก่อนที่ใครจะเจอตอนใช้งานจริง
+
 ### 9.4 ทางที่ 3 — เครื่องเป้าหมาย (Proxmox VM)
 
 ทำตาม `docs/COMPOSE_BRINGUP.md` ทีละขั้น: เตรียม `.env` → `docker compose up` → `alembic upgrade head` → `scripts/smoke_check.py --check-migrations --check-fail-closed --check-dashboard` แล้ว **เก็บหลักฐาน** (JSON ของ smoke check, `alembic current`, บรรทัด `auth_failure_limiter backend=redis`, และ `/metrics` หนึ่งครั้ง)
@@ -485,7 +515,7 @@ cp .env.example .env       # ตั้ง NO7_POSTGRES_PASSWORD เป็นค�
 
 ### 9.5 ตัวแปรสภาพแวดล้อม (ทุกตัวขึ้นต้นด้วย `NO7_`)
 
-**ภาพที่ 10 — ตัวแปร `NO7_*` ตัวไหนคุมส่วนไหนของระบบ**
+**ภาพที่ 11 — ตัวแปร `NO7_*` ตัวไหนคุมส่วนไหนของระบบ**
 
 ```mermaid
 flowchart LR
@@ -502,7 +532,7 @@ flowchart LR
     exposure --> prod["production: docs และ metrics ปิดเอง<br/>เว้นแต่สั่งเปิด"]
 ```
 
-อ่านภาพที่ 10: ตัวแปรทุกตัวอ่านที่ `Settings` ที่เดียวจึงตรวจได้ตอน startup (เช่น scheme ของ `NO7_REDIS_URL`
+อ่านภาพที่ 11: ตัวแปรทุกตัวอ่านที่ `Settings` ที่เดียวจึงตรวจได้ตอน startup (เช่น scheme ของ `NO7_REDIS_URL`
 ผิดจะไม่ยอมเริ่ม ดีกว่าไปพังที่ readiness ทีหลัง) — และตารางข้างล่างถูกตรวจสองทางโดย
 `test_operator_surface.py`: ตัวแปรในโค้ดต้องอยู่ในตาราง และตัวแปรในตารางต้องมีจริงในโค้ด
 
@@ -530,7 +560,7 @@ head ปัจจุบัน: `20261110_06_optional_audit_actor` — ถ้า 
 
 ## 10. โทโพโลยีของ Compose
 
-**ภาพที่ 11 — ลำดับ bring-up ที่ compose บังคับไว้ (ไม่ใช่คำแนะนำ)**
+**ภาพที่ 12 — ลำดับ bring-up ที่ compose บังคับไว้ (ไม่ใช่คำแนะนำ)**
 
 ```mermaid
 flowchart LR
@@ -552,7 +582,7 @@ flowchart LR
 
 **สิ่งที่ compose ไม่ได้ให้**: TLS, reverse proxy, metrics backend, log shipping, backup อัตโนมัติ — ทั้งหมดยังเป็นงานที่ต้องทำบนเครื่องเป้าหมาย (ดู [ข้อจำกัด](#16-ข้อจำกัดที่ยังไม่ปิด-do-not-claim))
 
-**ภาพที่ 12 — ชีวิตของคำขอหนึ่งครั้งบนแดชบอร์ด (operator registry)**
+**ภาพที่ 13 — ชีวิตของคำขอหนึ่งครั้งบนแดชบอร์ด (operator registry)**
 
 ```mermaid
 flowchart TD
@@ -566,7 +596,7 @@ flowchart TD
 
 ## 11. วิธีใช้งาน (walkthrough)
 
-**ภาพที่ 13 — เส้นทางใช้งานตั้งแต่ยังไม่มีอะไร จนถึงเฝ้าระวัง**
+**ภาพที่ 14 — เส้นทางใช้งานตั้งแต่ยังไม่มีอะไร จนถึงเฝ้าระวัง**
 
 ```mermaid
 flowchart TD
@@ -602,7 +632,7 @@ curl -fsS -H "Authorization: Bearer $TOKEN" "http://127.0.0.1:8000/api/v1/platfo
 python3 -m venv .venv && .venv/bin/pip install -r requirements-dev.lock
 .venv/bin/python -m ruff check apps/api scripts
 .venv/bin/python -m ruff format --check apps/api scripts
-.venv/bin/python -m pytest -q          # 291 tests, 1 skipped without PostgreSQL
+.venv/bin/python -m pytest -q          # 301 tests, 1 skipped without PostgreSQL
 .venv/bin/python -m pip check
 
 # dashboard (dependency อยู่ที่ root เพราะเป็น npm workspace)
@@ -612,7 +642,7 @@ npm run dashboard:build                # tsc -b && vite build
 npm audit --audit-level=moderate
 ```
 
-> ตัวเลข `291 tests` ในหัวข้อ 2/12/13 ไม่ได้พิมพ์ค้างไว้เฉย ๆ — `test_readme_diagrams.py` เทียบกับจำนวนที่ pytest
+> ตัวเลข `301 tests` ในหัวข้อ 2/12/13 ไม่ได้พิมพ์ค้างไว้เฉย ๆ — `test_readme_diagrams.py` เทียบกับจำนวนที่ pytest
 > เก็บได้จริงในรอบนั้น (นับครั้งเดียวใน `conftest.py`) ดังนั้นคนที่เพิ่มหรือลบ test ต้องอัปเดตตัวเลขให้ตรง
 > ไม่งั้น CI จะ fail พร้อมบอกทั้งสองค่า; ถ้ารันแบบบางส่วน (`pytest -k`, ไฟล์เดียว) การเทียบนี้จะถูก skip
 
@@ -621,7 +651,7 @@ CI (`.github/workflows/ci.yml`) มี 2 job: `python` (PostgreSQL 16 service + 
 
 ## 13. ด่านคุณภาพที่บังคับใน CI
 
-**ภาพที่ 14 — ลำดับด่านใน CI (ตกที่ด่านใด ด่านถัดไปไม่รัน)**
+**ภาพที่ 15 — ลำดับด่านใน CI (ตกที่ด่านใด ด่านถัดไปไม่รัน)**
 
 ```mermaid
 flowchart LR
@@ -638,7 +668,7 @@ flowchart LR
 
 ด่านในภาพที่ 13 ไม่ใช่คำโฆษณา: `test_ci_workflow_claims.py` อ่าน `.github/workflows/ci.yml` แล้วเทียบสองทาง — ด่านที่ตารางอ้างแต่ CI ไม่รันจะ fail และคำสั่งที่ CI รันแต่ไม่มีใครเขียนถึงก็ fail เช่นกัน
 
-**ภาพที่ 15 — หน้าเอกสารไหนถูกเทสต์จับคู่กับโค้ดอะไร (และหน้าประวัติศาสตร์ที่ไม่ถูกจับ)**
+**ภาพที่ 16 — หน้าเอกสารไหนถูกเทสต์จับคู่กับโค้ดอะไร (และหน้าประวัติศาสตร์ที่ไม่ถูกจับ)**
 
 ```mermaid
 flowchart LR
@@ -674,7 +704,7 @@ flowchart LR
     sec --> t5["test_security_notes.py"]
 ```
 
-อ่านภาพที่ 15: ทุกหน้าเอกสารที่ operator ใช้ตัดสินใจ ("ทำอะไรได้/ขนาดเท่าไร/ลำดับไหน") มีเทสต์ที่อ้างค่าจาก
+อ่านภาพที่ 16: ทุกหน้าเอกสารที่ operator ใช้ตัดสินใจ ("ทำอะไรได้/ขนาดเท่าไร/ลำดับไหน") มีเทสต์ที่อ้างค่าจาก
 โค้ดจริง ไม่ใช่สำเนาที่ค้างไว้ — แก้ค่าคงที่ในโค้ดโดยไม่แก้เอกสาร CI จะฟ้องพร้อมบอกทั้งสองค่า ส่วนเอกสารประเภท
 บันทึก (Phase report, blueprint, backlog, ADR) ตั้งใจไม่ถูกตรึง เพราะเป็นภาพ ณ วันที่เขียน
 
@@ -682,12 +712,13 @@ flowchart LR
 | --- | --- | --- |
 | lint | `ruff check apps/api scripts` | import/รูปแบบ/ชื่อที่ผิด (รวม E501 100 คอลัมน์ ซึ่งเข้มกับข้อความไทยผสมอังกฤษ) |
 | format | `ruff format --check apps/api scripts` | ไฟล์ที่ไม่ได้ format (บังคับให้ diff ไม่ปนเรื่องจัดหน้า) |
-| unit + integration | `pytest -q` | 291 tests (1 skipped เมื่อไม่มี PostgreSQL) — รวม migrations บน PostgreSQL 16 จริงใน CI; ตัวเลขในเอกสารถูกตรวจโดย `test_readme_diagrams.py` |
+| unit + integration | `pytest -q` | 301 tests (1 skipped เมื่อไม่มี PostgreSQL) — รวม migrations บน PostgreSQL 16 จริงใน CI; ตัวเลขในเอกสารถูกตรวจโดย `test_readme_diagrams.py` |
 | surface | `test_route_surface.py` | route ใหม่/หาย หรือ route ที่เผื่อเปิดโดยไม่ต้องยืนยันตัวตน |
 | dependency hygiene | `pip check`, `npm audit --audit-level=moderate` | dependency ขัดกัน/CVE ระดับ moderate ขึ้นไป |
 | dashboard | `npm ci` → `npm run dashboard:test` → `npm run dashboard:build` | ตรรกะที่แตะ token/error code (`node --test`) + type check + bundle |
 | config | `python -m json.tool config/*.json`, `yaml.safe_load(infra/compose.yaml)`, `alembic upgrade head --sql` | ไฟล์ config/compose/migration ที่ parse ไม่ได้หรือ SQL ที่สร้างไม่ได้ |
 | ไดอะแกรม/โครงสร้างเอกสาร | `test_docs_markdown.py` | ไดอะแกรม Mermaid ที่พังทุกไฟล์ใน `README.md` + `docs/*.md` (ชนิดที่รองรับ, `subgraph`/`end`, node ที่ไม่ถูกเชื่อม, participant), ลิงก์ที่ชี้ไฟล์/หัวข้อที่ไม่มี, ลิงก์ที่หลุดออกนอก repo, code fence ที่ไม่ปิด, หัวข้อซ้ำที่ทำให้ anchor กำกวม และหน้าใน `docs/` ที่ไม่มีใครลิงก์ถึง |
+| สคริปต์ `dev.sh` | `test_dev_script.py` | สคริปต์ shell ตัวเดียวที่ไม่มีเทสต์: ตรวจว่า parse ได้, ปฏิเสธเมื่อไม่ได้รันจาก root/ไม่มี `.env`/ไม่มี `docker`/ไม่มี Compose v2 (พร้อมข้อความที่บอกทางแก้), เตือนเมื่อ `.env` ไม่ใช่ mode 600, เรียกคำสั่ง `docker compose --env-file .env -f infra/compose.yaml up --build` ตรงตามเอกสาร, ส่ง `--detach`/`-d` ต่อโดยไม่ซ้ำ และ README อธิบายพฤติกรรมนั้นครบ |
 | สัญญาแดชบอร์ด ↔ API | `test_dashboard_endpoints.py` | ทุก path ที่แดชบอร์ดเรียก (`/api/v1/*`, `/health/*`, `/metrics`) ต้องมีจริงใน OpenAPI หรือเป็น endpoint ที่ตั้งใจให้เบราว์เซอร์เรียก, ทุก route ที่ตาราง §7 อ้างต้องถูกเรียกจริง (สองทาง), ทุก path ต้องถูก proxy ใน `vite.config.ts`, ไม่มี request ที่เขียนข้อมูล (`method`/POST/PATCH/DELETE) และ `VITE_API_PROXY_TARGET` ต้องตรงกับค่าใน compose |
 | สัญญา CI ↔ เอกสาร | `test_ci_workflow_claims.py` | ทุกด่านที่ตารางนี้อ้างต้องมีใน `.github/workflows/ci.yml` จริง และทุกคำสั่งที่ CI รันต้องถูกเขียนไว้ (อ่าน workflow ด้วย `yaml.safe_load`), job ต้องมีสองตัวตามที่บอก, ลำดับคำสั่งของ job `dashboard`, python 3.11 / node 22 ตรงกับข้อกำหนดใน §9, `postgres:16-alpine` และ probe `pg_isready -U no7 -d no7` ตัวเดียวกับ stack ของ Compose, ตัวแปร `NO7_*` ใน CI ต้องเป็น setting ที่มีจริง, `permissions: contents: read` และ timeout 20 นาที |
 | คำอ้างในหน้า Compose bring-up | `test_compose_docs_claims.py` | ทุก service/condition ที่ `infra/compose.yaml` บังคับ (migrate→postgres healthy, api→migrate completed, dashboard→api healthy), พอร์ตที่ผูก `127.0.0.1` เท่านั้นและ postgres/redis ไม่เปิดพอร์ต, named volumes และ network, `${NO7_POSTGRES_PASSWORD:?...}` ที่ไม่มีค่าเริ่มต้น, image tag + คำสั่ง probe + ช่วงเวลา healthcheck, `NO7_REDIS_URL`/`VITE_API_PROXY_TARGET`/`NO7_CONFIG_PATH`, ไฟล์ที่ `apps/api/Dockerfile` คัดลอกเข้า image, ชื่อ check ทั้งหกที่สคริปต์คืนจริง, head revision และจำนวน probe ของ fail-closed |
@@ -722,7 +753,7 @@ flowchart LR
 - **Secrets** — `.env` ไม่ถูกคอมมิต, CLI ไม่รับ/ไม่พิมพ์ token, dump อยู่ใน `/backups/` ที่ถูก ignore
 - **Dashboard token** — memory-only ตามหัวข้อ [แดชบอร์ด](#7-แดชบอร์ด)
 
-**ภาพที่ 16 — ขอบเขตความเชื่อถือ: อะไรถูกบังคับแล้ว และอะไรยังเป็นช่องว่าง**
+**ภาพที่ 17 — ขอบเขตความเชื่อถือ: อะไรถูกบังคับแล้ว และอะไรยังเป็นช่องว่าง**
 
 ```mermaid
 flowchart TB
@@ -759,7 +790,7 @@ flowchart TB
     headers -.->|"ทุก response"| browser
 ```
 
-อ่านภาพที่ 16: ของที่อยู่ในกรอบ "ยังไม่มีการพิสูจน์" ไม่ใช่คำมั่น — TLS, reverse proxy, RLS, login/session
+อ่านภาพที่ 17: ของที่อยู่ในกรอบ "ยังไม่มีการพิสูจน์" ไม่ใช่คำมั่น — TLS, reverse proxy, RLS, login/session
 และ IdP จริงยังไม่มี (ดู[ข้อจำกัด](#16-ข้อจำกัดที่ยังไม่ปิด-do-not-claim)); ส่วนกรอบกลางคือสิ่งที่ CI ตรวจได้ทุก push
 ถ้าคุณกำลังจะเปิดระบบให้คนอื่นเข้าถึง ให้ปิดช่องว่างในกรอบบนก่อน แล้วค่อยขยับกรอบล่าง
 
@@ -778,7 +809,7 @@ flowchart TB
 | `npm run build` ฟ้อง `tsc: not found` | ยังไม่ได้ติดตั้ง dependency (npm workspace) | `npm ci` ที่ root ก่อน |
 | `pytest` เห็น `ModuleNotFoundError: no7_api` | ไม่ได้ใส่ `PYTHONPATH` | `PYTHONPATH=apps/api .venv/bin/python -m pytest -q` |
 
-**ภาพที่ 17 — เมื่อคำขอถูกปฏิเสธ: อะไรถูกบันทึกที่ไหน และ join กลับได้อย่างไร**
+**ภาพที่ 18 — เมื่อคำขอถูกปฏิเสธ: อะไรถูกบันทึกที่ไหน และ join กลับได้อย่างไร**
 
 ```mermaid
 sequenceDiagram
@@ -799,12 +830,12 @@ sequenceDiagram
     Note over L,D: operator ใช้ request_id เดียวกัน grep ได้ทั้ง log และ audit row
 ```
 
-อ่านภาพที่ 17: การปฏิเสธถูกบันทึกสามที่ที่ตอบคำถามต่างกัน — log บอก *ทำไม* (รหัส + request id),
+อ่านภาพที่ 18: การปฏิเสธถูกบันทึกสามที่ที่ตอบคำถามต่างกัน — log บอก *ทำไม* (รหัส + request id),
 `/metrics` บอก *มากแค่ไหน* (นับตามรหัส ไม่มี path/token) และ audit บอก *ใครทำอะไรสำเร็จ* (เฉพาะ mutation
 ที่ผ่าน auth แล้ว) ถ้าต้องสอบสวนเหตุการณ์ ให้เริ่มจาก request id ในหัวข้อ response แล้ว grep ใน log ของ API
 ตามลำดับใน `docs/OPERATOR_RUNBOOK.md` (§1)
 
-**ภาพที่ 18 — มีปัญหาแล้วดูตัวเลขชุดไหนก่อน (และอะไรที่ยังไม่มีให้ดู)**
+**ภาพที่ 19 — มีปัญหาแล้วดูตัวเลขชุดไหนก่อน (และอะไรที่ยังไม่มีให้ดู)**
 
 ```mermaid
 flowchart TD
@@ -822,7 +853,7 @@ flowchart TD
     gap --> dash["แดชบอร์ดแสดง readiness<br/>ไม่มีการ์ดกราฟ"]
 ```
 
-อ่านภาพที่ 18: สองคำถามแรกแยกได้ว่าปัญหาเป็น *การปฏิเสธ* (counter ตามรหัส) หรือ *ความช้า* (histogram)
+อ่านภาพที่ 19: สองคำถามแรกแยกได้ว่าปัญหาเป็น *การปฏิเสธ* (counter ตามรหัส) หรือ *ความช้า* (histogram)
 ส่วนคำถามถัดไปบอกว่าตัวนับ limiter อยู่ที่ไหน — และกล่องสุดท้ายคือสิ่งที่ยังไม่มีในบิลด์นี้ การไม่มี
 p95/p99, metrics backend หรือ alerting ไม่ใช่ช่องโหว่ที่ซ่อนไว้ แต่เป็นการบอกตรง ๆ ว่าต้อง scrape เอง
 
