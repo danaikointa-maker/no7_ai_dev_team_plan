@@ -75,7 +75,8 @@ so the target bring-up records that authentication actually refuses, not just th
 39 put the request id into every authentication-failure log line so a refused request can be traced, 40
 shows that id in the dashboard when the registry call is refused, 41 added the registry status filter
 with a bounded page size, 42 added `--check-dashboard` so a bring-up also proves the dashboard serves its
-page and can still reach the API through its own proxy, and 43 shows which token is loaded.
+page and can still reach the API through its own proxy, 43 shows which token is loaded, and 44 added the Redis-backed failure limiter (with an in-process fallback)
+plus startup logging that makes `no7_api.*` INFO lines visible in a container.
 
 Batch 6 needs an owner input or the target machine, in this order:
 
@@ -96,7 +97,7 @@ Batch 6 needs an owner input or the target machine, in this order:
 - **Implemented:** paginated tenant audit readout for owners/admins/super-admins (`GET /api/v1/tenants/{tenant_id}/audit`) and project audit readout for project owners/super-admins (`GET /api/v1/projects/{project_id}/audit`); lower roles are forbidden and cross-tenant/project access is not visible.
 - **Implemented:** read-only onboarding report plus `scripts/onboard_project.py` CLI (`docs/PROJECT_ONBOARDING.md`), including a guard against manifest paths that resolve outside the repository.
 - **Implemented:** onboarding manifest schema/validator (`.no7/project.yaml`) plus read-only repository inspection that detects ecosystems without modifying or executing anything; no real pilot repository has been onboarded yet (D-05).
-- **Implemented:** single-process auth failure throttle (20 failures / 60 s per client address → 429 with `Retry-After`), with bounded key storage; a distributed limiter is still required.
+- **Implemented:** auth failure throttle (20 failures / 60 s per client address → 429 with `Retry-After`), in-process by default and Redis-backed when `NO7_REDIS_URL` is set; keys are hashed and storage is bounded on both paths. The Redis path is unit-tested with a fake client and has **not** been run against a real Redis yet, so a multi-process target must still be validated.
 - **Implemented:** request correlation (`X-Request-ID`) and redacted access logging of method/path/status/duration without query strings, headers or bodies.
 - **Implemented:** request bodies are capped at 64 KiB before routing, with 413 for oversized declared or chunked payloads.
 - **Implemented:** every API response sets no-store/no-sniff/frame/referrer security headers through shared middleware.

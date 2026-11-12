@@ -102,7 +102,8 @@ python3 scripts/smoke_check.py --base-url http://127.0.0.1:8000 \
 ```
 
 `dashboard_page` proves the page itself is served (mount point plus module script, not a proxy error page) and
-`dashboard_api_proxy` calls `/health/live` **through the dashboard**, which is the only way to catch a wrong
+`compose.yaml` sets `NO7_REDIS_URL`, so the API log must show `auth_failure_limiter backend=redis`; record
+that line with the smoke-check output. `dashboard_api_proxy` calls `/health/live` **through the dashboard**, which is the only way to catch a wrong
 `VITE_API_PROXY_TARGET` before an operator concludes "the dashboard is broken". Record both rows.
 
 `--check-fail-closed` is the step that proves authentication is actually on in this deployment: it calls four

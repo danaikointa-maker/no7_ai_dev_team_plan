@@ -1,4 +1,5 @@
 import asyncio
+import logging
 from pathlib import Path
 
 import pytest
@@ -541,3 +542,26 @@ def test_blank_expose_docs_setting_is_treated_as_unset() -> None:
     assert Settings(expose_docs="  ").expose_docs is None
     assert main.docs_enabled(Settings(environment="production", expose_docs="")) is False
     assert main.docs_enabled(Settings(environment="development", expose_docs="")) is True
+
+
+def test_startup_names_the_failure_limiter_backend(monkeypatch, caplog) -> None:
+    """A multi-process deployment only shares the failure limit when this line says `redis`."""
+    from no7_api import auth
+    from no7_api.rate_limit import FailureLimiter
+
+    caplog.set_level(logging.INFO, logger="no7_api.startup")
+
+    monkeypatch.setattr(auth, "install_failure_limiter", lambda *_args: FailureLimiter())
+    monkeypatch.setattr(auth, "limiter_backend", lambda: "in_process")
+
+    async def run_lifespan() -> None:
+        async with main.lifespan(main.app):
+            pass
+
+    asyncio.run(run_lifespan())
+    messages = [record.getMessage() for record in caplog.records]
+    assert "auth_failure_limiter backend=in_process" in messages
+
+    # And the real selection agrees with the configured settings.
+    assert isinstance(auth.install_failure_limiter(Settings(redis_url=None)), FailureLimiter)
+    assert auth.limiter_backend() == "in_process"
