@@ -643,3 +643,75 @@ def test_the_restore_drill_command_exits_non_zero_on_a_mismatch(capsys, monkeypa
 
     assert module.main(["restore-drill"]) == 0
     assert "Row counts match" in capsys.readouterr().out
+
+
+def _drill_report(*, matched: bool = True) -> dict:
+    return {
+        "backup": "/backups/no7-manual.dump",
+        "database": "no7",
+        "scratch_database": "no7_restore_drill",
+        "live": {"tenants": 10, "projects": 4, "audit_logs": 300},
+        "restored": {"tenants": 10 if matched else 9, "projects": 4, "audit_logs": 300},
+        "matched": matched,
+    }
+
+
+def test_the_drill_report_is_a_private_json_file_with_the_counts(tmp_path: Path) -> None:
+    import json
+    from datetime import UTC, datetime
+
+    module = load_cli()
+    target = tmp_path / "evidence" / "drill-2026-11-10.json"
+    target.parent.mkdir()
+
+    written = module.write_drill_report(
+        _drill_report(), target, now=datetime(2026, 11, 10, 12, 34, 56, tzinfo=UTC)
+    )
+
+    assert written == target
+    assert stat.S_IMODE(target.stat().st_mode) == 0o600
+    document = json.loads(target.read_text(encoding="utf-8"))
+    assert document["report_version"] == 1
+    assert document["tool"] == "scripts/db_maintenance.py restore-drill"
+    assert document["recorded_at"] == "2026-11-10T12:34:56+00:00"
+    assert document["backup"] == "/backups/no7-manual.dump"
+    assert document["live"] == {"tenants": 10, "projects": 4, "audit_logs": 300}
+    assert document["matched"] is True
+    # The evidence file is a single pretty-printed JSON object ending in a newline.
+    assert target.read_text(encoding="utf-8").endswith("}\n")
+
+
+def test_the_drill_report_never_overwrites_earlier_evidence(tmp_path: Path) -> None:
+    module = load_cli()
+    target = tmp_path / "drill.json"
+    module.write_drill_report(_drill_report(matched=False), target)
+    original = target.read_text(encoding="utf-8")
+
+    with pytest.raises(FileExistsError):
+        module.write_drill_report(_drill_report(), target)
+
+    assert target.read_text(encoding="utf-8") == original
+    assert '"matched": false' in original
+    assert list(tmp_path.iterdir()) == [target]
+
+
+def test_the_drill_command_records_a_mismatch_as_evidence(
+    tmp_path: Path, capsys, monkeypatch
+) -> None:
+    module = load_cli()
+    monkeypatch.setattr(module, "restore_drill", lambda backup: _drill_report(matched=False))
+    target = tmp_path / "drill.json"
+
+    assert module.main(["restore-drill", "--report", str(target)]) == 1
+
+    captured = capsys.readouterr()
+    assert "Row counts differ" in captured.err
+    assert f"Drill report written: {target}" in captured.out
+    assert '"matched": false' in target.read_text(encoding="utf-8")
+
+    # A second run refuses to replace the evidence and says so instead of crashing.
+    assert module.main(["restore-drill", "--report", str(target)]) == 2
+    refused = capsys.readouterr()
+    assert "Database maintenance failed" in refused.err
+    assert "FileExistsError" not in refused.err, "the refusal must be explained, not a traceback"
+    assert str(target) in refused.err

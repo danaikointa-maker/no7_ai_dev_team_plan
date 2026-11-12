@@ -340,6 +340,15 @@ state. The live database is only read, an empty database is refused (an empty re
 source proves nothing), and a mismatch exits `1`. The exit row **remains open**: this is the instrument, not
 the evidence, and it has not been run against the Proxmox VM.
 
+Item 80 made the drill leave a record. It printed to a terminal, which nobody can attach to a change ticket, so
+`restore-drill --report PATH` writes a JSON evidence file: version, tool, UTC timestamp, dump path, the counts on
+both sides and `matched`. The file is created `0600` with `O_EXCL` and is never overwritten — a second run with
+the same path stops with exit `2`, so the first record stays intact — and a mismatch is written too, with exit
+`1`, because a failed drill is exactly the evidence that must not be lost. Four tests hold it: the file's shape
+and `0600` mode, the refusal to overwrite (bytes unchanged), the CLI writing on a mismatch and exiting `2` on the
+second run, and a documentation contract that every field written is named on the backup page. Still no exit
+row: recording a drill is not running one, and no drill has run on the target.
+
 Batch 6 needs an owner input or the target machine, in this order:
 
 1. OIDC provider, client audience and credentials, then the browser login/session UI. The dashboard registry
