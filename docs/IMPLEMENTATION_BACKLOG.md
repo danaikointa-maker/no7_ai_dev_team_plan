@@ -304,6 +304,14 @@ own refusal: a known code in `detail` plus an `x-request-id` that matches the mi
 error page cannot produce. `404`/`405` is reported as "not proxied". Five tests cover the probe with an injected
 fetcher, so the suite needs no network. No exit row moves.
 
+Item 75 turned the item-74 probe into a pair. `--check-fail-closed` now includes the same nested route
+(`/api/v1/tenants/{fixed-uuid}/audit?limit=20`) it had been ignoring: four flat collections could all refuse
+while a mis-mounted router or a query-dropping proxy left the panel looking functional. The fixed id is a valid
+UUID on purpose — otherwise the route answers `422` and a validation error would read as a security answer.
+Three documentation gates (`test_runbook_claims`, `test_compose_docs_claims`, the README count) failed until
+the runbook, security notes and bring-up page said "five" — which is the gates doing their job. No exit row
+moves.
+
 Batch 6 needs an owner input or the target machine, in this order:
 
 1. OIDC provider, client audience and credentials, then the browser login/session UI. The dashboard registry

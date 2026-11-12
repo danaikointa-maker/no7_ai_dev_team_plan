@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import ast
 import importlib.util
+import re
 from pathlib import Path
 from types import ModuleType
 from typing import Any
@@ -228,5 +229,9 @@ def test_the_head_revision_the_page_confirms_is_the_script_head() -> None:
 def test_the_fail_closed_probe_count_matches_the_page() -> None:
     module = smoke_check()
 
-    assert len(module.FAIL_CLOSED_PROBES) == 4
-    assert "four protected `GET` routes" in page()
+    count = len(module.FAIL_CLOSED_PROBES)
+    assert count == 5
+    assert re.search(rf"(five|{count}) protected `GET` routes", page()), count
+    # The nested route the panels call must be one of them, not only flat collections.
+    paths = [path for _, path, _ in module.FAIL_CLOSED_PROBES]
+    assert any("?" in path and path.count("/") > 4 for path in paths), paths

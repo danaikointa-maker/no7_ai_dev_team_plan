@@ -60,8 +60,9 @@ PYTHONPATH=apps/api .venv/bin/python scripts/smoke_check.py \
   --base-url http://127.0.0.1:8000 --check-fail-closed                       # auth really refuses
 ```
 
-`--check-fail-closed` probes four protected `GET` routes (`/api/v1/me`, `/api/v1/platform/tenants`,
-`/api/v1/tenants`, and `/api/v1/projects` with a constant dummy token) and passes only when each one answers
+`--check-fail-closed` probes five protected `GET` routes (`/api/v1/me`, `/api/v1/platform/tenants`,
+`/api/v1/tenants`, `/api/v1/tenants/{tenant_id}/audit` — the nested route the audit panel calls, probed with a
+fixed UUID and `?limit=20` — and `/api/v1/projects` with a constant dummy token) and passes only when each one answers
 with a known refusal code (`bearer_token_required`, `identity_provider_not_configured`,
 `invalid_identity_token`, `too_many_authentication_failures`, `user_not_provisioned`) on 401/403/429/503.
 A `2xx`, an unknown code or a wrong status is a failure — that is how a deployment whose authentication was

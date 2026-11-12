@@ -37,7 +37,8 @@ repository in this build.
 The operator-facing proof that these are on in a running deployment is `scripts/smoke_check.py`
 ([`OPERATOR_RUNBOOK.md`](OPERATOR_RUNBOOK.md) §1): it checks readiness, the two `disabled` switches and the
 four headers against the real service, and exits `1` when any of them is wrong. With `--check-fail-closed` it
-also probes four protected `GET` routes and fails unless each one refuses with a known reason code on
+also probes five protected `GET` routes — including the nested `/api/v1/tenants/{id}/audit?limit=20` that the
+dashboard panel calls — and fails unless each one refuses with a known reason code on
 401/403/429/503 — a `2xx` there means the route is open on that deployment. It never calls a write route, so
 the probe cannot create data even when the deployment is broken.
 
