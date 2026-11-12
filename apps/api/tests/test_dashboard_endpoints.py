@@ -13,7 +13,9 @@ from pathlib import Path
 from typing import Any
 
 import yaml
+from no7_api.audit import AUDIT_ACTION_PREFIX_PATTERN, AUDIT_REQUEST_ID_PATTERN
 from no7_api.main import app
+from no7_api.pagination import MAX_PAGE_SIZE
 
 ROOT = Path(__file__).resolve().parents[3]
 SOURCE_DIR = ROOT / "apps" / "dashboard" / "src"
@@ -90,6 +92,17 @@ def test_every_dashboard_request_is_a_read() -> None:
         assert "method:" not in text, f"{path.name} sets a request method"
         for verb in ('"POST"', "'POST'", '"PATCH"', "'PATCH'", '"DELETE"', "'DELETE'"):
             assert verb not in text, f"{path.name} would {verb} something"
+
+
+def test_the_dashboard_filters_are_the_patterns_the_api_enforces() -> None:
+    """The page validates first so a bad value never earns a 422: the rules must match."""
+    typescript = (SOURCE_DIR / "audit.ts").read_text(encoding="utf-8")
+
+    assert AUDIT_ACTION_PREFIX_PATTERN in typescript
+    assert AUDIT_REQUEST_ID_PATTERN in typescript
+    for resource_type in ("tenant", "project", "account"):
+        assert f"'{resource_type}'" in typescript, resource_type
+    assert f"AUDIT_MAX_PAGE_SIZE = {MAX_PAGE_SIZE}" in typescript
 
 
 def test_the_vite_proxy_target_is_documented() -> None:

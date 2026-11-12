@@ -29,11 +29,84 @@ export function auditQuery(limit: number = AUDIT_PAGE_SIZE): string {
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
+// The same patterns the API applies, so a value is refused in the browser instead of returning a 422.
+const ACTION_PREFIX_PATTERN = /^[a-z][a-z0-9_]{0,63}\.$/
+const REQUEST_ID_QUERY_PATTERN = /^[A-Za-z0-9._-]{8,64}$/
+const TIMEZONE_PATTERN = /^\d{4}-\d{2}-\d{2}T[0-9:.]+(Z|[+-]\d{2}:\d{2})$/
+export const RESOURCE_TYPES = ['tenant', 'project', 'account'] as const
+
+export type AuditFilterInput = {
+  actionPrefix?: string
+  requestId?: string
+  resourceType?: string
+  since?: string
+  until?: string
+  limit?: number
+}
+
+export type AuditQuery = {
+  query: string
+  // Query parameter names that were dropped because the value could never be valid.
+  rejected: string[]
+  // The API's own refusal code for a window that is inverted, mirrored so the panel can show it.
+  error: 'invalid_audit_window' | null
+}
+
+function timezoneBound(value: string | undefined): string | null {
+  if (value === undefined || value.trim() === '') return null
+  const candidate = value.trim()
+  if (!TIMEZONE_PATTERN.test(candidate) || Number.isNaN(Date.parse(candidate))) return null
+  return candidate
+}
+
+// Every filter is optional; an unusable value is dropped and named, never sent to be rejected.
+export function auditQueryFor(filters: AuditFilterInput = {}): AuditQuery {
+  const params = new URLSearchParams()
+  const rejected: string[] = []
+  const limit = filters.limit ?? AUDIT_PAGE_SIZE
+  params.set(
+    'limit',
+    String(Number.isFinite(limit) ? Math.min(AUDIT_MAX_PAGE_SIZE, Math.max(1, Math.trunc(limit))) : AUDIT_PAGE_SIZE),
+  )
+
+  const actionPrefix = filters.actionPrefix?.trim()
+  if (actionPrefix) {
+    if (ACTION_PREFIX_PATTERN.test(actionPrefix)) params.set('action_prefix', actionPrefix)
+    else rejected.push('action_prefix')
+  }
+
+  const requestId = filters.requestId?.trim()
+  if (requestId) {
+    if (REQUEST_ID_QUERY_PATTERN.test(requestId)) params.set('request_id', requestId)
+    else rejected.push('request_id')
+  }
+
+  const resourceType = filters.resourceType?.trim()
+  if (resourceType) {
+    if ((RESOURCE_TYPES as readonly string[]).includes(resourceType)) params.set('resource_type', resourceType)
+    else rejected.push('resource_type')
+  }
+
+  const since = timezoneBound(filters.since)
+  const until = timezoneBound(filters.until)
+  if (filters.since?.trim() && since === null) rejected.push('since')
+  if (filters.until?.trim() && until === null) rejected.push('until')
+
+  // An inverted window is a real mistake, and the API names it: refuse it here with the same code.
+  if (since !== null && until !== null && Date.parse(since) > Date.parse(until)) {
+    return { query: `?${params.toString()}`, rejected, error: 'invalid_audit_window' }
+  }
+  if (since !== null) params.set('since', since)
+  if (until !== null) params.set('until', until)
+
+  return { query: `?${params.toString()}`, rejected, error: null }
+}
+
 // The tenant id travels in the path, so it is validated before it is used: an id that is not a UUID
 // cannot become a request at all.
-export function auditPath(tenantId: string, limit: number = AUDIT_PAGE_SIZE): string | null {
+export function auditPath(tenantId: string, filters: AuditFilterInput = {}): string | null {
   if (!UUID_PATTERN.test(tenantId)) return null
-  return `/api/v1/tenants/${tenantId}/audit${auditQuery(limit)}`
+  return `/api/v1/tenants/${tenantId}/audit${auditQueryFor(filters).query}`
 }
 
 function text(value: unknown): string | null {

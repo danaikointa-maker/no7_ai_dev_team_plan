@@ -7,6 +7,7 @@ import {
   AUDIT_PAGE_SIZE,
   auditPath,
   auditQuery,
+  auditQueryFor,
   auditRows,
   auditTime,
   requestIdFromDetails,
@@ -74,11 +75,53 @@ test('the tenant id is validated before it can become a path', () => {
     auditPath('4f6a1c1e-0d3b-4c7a-9d1e-2b7f6a5c4d3e'),
     '/api/v1/tenants/4f6a1c1e-0d3b-4c7a-9d1e-2b7f6a5c4d3e/audit?limit=20',
   )
-  assert.equal(auditPath('4f6a1c1e-0d3b-4c7a-9d1e-2b7f6a5c4d3e', 5), '/api/v1/tenants/4f6a1c1e-0d3b-4c7a-9d1e-2b7f6a5c4d3e/audit?limit=5')
+  assert.equal(
+    auditPath('4f6a1c1e-0d3b-4c7a-9d1e-2b7f6a5c4d3e', { limit: 5 }),
+    '/api/v1/tenants/4f6a1c1e-0d3b-4c7a-9d1e-2b7f6a5c4d3e/audit?limit=5',
+  )
   // Anything that is not a UUID (a traversal attempt, an empty id, a slug) produces no request.
   assert.equal(auditPath('../../platform/tenants'), null)
   assert.equal(auditPath(''), null)
   assert.equal(auditPath('not-a-uuid'), null)
+})
+
+test('only usable filters reach the query string, and the rest are named', () => {
+  const valid = auditQueryFor({ actionPrefix: 'project.', requestId: 'abc123def456', resourceType: 'tenant' })
+  assert.equal(valid.query, '?limit=20&action_prefix=project.&request_id=abc123def456&resource_type=tenant')
+  assert.deepEqual(valid.rejected, [])
+  assert.equal(valid.error, null)
+
+  // A bare domain (no dot), a short request id and an unknown resource type can never be valid.
+  const invalid = auditQueryFor({ actionPrefix: 'project', requestId: 'short', resourceType: 'user' })
+  assert.equal(invalid.query, '?limit=20')
+  assert.deepEqual(invalid.rejected, ['action_prefix', 'request_id', 'resource_type'])
+})
+
+test('a time bound without a timezone is dropped, exactly as the API would refuse it', () => {
+  const naive = auditQueryFor({ since: '2026-11-12T00:00:00', until: '2026-11-12T23:00:00' })
+  assert.equal(naive.query, '?limit=20')
+  assert.deepEqual(naive.rejected, ['since', 'until'])
+
+  const aware = auditQueryFor({ since: '2026-11-12T00:00:00Z' })
+  assert.match(aware.query, /since=2026-11-12T00%3A00%3A00Z/)
+  assert.deepEqual(aware.rejected, [])
+})
+
+test('an inverted window is refused with the API code and neither bound is sent', () => {
+  const inverted = auditQueryFor({ since: '2026-11-13T00:00:00Z', until: '2026-11-12T00:00:00Z' })
+
+  assert.equal(inverted.error, 'invalid_audit_window')
+  assert.equal(inverted.query, '?limit=20')
+})
+
+test('a filtered page is bounded like an unfiltered one', () => {
+  assert.equal(auditQueryFor({ limit: 500 }).query, '?limit=200')
+  assert.equal(auditQueryFor({ limit: 0 }).query, '?limit=1')
+  assert.equal(auditQueryFor({}).query, '?limit=20')
+  assert.equal(
+    auditPath('4f6a1c1e-0d3b-4c7a-9d1e-2b7f6a5c4d3e', { actionPrefix: 'project.', limit: 5 }),
+    '/api/v1/tenants/4f6a1c1e-0d3b-4c7a-9d1e-2b7f6a5c4d3e/audit?limit=5&action_prefix=project.',
+  )
 })
 
 test('a timestamp is shown to the minute and an unparseable one is shown as it came', () => {
