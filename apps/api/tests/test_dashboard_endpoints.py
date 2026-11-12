@@ -1,0 +1,105 @@
+"""Keep the dashboard's requests tied to the API it talks to.
+
+The dashboard calls a handful of paths. If one stops existing the panel fails in the browser, where
+no test looks; if the dashboard calls something the README never mentions, the table is stale. These
+tests read the TypeScript sources as text, normalise the paths, and compare both directions with the
+running app's OpenAPI schema.
+"""
+
+from __future__ import annotations
+
+import re
+from pathlib import Path
+from typing import Any
+
+import yaml
+from no7_api.main import app
+
+ROOT = Path(__file__).resolve().parents[3]
+SOURCE_DIR = ROOT / "apps" / "dashboard" / "src"
+VITE_CONFIG = ROOT / "apps" / "dashboard" / "vite.config.ts"
+README_PATH = ROOT / "README.md"
+
+# Paths the API serves outside its schema, or that a browser calls without a credential.
+UNSCHEMAED = {"/health/live", "/health/ready", "/metrics"}
+
+DASHBOARD_PATH = re.compile(r"""(['"`])(/(?:api|health|metrics)[^'"`\s]*)\1""")
+PLACEHOLDER = re.compile(r"\{[^}]*\}|\$\{[^}]*\}")
+PROXY_KEY = re.compile(r"'(/(?:api|health|metrics))':")
+
+
+def sources() -> list[Path]:
+    return sorted(path for path in SOURCE_DIR.glob("*.ts*") if not path.name.endswith(".test.ts"))
+
+
+def dashboard_paths() -> set[str]:
+    """Every local path the dashboard builds, with its query string and placeholders removed."""
+    found: set[str] = set()
+    for path in sources():
+        for _, raw in DASHBOARD_PATH.findall(path.read_text(encoding="utf-8")):
+            without_query = raw.split("?")[0]
+            normalised = PLACEHOLDER.sub("{}", without_query)
+            # `tenants${query}` is a query fragment, not a path segment: drop it, but keep `/x/{}`.
+            found.add(re.sub(r"(?<=[a-z])\{\}$", "", normalised))
+    return found
+
+
+def api_paths() -> set[str]:
+    schema: dict[str, Any] = app.openapi()
+    return {PLACEHOLDER.sub("{}", path) for path in schema["paths"]} | UNSCHEMAED
+
+
+def readme_dashboard_table() -> str:
+    """README section 7, the table that lists what each panel calls."""
+    text = README_PATH.read_text(encoding="utf-8")
+    return text[text.index("## 7. ") : text.index("## 8. ")]
+
+
+def test_the_dashboard_only_calls_paths_the_api_serves() -> None:
+    called = dashboard_paths()
+    served = api_paths()
+
+    assert called, "no dashboard paths found — the scanner is broken"
+    unknown = sorted(called - served)
+    assert not unknown, f"the dashboard calls paths the API does not serve: {unknown}"
+
+
+def test_the_dashboard_covers_every_panel_route_the_readme_lists() -> None:
+    table = readme_dashboard_table()
+    documented = set()
+    for _, raw in DASHBOARD_PATH.findall(table):
+        documented.add(PLACEHOLDER.sub("{}", raw.split("?")[0]))
+
+    assert documented, "the README dashboard table names no route"
+    missing = sorted(documented - dashboard_paths())
+    assert not missing, f"the README promises panels the dashboard never calls: {missing}"
+
+
+def test_every_path_the_dashboard_calls_is_proxied() -> None:
+    proxied = set(PROXY_KEY.findall(VITE_CONFIG.read_text(encoding="utf-8")))
+
+    for path in dashboard_paths():
+        prefix = "/" + path.strip("/").split("/")[0]
+        assert prefix in proxied, f"{path} is not proxied by vite (proxied: {sorted(proxied)})"
+
+
+def test_every_dashboard_request_is_a_read() -> None:
+    """The page is a read-only viewer: a write from the dashboard would bypass the operator CLIs."""
+    for path in sources():
+        text = path.read_text(encoding="utf-8")
+        assert "method:" not in text, f"{path.name} sets a request method"
+        for verb in ('"POST"', "'POST'", '"PATCH"', "'PATCH'", '"DELETE"', "'DELETE'"):
+            assert verb not in text, f"{path.name} would {verb} something"
+
+
+def test_the_vite_proxy_target_is_documented() -> None:
+    config = VITE_CONFIG.read_text(encoding="utf-8")
+    compose = yaml.safe_load((ROOT / "infra" / "compose.yaml").read_text(encoding="utf-8"))
+
+    assert "VITE_API_PROXY_TARGET" in config
+    assert "http://127.0.0.1:8000" in config
+    assert (
+        compose["services"]["dashboard"]["environment"]["VITE_API_PROXY_TARGET"]
+        == "http://api:8000"
+    )
+    assert "`VITE_API_PROXY_TARGET`" in README_PATH.read_text(encoding="utf-8")
