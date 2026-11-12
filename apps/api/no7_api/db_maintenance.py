@@ -213,8 +213,9 @@ def restore_drill(
     backup_path = (
         backup.expanduser().absolute() if backup is not None else create_backup(runner=runner)
     )
-    if backup_path.is_symlink() or not backup_path.is_file():
-        raise ValueError("backup path must be an existing regular file, not a symlink")
+    # The same local checks `verify` runs: refuse a symlink, an over-shared or a truncated dump
+    # before the scratch database is dropped or created.
+    _require_private_archive(backup_path)
 
     def run(*command: str, **kwargs: object) -> subprocess.CompletedProcess:
         return runner(_compose_exec(*command), **kwargs)
@@ -508,6 +509,26 @@ def backup_inventory(
     }
 
 
+def _require_private_archive(backup_path: Path) -> None:
+    """The cheap local checks: a regular file, mode 600, non-empty, `PGDMP` magic.
+
+    No container is started, so both `verify` and the drill can refuse a symlink, an over-shared or
+    a truncated dump before anything is dropped, created or restored.
+    """
+    if backup_path.is_symlink() or not backup_path.is_file():
+        raise ValueError("backup path must be an existing regular file, not a symlink")
+    mode = stat.S_IMODE(backup_path.stat().st_mode)
+    if mode & (stat.S_IRGRP | stat.S_IROTH):
+        raise ValueError(
+            f"backup file is readable by group or others (mode {mode:o}); restrict it to 600"
+        )
+    if backup_path.stat().st_size == 0:
+        raise ValueError("backup file is empty")
+    with backup_path.open("rb") as dump_file:
+        if dump_file.read(len(CUSTOM_ARCHIVE_MAGIC)) != CUSTOM_ARCHIVE_MAGIC:
+            raise ValueError("backup file is not a PostgreSQL custom-format archive")
+
+
 def verify_backup(
     source: Path,
     *,
@@ -519,19 +540,7 @@ def verify_backup(
     file, a symlink or a world-readable dump is rejected without starting a container.
     """
     backup_path = source.expanduser().absolute()
-    if backup_path.is_symlink() or not backup_path.is_file():
-        raise ValueError("backup path must be an existing regular file, not a symlink")
-    mode = stat.S_IMODE(backup_path.stat().st_mode)
-    if mode & (stat.S_IRGRP | stat.S_IROTH):
-        raise ValueError(
-            f"backup file is readable by group or others (mode {mode:o}); restrict it to 600"
-        )
-    size = backup_path.stat().st_size
-    if size == 0:
-        raise ValueError("backup file is empty")
-    with backup_path.open("rb") as dump_file:
-        if dump_file.read(len(CUSTOM_ARCHIVE_MAGIC)) != CUSTOM_ARCHIVE_MAGIC:
-            raise ValueError("backup file is not a PostgreSQL custom-format archive")
+    _require_private_archive(backup_path)
     with backup_path.open("rb") as dump_file:
         try:
             validation = runner(
