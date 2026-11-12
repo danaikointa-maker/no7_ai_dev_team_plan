@@ -13,6 +13,12 @@ import {
   type OperatorIdentity,
   type ProjectRow,
 } from './operator.ts'
+import {
+  formatMean,
+  parseMetrics,
+  slowestMeasuredBucket,
+  type MetricsSnapshot,
+} from './metrics.ts'
 
 type RuntimeStatus = {
   service: string
@@ -62,6 +68,20 @@ async function readJson<T>(path: string): Promise<JsonResult<T>> {
   }
 }
 
+// `/metrics` is Prometheus text, not JSON, and its 404 in production is a state to show, not an error.
+type TextResult = { status: number; text: string | null }
+
+async function readText(path: string): Promise<TextResult> {
+  try {
+    const response = await fetch(path, { headers: { Accept: 'text/plain' } })
+    return { status: response.status, text: await response.text() }
+  } catch {
+    return { status: 0, text: null }
+  }
+}
+
+type MetricsState = 'idle' | 'ok' | 'disabled' | 'unavailable'
+
 const navigation = [
   { icon: '◫', label: 'Overview', active: true },
   { icon: '▤', label: 'Projects', active: false },
@@ -86,12 +106,15 @@ export default function App() {
   const [registryRequestId, setRegistryRequestId] = useState<string | null>(null)
   const [statusFilter, setStatusFilter] = useState<string>('')
   const [identity, setIdentity] = useState<OperatorIdentity | null>(null)
+  const [metricsSnapshot, setMetricsSnapshot] = useState<MetricsSnapshot | null>(null)
+  const [metricsState, setMetricsState] = useState<MetricsState>('idle')
 
   const loadSnapshot = useCallback(async () => {
-    const [statusResult, liveResult, readyResult] = await Promise.all([
+    const [statusResult, liveResult, readyResult, metricsResult] = await Promise.all([
       readJson<RuntimeStatus>('/api/v1/status'),
       readJson<{ status?: string }>('/health/live'),
       readJson<{ status?: string; dependencies?: Record<string, string> }>('/health/ready'),
+      readText('/metrics'),
     ])
 
     if (statusResult.ok && statusResult.data) {
@@ -112,6 +135,17 @@ export default function App() {
       readiness: readyStatus === 'ready' ? 'ready' : readyStatus === 'not_ready' ? 'not_ready' : 'unknown',
       dependencies,
     })
+    if (metricsResult.status === 200 && metricsResult.text !== null) {
+      setMetricsSnapshot(parseMetrics(metricsResult.text))
+      setMetricsState('ok')
+    } else if (metricsResult.status === 404) {
+      // Production closes the scrape unless NO7_METRICS_ENABLED is set: say so instead of showing zeros.
+      setMetricsSnapshot(null)
+      setMetricsState('disabled')
+    } else {
+      setMetricsSnapshot(null)
+      setMetricsState('unavailable')
+    }
     setCheckedAt(new Date())
   }, [])
 
@@ -324,6 +358,64 @@ export default function App() {
             </div>
           )}
           <p className="readiness-note">แสดงค่า dependency ตามที่ API รายงาน (available = พร้อม, ค่าอื่น = ยังใช้งานไม่ได้) · ค่าที่ไม่ทราบแสดงเป็น UNKNOWN ไม่ใช่ OK</p>
+        </article>
+
+        <section className="section-heading"><div><h2>Metrics</h2><p>ผลจาก /metrics ของ API เดียวกัน · ไม่ต้องใช้ token</p></div><span className="section-tag">SCRAPE</span></section>
+        <article className="panel readiness-panel">
+          {metricsState === 'idle' && (
+            <p className="registry-empty">ยังไม่ได้ scrape — ตัวเลขจะมาหลังรอบแรก</p>
+          )}
+          {metricsState === 'disabled' && (
+            <p className="registry-empty">
+              /metrics ปิดอยู่ (404) — production ปิด scrape ตามค่าเริ่มต้น ต้องตั้ง NO7_METRICS_ENABLED=true
+              และตัดสินใจว่าใคร scrape ได้ · หน้านี้ไม่แสดงเลขศูนย์แทนข้อมูลที่ไม่มี
+            </p>
+          )}
+          {metricsState === 'unavailable' && (
+            <p className="registry-error" role="alert">
+              อ่าน /metrics ไม่ได้ — ตรวจว่า API ยังอยู่และ reverse proxy ส่ง path นี้ผ่าน (แดชบอร์ด proxied /metrics แบบเดียวกับ /api และ /health)
+            </p>
+          )}
+          {metricsState === 'ok' && metricsSnapshot && (
+            <>
+              <div className="readiness-row">
+                <span className="dep-chip dep-available">LIMITER · {(metricsSnapshot.limiterBackend ?? 'unknown').toUpperCase()}</span>
+                {metricsSnapshot.requests.map((entry) => (
+                  <span className="dep-chip" key={entry.className}>
+                    {entry.className.toUpperCase()} · {entry.count}
+                  </span>
+                ))}
+              </div>
+              {metricsSnapshot.latency.length === 0 ? (
+                <p className="readiness-empty">ยังไม่มี sample ของ histogram ในกระบวนการนี้</p>
+              ) : (
+                <table className="registry-table">
+                  <thead>
+                    <tr><th scope="col">Class</th><th scope="col">Requests</th><th scope="col">Mean</th><th scope="col">Slowest measured</th></tr>
+                  </thead>
+                  <tbody>
+                    {metricsSnapshot.latency.map((summary) => (
+                      <tr key={summary.className}>
+                        <td>{summary.className}</td>
+                        <td>{summary.count}</td>
+                        <td>{formatMean(summary.meanMs)}</td>
+                        <td>{slowestMeasuredBucket(summary) ?? '—'}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              )}
+              {metricsSnapshot.refusals.length > 0 && (
+                <p className="registry-note">
+                  การปฏิเสธ: {metricsSnapshot.refusals.map((entry) => `${entry.code} × ${entry.count}`).join(' · ')}
+                </p>
+              )}
+              <p className="readiness-note">
+                อ่านจาก scrape จริงเท่านั้น: ค่า mean คือ _sum / _count ของ class นั้น และ “slowest measured” คือ bucket สูงสุดที่มี sample —
+                บิลด์นี้ยังไม่มี p95/p99 จึงไม่แสดง percentile ที่ไม่ได้คำนวณ
+              </p>
+            </>
+          )}
         </article>
 
         <section className="section-heading"><div><h2>Operator registry</h2><p>GET /api/v1/platform/tenants · ต้องเป็น super admin</p></div><span className="section-tag">TOKEN IN MEMORY</span></section>

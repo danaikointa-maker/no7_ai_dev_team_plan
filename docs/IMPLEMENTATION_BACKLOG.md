@@ -196,6 +196,21 @@ Compose stack, every `NO7_*` in the CI environment must be a real `Settings` fie
 first run — this time the documentation was already right, and the guard exists so it stays right when a gate
 is added, renamed or quietly dropped. No exit row moves.
 
+Item 62 gave the new numbers a place to be read. The dashboard could show readiness and the registry, but
+an operator who wanted the counters had to `curl /metrics`. A dependency-free parser
+(`apps/dashboard/src/metrics.ts`, no React and no DOM) now feeds a metrics panel: the status-class counters,
+the refusal codes, the limiter backend, and one latency row per class with `_sum / _count` as the mean and
+the first bucket that holds every sample as the upper bound. A `404` renders "the scrape is closed" instead
+of zeros, and a network failure renders an error, so "no data" can never be read as "no traffic". Nine new
+`node --test` cases pin the parser (17 dashboard tests in total), `vite.config.ts` proxies `/metrics` beside
+`/api` and `/health`, and the README gained a fifth diagram — which panel calls which endpoint, and what is
+still `NOT CONFIGURED`. Verified against the live stack: the scrape through the dashboard origin reported
+`missing=none histogram_samples=10`, and the parser read a real scrape (`2xx 9 · 0.8 ms · upper 0.005`).
+Writing it caught one real bug in my own helper: because histogram buckets are cumulative, "highest bucket
+with samples" was always `+Inf`, so the panel would have claimed every request needed more than 10 s. The
+helper now returns the first full bucket. No exit row moves — there is still no login page, no metrics
+backend and no p95/p99.
+
 Batch 6 needs an owner input or the target machine, in this order:
 
 1. OIDC provider, client audience and credentials, then the browser login/session UI. The dashboard registry
