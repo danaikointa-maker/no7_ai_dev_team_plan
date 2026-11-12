@@ -82,6 +82,19 @@ that feeds the ADR-006 decision; the decision itself is still waiting for the ow
 check to verify `/metrics` too, and 49 pinned the API surface (routes + which ones are public) so an
 accidental exposure fails CI.
 
+Item 50 rebuilt the README as a 20-section Thai guide with a Compose topology section, the dashboard request
+lifecycle, the CI gate table and the ADR status table. Item 51 made the document diagram-first: nine Mermaid
+blocks GitHub renders itself (architecture, request sequence, fail-closed decision tree, data model, install
+choice, Compose bring-up order, dashboard lifecycle, operator walkthrough, CI gates) with prose that repeats
+the essentials so an unrendered viewer still reads the same story, plus `test_readme_diagrams.py`. That test
+parses every block structurally (`subgraph`/`end` balance, paired brackets and quotes, no dangling edge, every
+node declared and connected, declared sequence participants) and ties the document to the code: an endpoint
+inside a diagram must exist in `app.openapi()`, a `NO7_*` name must exist in `Settings`, a named repository
+path must exist, the table of contents must match the `##` headings, and the published test count must equal
+the collected suite (captured once in `conftest.py`, skipped for partial runs). Nine blocks were additionally
+parsed with the real Mermaid parser outside the suite. Neither item closes an exit row: OIDC sign-in, the
+Compose run on the target and the backup/restore drill are still open.
+
 Batch 6 needs an owner input or the target machine, in this order:
 
 1. OIDC provider, client audience and credentials, then the browser login/session UI. The dashboard registry
