@@ -32,15 +32,20 @@ export function auditQuery(limit: number = AUDIT_PAGE_SIZE): string {
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
 // The same patterns the API applies, so a value is refused in the browser instead of returning a 422.
+const ACTION_PATTERN = /^[a-z][a-z0-9_]*\.[a-z0-9_]+$/
 const ACTION_PREFIX_PATTERN = /^[a-z][a-z0-9_]{0,63}\.$/
 const REQUEST_ID_QUERY_PATTERN = /^[A-Za-z0-9._-]{8,64}$/
+const RESOURCE_ID_PATTERN = /^[A-Za-z0-9._:-]{1,255}$/
 const TIMEZONE_PATTERN = /^\d{4}-\d{2}-\d{2}T[0-9:.]+(Z|[+-]\d{2}:\d{2})$/
 export const RESOURCE_TYPES = ['tenant', 'project', 'account'] as const
 
 export type AuditFilterInput = {
+  action?: string
   actionPrefix?: string
   requestId?: string
   resourceType?: string
+  resourceId?: string
+  actorUserId?: string
   since?: string
   until?: string
   limit?: number
@@ -81,6 +86,12 @@ export function auditQueryFor(filters: AuditFilterInput = {}): AuditQuery {
     else if (Math.trunc(rawOffset) > 0) params.set('offset', String(Math.trunc(rawOffset)))
   }
 
+  const action = filters.action?.trim()
+  if (action) {
+    if (ACTION_PATTERN.test(action)) params.set('action', action)
+    else rejected.push('action')
+  }
+
   const actionPrefix = filters.actionPrefix?.trim()
   if (actionPrefix) {
     if (ACTION_PREFIX_PATTERN.test(actionPrefix)) params.set('action_prefix', actionPrefix)
@@ -91,6 +102,18 @@ export function auditQueryFor(filters: AuditFilterInput = {}): AuditQuery {
   if (requestId) {
     if (REQUEST_ID_QUERY_PATTERN.test(requestId)) params.set('request_id', requestId)
     else rejected.push('request_id')
+  }
+
+  const resourceId = filters.resourceId?.trim()
+  if (resourceId) {
+    if (RESOURCE_ID_PATTERN.test(resourceId)) params.set('resource_id', resourceId)
+    else rejected.push('resource_id')
+  }
+
+  const actorUserId = filters.actorUserId?.trim()
+  if (actorUserId) {
+    if (UUID_PATTERN.test(actorUserId)) params.set('actor_user_id', actorUserId)
+    else rejected.push('actor_user_id')
   }
 
   const resourceType = filters.resourceType?.trim()

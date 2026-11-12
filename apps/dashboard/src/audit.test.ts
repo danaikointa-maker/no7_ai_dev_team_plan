@@ -188,3 +188,36 @@ test('paging never goes past the end or before the first page', () => {
   assert.equal(auditStep(5, AUDIT_PAGE_SIZE, 'prev'), 0)
   assert.equal(auditStep(-5, AUDIT_PAGE_SIZE, 'next'), AUDIT_PAGE_SIZE)
 })
+
+test('an exact action, a resource id and an actor id are checked before they are sent', () => {
+  const query = auditQueryFor({
+    action: 'project.member_added',
+    resourceId: '4f6a1c1e-0d3b-4c7a-9d1e-2b7f6a5c4d3e',
+    actorUserId: '9b2c3d4e-5f60-4172-8394-a5b6c7d8e9f0',
+  }).query
+
+  assert.equal(
+    query,
+    '?limit=20&action=project.member_added&resource_id=4f6a1c1e-0d3b-4c7a-9d1e-2b7f6a5c4d3e&actor_user_id=9b2c3d4e-5f60-4172-8394-a5b6c7d8e9f0',
+  )
+})
+
+test('an action without a dot and an actor that is not a UUID are named, not sent', () => {
+  const refused = auditQueryFor({ action: 'ProjectAdded', actorUserId: 'not-a-uuid' })
+
+  assert.deepEqual(refused.rejected, ['action', 'actor_user_id'])
+  assert.equal(refused.query, '?limit=20')
+  // The action pattern is the API's: lowercase domain, dot, lowercase event.
+  assert.deepEqual(auditQueryFor({ action: 'project.' }).rejected, ['action'])
+  assert.deepEqual(auditQueryFor({ action: 'project.MemberAdded' }).rejected, ['action'])
+})
+
+test('a resource id keeps the characters the API allows and drops anything else', () => {
+  assert.equal(
+    auditQueryFor({ resourceId: 'tenant:4f6a1c1e-0d3b-4c7a-9d1e-2b7f6a5c4d3e' }).query,
+    '?limit=20&resource_id=tenant%3A4f6a1c1e-0d3b-4c7a-9d1e-2b7f6a5c4d3e',
+  )
+  const refused = auditQueryFor({ resourceId: 'has space/../etc' })
+  assert.deepEqual(refused.rejected, ['resource_id'])
+  assert.equal(refused.query, '?limit=20')
+})

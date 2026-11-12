@@ -14,9 +14,11 @@ from typing import Any
 
 import yaml
 from no7_api.audit import (
+    AUDIT_ACTION_PATTERN,
     AUDIT_ACTION_PREFIX_PATTERN,
     AUDIT_QUERY_PARAMETERS,
     AUDIT_REQUEST_ID_PATTERN,
+    AUDIT_RESOURCE_ID_PATTERN,
 )
 from no7_api.main import app
 from no7_api.pagination import MAX_PAGE_SIZE
@@ -102,8 +104,10 @@ def test_the_dashboard_filters_are_the_patterns_the_api_enforces() -> None:
     """The page validates first so a bad value never earns a 422: the rules must match."""
     typescript = (SOURCE_DIR / "audit.ts").read_text(encoding="utf-8")
 
+    assert AUDIT_ACTION_PATTERN in typescript
     assert AUDIT_ACTION_PREFIX_PATTERN in typescript
     assert AUDIT_REQUEST_ID_PATTERN in typescript
+    assert AUDIT_RESOURCE_ID_PATTERN in typescript
     for resource_type in ("tenant", "project", "account"):
         assert f"'{resource_type}'" in typescript, resource_type
     assert f"AUDIT_MAX_PAGE_SIZE = {MAX_PAGE_SIZE}" in typescript
