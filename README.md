@@ -48,7 +48,7 @@ PYTHONPATH=apps/api .venv/bin/python scripts/smoke_check.py \
   --check-dashboard --dashboard-url http://127.0.0.1:5173
 
 # 4) ทดสอบ
-.venv/bin/python -m pytest -q                    # 196 passed, 1 skipped
+.venv/bin/python -m pytest -q                    # 219 tests, 1 skipped without PostgreSQL
 npm run dashboard:test                           # 8 tests
 ```
 
@@ -60,7 +60,7 @@ npm run dashboard:test                           # 8 tests
 | คำถาม | คำตอบสั้น ๆ |
 | --- | --- |
 | นี่คืออะไร | ฐานราก (foundation) ของแพลตฟอร์มจัดการหลายโปรเจกต์ + ทีม AI: identity, tenant/workspace, project registry, สิทธิ์, audit, dashboard, limiter, metrics และเครื่องมือ operator |
-| สถานะ | Phase 1 foundation เสร็จ + Phase 2 ส่วน registry/RBAC/OIDC/audit เสร็จและทดสอบในเครื่อง (205 tests) |
+| สถานะ | Phase 1 foundation เสร็จ + Phase 2 ส่วน registry/RBAC/OIDC/audit เสร็จและทดสอบในเครื่อง (219 tests) |
 | ยังไม่มีอะไร | worker/orchestration, หน้า login/session, Compose ที่ยืนยันแล้วบน Proxmox, TLS/reverse proxy, metrics backend, log shipping, RLS, retention |
 | รันที่ไหนได้ | Linux VM (แนะนำ); ทุกพอร์ตผูกกับ loopback เท่านั้น — **ห้ามเปิดสู่อินเทอร์เน็ต** |
 | ใครใช้ไฟล์นี้ | operator ที่ต้องดูแล stack, developer ที่จะทำ Phase ถัดไป, และเจ้าของระบบที่ต้องอนุมัติ ADR |
@@ -68,34 +68,111 @@ npm run dashboard:test                           # 8 tests
 
 ## 3. สถาปัตยกรรม
 
+ไดอะแกรมในหัวข้อนี้เป็น **Mermaid** — GitHub เรนเดอร์ให้เอง, VS Code ต้องเปิด Markdown preview ที่รองรับ
+Mermaid (หรือติดตั้งส่วนขยาย) ถ้าเครื่องมือใดไม่รองเรนเดอร์ จะเห็นเป็นบล็อกโค้ด ซึ่งยังอ่านโครงสร้างได้
+ทุกภาพมีคำอธิบายเป็นข้อความกำกับไว้ด้วย เพื่อไม่ให้สาระขึ้นกับตัวเรนเดอร์
+
+**ภาพที่ 1 — ภาพรวมระบบ (ใครคุยกับใคร ผ่านอะไร)**
+
+```mermaid
+flowchart TB
+    subgraph browser["เบราว์เซอร์ของผู้ใช้ / operator"]
+        dash["apps/dashboard<br/>React 19 + Vite 6<br/>readiness · registry · projects"]
+    end
+
+    subgraph edge["ขอบเขตเครือข่าย — loopback เท่านั้น"]
+        proxy["Vite dev proxy<br/>/api และ /health ไปที่ api:8000"]
+    end
+
+    subgraph api["apps/api — FastAPI (Python 3.11)"]
+        mw["middleware<br/>request_context · request_limits"]
+        authn["auth<br/>RS256 + JWKS แบบ fail-closed"]
+        policy["policy<br/>tenant / project RBAC"]
+        routers["routers<br/>tenants · projects · platform"]
+        audit["audit<br/>ทุก mutation + request_id"]
+        limiter["rate_limit<br/>Redis หรือ in-process"]
+        metrics["metrics<br/>bounded labels"]
+        mw --> authn
+        authn --> policy
+        policy --> routers
+        authn --> limiter
+    end
+
+    subgraph data["ข้อมูล"]
+        pg[("PostgreSQL 16<br/>6 ตาราง · Alembic")]
+        redis[("Redis 7<br/>readiness · auth-failure window")]
+    end
+
+    idp["OIDC IdP<br/>JWKS ผ่าน HTTPS<br/>(ยังไม่ตั้งค่า)"]
+    ops["operator CLI<br/>provision · onboard · db_maintenance"]
+    prom["metrics scraper<br/>(ยังไม่มีในระบบนี้)"]
+
+    dash -->|"fetch relative"| proxy
+    proxy --> mw
+    idp -.->|"ดึง public keys"| authn
+    routers --> audit
+    routers --> pg
+    audit --> pg
+    ops --> pg
+    limiter -.->|"เมื่อตั้ง NO7_REDIS_URL"| redis
+    routers --> metrics
+    prom -.->|"GET /metrics"| metrics
 ```
-                        ┌───────────────────────────────────────────────┐
-   ผู้ใช้/operator ────► │  apps/dashboard (React 19 + Vite 6)           │
-   (เบราว์เซอร์)        │  • Readiness panel       (poll ทุก 30 วินาที)  │
-                        │  • Operator registry     (token ใน RAM)       │
-                        │  • Projects panel        (ใช้ token เดียวกัน)  │
-                        └───────────────┬───────────────────────────────┘
-                                        │ fetch relative /api/v1/... , /health/...
-                                        │ (dev: Vite proxy → API → ไม่มี CORS)
-                        ┌───────────────▼───────────────────────────────┐
-   OIDC IdP ─── JWKS ──►│  apps/api (FastAPI, Python 3.11)              │
-   (ยังไม่ตั้งค่า)      │  main.py → middleware → routers                │
-                        │  ├─ request_context  X-Request-ID + access log │
-                        │  ├─ request_limits   body ≤ 64 KiB (413)       │
-                        │  ├─ auth             RS256, fail-closed codes  │
-                        │  ├─ policy           tenant/project RBAC       │
-                        │  ├─ tenants / projects / platform routers      │
-                        │  ├─ audit            ทุก mutation + request_id │
-                        │  ├─ rate_limit       Redis หรือ in-process     │
-                        │  └─ metrics          /metrics (bounded labels) │
-                        └───────┬───────────────────────────┬───────────┘
-                                │ SQLAlchemy async         │ failure counters
-                        ┌───────▼────────┐          ┌───────▼──────────┐
-                        │ PostgreSQL 16  │          │ Redis 7          │
-                        │ 6 ตาราง        │          │ readiness +      │
-                        │ Alembic        │          │ auth-fail window │
-                        └────────────────┘          └──────────────────┘
+
+อ่านภาพที่ 1: เบราว์เซอร์เรียกด้วย **relative path** เท่านั้น (`/api/v1/...`) แล้ว Vite proxy ส่งต่อไป
+`api:8000` — เบราว์เซอร์จึงไม่ต้องรู้ที่อยู่ backend และไม่ต้องมี CORS; API คุยกับ PostgreSQL (แหล่งข้อมูลจริง)
+และ Redis (readiness + ตัวนับความล้มเหลวของการยืนยันตัวตน); IdP ถูกเรียกเฉพาะเพื่อดึง JWKS และยังไม่ตั้งค่าใน build นี้
+
+**ภาพที่ 2 — ลำดับเหตุการณ์ของคำขอหนึ่งครั้ง (operator registry)**
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant U as ผู้ใช้ (เบราว์เซอร์)
+    participant D as แดชบอร์ด (Vite)
+    participant A as API (FastAPI)
+    participant I as OIDC IdP (JWKS)
+    participant P as PostgreSQL
+
+    U->>D: กดปุ่มใช้ token นี้
+    D->>D: bearerHeaders ตรวจและตัด Bearer ซ้ำ, ว่าง = ไม่ยิง request
+    D->>A: GET /api/v1/platform/tenants?limit=100
+    Note over D,A: proxy ของ Vite ส่งต่อไป api:8000 — ไม่มี CORS
+    A->>A: RequestContextMiddleware (X-Request-ID และ access log)
+    A->>I: ดึง JWKS (แคชไว้)
+    I-->>A: public keys
+    A->>A: ตรวจ RS256, sub และ email_verified
+    A->>A: failure limiter (Redis หรือ in-process)
+    A->>P: SELECT tenants และนับ members/projects
+    P-->>A: rows
+    A-->>D: 200 JSON พร้อม X-Request-ID
+    D-->>U: ตาราง registry (ไม่มีตารางว่างแทนความผิดพลาด)
 ```
+
+**ภาพที่ 3 — แผนผังการตัดสินใจแบบ fail-closed (ทุกทางออกคือรหัสคงที่)**
+
+```mermaid
+flowchart TD
+    start(["คำขอที่ต้องยืนยันตัวตน"]) --> q1{"ตั้ง NO7_OIDC_ISSUER / NO7_OIDC_AUDIENCE / NO7_OIDC_JWKS_URL ครบหรือยัง"}
+    q1 -->|"ยังไม่ครบ"| e503a["503 identity_provider_not_configured"]
+    q1 -->|"ครบ"| q2{"มี Authorization: Bearer หรือไม่"}
+    q2 -->|"ไม่มี"| e401a["401 bearer_token_required"]
+    q2 -->|"มี"| q3{"failure limiter ถึงขีดจำกัดหรือยัง"}
+    q3 -->|"ถึง"| e429["429 too_many_authentication_failures"]
+    q3 -->|"ยัง"| q4{"ตรวจ RS256 กับ JWKS ผ่านหรือไม่"}
+    q4 -->|"ไม่ผ่าน"| e401b["401 invalid_identity_token และนับ failure"]
+    q4 -->|"ผ่าน"| q5{"มี sub และ email_verified หรือไม่"}
+    q5 -->|"ไม่ครบ"| e403a["403 verified_email_required"]
+    q5 -->|"ครบ"| q6{"provision บัญชีใน DB แล้วหรือยัง"}
+    q6 -->|"ยัง"| e403b["403 user_not_provisioned"]
+    q6 -->|"แล้ว"| q7{"tenant หรือ project role พอหรือไม่"}
+    q7 -->|"ไม่พอ"| e403c["403 tenant_role_insufficient / project_role_insufficient / super_admin_required"]
+    q7 -->|"พอ"| ok(["200 พร้อม audit row และ metrics counter"])
+```
+
+จุดสำคัญของภาพที่ 3: **ไม่มีเส้นทางใดที่ปล่อยผ่านเมื่อตั้งค่าไม่ครบ** — ถ้า OIDC ว่าง ระบบตอบ `503`
+ไม่ใช่ปล่อยให้เข้า; ทุกทางออกที่ไม่ใช่ 200 เป็นรหัสคงที่ซึ่งแดชบอร์ดและเอกสารอ้างอิงได้ (รายการรหัสทั้งหมดอยู่ที่
+[API ที่มีจริง](#6-api-ที่มีจริง))
 
 **ชั้นการทำงาน (จากคำขอหนึ่งครั้ง ไปจนถึงข้อมูล)**
 
@@ -108,18 +185,10 @@ npm run dashboard:test                           # 8 tests
 
 **ตัวอย่างเส้นทางของคำขอ** (`GET /api/v1/platform/tenants?status=suspended`)
 
-```
-เบราว์เซอร์ ── Authorization: Bearer <token> ──► get_current_user
-                                                 ├─ OIDC ยังไม่ตั้ง? → 503 identity_provider_not_configured
-                                                 ├─ ไม่มี token?     → 401 bearer_token_required
-                                                 └─ token ผิด?       → 401 invalid_identity_token
-                                                       │ ผ่าน
-                                                       ▼
-                                        global_role != super_admin → 403 super_admin_required
-                                                       │ ผ่าน
-                                                       ▼
-                                        SELECT tenants + นับ members/projects → 200 JSON
-```
+1. เบราว์เซอร์ส่ง `Authorization: Bearer <token>` ผ่าน proxy → `get_current_user`
+2. OIDC ยังไม่ตั้ง → `503 identity_provider_not_configured`; ไม่มี token → `401 bearer_token_required`; token ผิด → `401 invalid_identity_token`
+3. ผ่านการยืนยันตัวตนแล้วแต่ `global_role` ไม่ใช่ `super_admin` → `403 super_admin_required`
+4. ผ่านทั้งหมด → `SELECT tenants` พร้อมนับ members/projects → `200` JSON (มี `?status=` กรองได้)
 
 ## 4. โครงสร้างไดเรกทอรี
 
@@ -155,6 +224,24 @@ examples/                 ตัวอย่าง event/team config
 ```
 
 ## 5. โมเดลข้อมูลและสิทธิ์
+
+**ภาพที่ 4 — ความสัมพันธ์ของตาราง (tenant เป็นขอบเขตของทุกอย่าง)**
+
+```mermaid
+erDiagram
+    users ||--o{ tenant_memberships : "เป็นสมาชิกโดยมี role"
+    users ||--o{ project_memberships : "ได้สิทธิ์ระดับโปรเจกต์"
+    users ||--o{ audit_logs : "เป็นผู้กระทำ"
+    tenants ||--o{ tenant_memberships : "มีสมาชิก"
+    tenants ||--o{ projects : "มีโปรเจกต์"
+    tenant_memberships ||--o{ project_memberships : "เป็นเงื่อนไขบังคับ"
+    projects ||--o{ project_memberships : "มีสมาชิก"
+    tenants ||--o{ audit_logs : "ขอบเขตของ audit"
+    projects ||--o{ audit_logs : "ขอบเขตของ audit"
+```
+
+อ่านภาพที่ 4: `project_memberships` อ้างถึง `tenant_memberships` ที่ active ผ่าน FK ประกอบ —
+จึงเพิ่มคนเข้าโปรเจกต์ข้าม tenant ไม่ได้ และการถอดสมาชิก tenant จะถอดสิทธิ์โปรเจกต์ตามไปด้วย
 
 **ตาราง (6)**
 
@@ -246,6 +333,21 @@ PYTHONPATH=apps/api .venv/bin/python scripts/db_maintenance.py audit-age --older
 
 ## 9. การติดตั้ง
 
+**ภาพที่ 5 — เลือกทางติดตั้งให้ตรงกับสิ่งที่ต้องการตรวจ**
+
+```mermaid
+flowchart TD
+    need{"ต้องการอะไร"} -->|"ดูว่าโค้ดรันและ fail-closed จริง"| p1["ทางที่ 1 — API เดี่ยว<br/>venv + uvicorn + curl /health/live"]
+    need -->|"stack เต็มบนเครื่องนี้"| p2["ทางที่ 2 — scripts/dev.sh<br/>postgres + redis + migrate + api + dashboard"]
+    need -->|"เครื่องเป้าหมาย Proxmox"| p3["ทางที่ 3 — docs/COMPOSE_BRINGUP.md<br/>ทำตามลำดับแล้วเก็บหลักฐาน"]
+    p1 --> r1["/health/ready = 503 และเส้นทางที่ต้องยืนยันตัวตน = 503 database_not_configured<br/>เป็นพฤติกรรมที่ถูกต้อง ไม่ใช่บั๊ก"]
+    p2 --> r2["alembic upgrade head แล้ว /health/ready = ok<br/>และ log มี auth_failure_limiter backend=redis"]
+    p3 --> r3["หลักฐานที่ต้องเก็บ: JSON ของ smoke check, alembic current, /metrics หนึ่งครั้ง"]
+    r2 --> idp{"มี IdP จริงพร้อม JWKS หรือยัง"}
+    idp -->|"ยัง"| stop9["หยุดก่อนใช้งานจริง<br/>ตั้ง NO7_OIDC_ISSUER และ AUDIENCE และ JWKS_URL ให้ครบก่อน"]
+    idp -->|"มีแล้ว"| use9["ไปที่วิธีใช้งาน หัวข้อ 11"]
+```
+
 ### 9.1 สิ่งที่ต้องมี
 - Linux (แนะนำ Ubuntu) หรือ macOS; Python **3.11+**, Node **22**, npm
 - ทางเลือกสำหรับ stack เต็ม: Docker Engine + Docker Compose plugin
@@ -305,44 +407,51 @@ head ปัจจุบัน: `20261110_06_optional_audit_actor` — ถ้า 
 
 ## 10. โทโพโลยีของ Compose
 
-```
-host: Linux VM (Proxmox guest) — ไม่ผูกกับ 0.0.0.0
-network: no7-private (bridge) + named volumes
+**ภาพที่ 6 — ลำดับ bring-up ที่ compose บังคับไว้ (ไม่ใช่คำแนะนำ)**
 
-postgres:16  ──healthcheck pg_isready──►  พร้อมก่อนทุกคน
-redis:7      ──healthcheck redis-cli───►  พร้อมก่อน api
-migrate      ── alembic upgrade head ──►  จบแล้ว api จึงเริ่ม (service_completed_successfully)
-api :8000    ── healthcheck /health/ready ─► dashboard จึงเริ่ม
-dashboard    ── VITE_API_PROXY_TARGET=http://api:8000
-             proxy:  /api  → api:8000 ,  /health → api:8000
-
-เปิดออก host เฉพาะ:  127.0.0.1:8000 (api),  127.0.0.1:5173 (dashboard)
+```mermaid
+flowchart LR
+    pg[("postgres:16-alpine<br/>healthcheck pg_isready")] --> migrate["migrate<br/>alembic upgrade head"]
+    redis[("redis:7-alpine<br/>healthcheck redis-cli")] --> api["api :8000<br/>healthcheck /health/ready"]
+    migrate -->|"service_completed_successfully"| api
+    api --> dashc["dashboard :5173<br/>VITE_API_PROXY_TARGET = http://api:8000"]
+    dashc --> out["เปิดออก host เฉพาะ<br/>127.0.0.1:8000 และ 127.0.0.1:5173"]
 ```
 
-**ลำดับ bring-up ที่ compose บังคับไว้แล้ว**
-1. `postgres` และ `redis` ขึ้นก่อน (มี healthcheck ทั้งคู่)
-2. `migrate` รัน `alembic upgrade head` แล้วจบ — `api` จะเริ่มเมื่อ `service_completed_successfully`
-3. `api` ต้องผ่าน healthcheck `/health/ready` ก่อน
-4. `dashboard` เริ่มหลัง `api` healthy และ proxy `/api`, `/health` ไปที่ `api:8000`
+- network: `no7-private` (bridge) + named volumes; **ไม่มีพอร์ตของ postgres/redis ออกมาที่ host**
+- `postgres` และ `redis` ขึ้นก่อนเพราะมี healthcheck ทั้งคู่
+- `migrate` รัน `alembic upgrade head` แล้วจบ — `api` เริ่มเมื่อ `service_completed_successfully`
+- `api` ต้องผ่าน healthcheck `/health/ready` ก่อน `dashboard` จึงเริ่ม
+- `dashboard` proxy `/api` และ `/health` ไปที่ `api:8000` (เบราว์เซอร์เห็น origin เดียว)
 
 **สิ่งที่ compose ไม่ได้ให้**: TLS, reverse proxy, metrics backend, log shipping, backup อัตโนมัติ — ทั้งหมดยังเป็นงานที่ต้องทำบนเครื่องเป้าหมาย (ดู [ข้อจำกัด](#16-ข้อจำกัดที่ยังไม่ปิด-do-not-claim))
 
-**ชีวิตของคำขอหนึ่งครั้งบนแดชบอร์ด (operator registry)**
+**ภาพที่ 7 — ชีวิตของคำขอหนึ่งครั้งบนแดชบอร์ด (operator registry)**
 
-```
-ผู้ใช้วาง token ──► applyToken() ──► bearerHeaders() ตรวจ/ตัด "Bearer " ซ้ำ, ว่าง = ไม่ยิง request
-                                        │
-                                        ▼
-                     GET /api/v1/platform/tenants?limit=100&status=…   (เฉพาะตอนกดปุ่ม)
-                                        │
-              ┌─────────────────────────┼──────────────────────────┐
-              ▼                         ▼                          ▼
-        2xx → registryRows(body)   4xx/5xx → detailFrom(body)    network/JSON พัง
-        + GET /api/v1/me            + requestIdFrom(headers)     → "network_error"
-        + GET /api/v1/projects      (ไม่มีตารางว่างแทน error)
+```mermaid
+flowchart TD
+    t["ผู้ใช้วาง token ในแผง registry"] --> apply["applyToken เก็บไว้ในหน่วยความจำของ component"]
+    apply --> hdr["bearerHeaders ตรวจและตัด Bearer ซ้ำ<br/>token ว่าง = ไม่ยิง request"]
+    hdr --> req["GET /api/v1/platform/tenants?limit=100&status=..."]
+    req --> ok2["2xx: registryRows แสดงตาราง<br/>แล้วขอ GET /api/v1/me และ GET /api/v1/projects ด้วย token เดียวกัน"]
+    req --> err["4xx/5xx: detailFrom แสดงรหัสจาก API<br/>และ requestIdFrom แสดง request id เพื่อ grep ใน log"]
+    req --> net["network หรือ JSON พัง: network_error<br/>ไม่มีการใช้ตารางว่างแทนความผิดพลาด"]
 ```
 
 ## 11. วิธีใช้งาน (walkthrough)
+
+**ภาพที่ 8 — เส้นทางใช้งานตั้งแต่ยังไม่มีอะไร จนถึงเฝ้าระวัง**
+
+```mermaid
+flowchart TD
+    s1["1. ตั้ง NO7_OIDC_ISSUER และ NO7_OIDC_AUDIENCE และ NO7_OIDC_JWKS_URL แล้วรีสตาร์ท API"] --> s2["2. provision_user.py --subject --email --display-name"]
+    s2 --> s3["3. POST /api/v1/tenants (ผู้สร้างกลายเป็น owner)"]
+    s3 --> s4["4. POST /api/v1/tenants/{tenant_id}/members (role owner / admin / member)"]
+    s4 --> s5["5. POST /api/v1/projects แล้วเพิ่ม project members (owner / developer / reviewer / viewer)"]
+    s5 --> s6["6. GET /api/v1/tenants/{tenant_id}/audit?since=...&until=..."]
+    s6 --> s7["7. scrape /metrics และรัน smoke_check.py --check-fail-closed หลัง deploy ทุกครั้ง"]
+    s2 -.->|"เฉพาะคนที่ควรเป็น super admin"| s2b["provision_user.py --promote"]
+```
 
 1. **ตั้ง OIDC** (เมื่อมี IdP แล้ว) — ใส่ `NO7_OIDC_ISSUER`, `NO7_OIDC_AUDIENCE`, `NO7_OIDC_JWKS_URL` แล้วรีสตาร์ท API; startup log จะบอกว่าตั้งครบหรือไม่ (ไม่พิมพ์ค่าจริง)
 2. **Provision บัญชี** — `scripts/provision_user.py --subject … --email … --display-name …`; ให้สิทธิ์แพลตฟอร์มด้วย `--promote` เฉพาะคนที่ควรเป็น `super_admin`
@@ -367,7 +476,7 @@ curl -fsS -H "Authorization: Bearer $TOKEN" "http://127.0.0.1:8000/api/v1/platfo
 python3 -m venv .venv && .venv/bin/pip install -r requirements-dev.lock
 .venv/bin/python -m ruff check apps/api scripts
 .venv/bin/python -m ruff format --check apps/api scripts
-.venv/bin/python -m pytest -q          # 205 passed, 1 skipped
+.venv/bin/python -m pytest -q          # 219 tests, 1 skipped without PostgreSQL
 .venv/bin/python -m pip check
 
 # dashboard (dependency อยู่ที่ root เพราะเป็น npm workspace)
@@ -377,20 +486,40 @@ npm run dashboard:build                # tsc -b && vite build
 npm audit --audit-level=moderate
 ```
 
+> ตัวเลข `219 tests` ในหัวข้อ 2/12/13 ไม่ได้พิมพ์ค้างไว้เฉย ๆ — `test_readme_diagrams.py` เทียบกับจำนวนที่ pytest
+> เก็บได้จริงในรอบนั้น (นับครั้งเดียวใน `conftest.py`) ดังนั้นคนที่เพิ่มหรือลบ test ต้องอัปเดตตัวเลขให้ตรง
+> ไม่งั้น CI จะ fail พร้อมบอกทั้งสองค่า; ถ้ารันแบบบางส่วน (`pytest -k`, ไฟล์เดียว) การเทียบนี้จะถูก skip
+
 CI (`.github/workflows/ci.yml`) มี 2 job: `python` (PostgreSQL 16 service + lint + pytest) และ `dashboard` (`npm ci` → `npm audit` → `dashboard:test` → build)
-ชุดทดสอบครอบ: OIDC verification และรหัสปฏิเสธ, tenant/project isolation, RBAC, last-owner guard, audit windows (รวมขอบ), pagination bounds, provisioning rules, redaction, request context, migrations บน PostgreSQL จริง, smoke check (fail-closed + metrics + dashboard), Redis limiter (fake client), `/metrics`, audit-age, **พื้นผิว API ที่ถูก pin ไว้** (28 route + เฉพาะ 3 เส้นทางที่ตอบได้โดยไม่ต้องมี credential) และตัวช่วยของแดชบอร์ด
+ชุดทดสอบครอบ: OIDC verification และรหัสปฏิเสธ, tenant/project isolation, RBAC, last-owner guard, audit windows (รวมขอบ), pagination bounds, provisioning rules, redaction, request context, migrations บน PostgreSQL จริง, smoke check (fail-closed + metrics + dashboard), Redis limiter (fake client), `/metrics`, audit-age, **พื้นผิว API ที่ถูก pin ไว้** (28 route + เฉพาะ 3 เส้นทางที่ตอบได้โดยไม่ต้องมี credential), **ไดอะแกรม Mermaid ใน README นี้** (ตรวจ syntax, endpoint/ตัวแปรที่อ้างถึงในภาพต้องมีจริง, และสารบัญต้องตรงกับหัวข้อ) และตัวช่วยของแดชบอร์ด
 
 ## 13. ด่านคุณภาพที่บังคับใน CI
+
+**ภาพที่ 9 — ลำดับด่านใน CI (ตกที่ด่านใด ด่านถัดไปไม่รัน)**
+
+```mermaid
+flowchart LR
+    push["push หรือ pull request"] --> lint["ruff check apps/api scripts"]
+    lint --> fmt["ruff format --check"]
+    fmt --> pipc["pip check"]
+    pipc --> al["alembic upgrade head --sql"]
+    al --> pytestc["pytest -q + PostgreSQL 16 service"]
+    pytestc --> npmc["npm ci และ npm audit --audit-level=moderate"]
+    npmc --> dtest["dashboard:test (node --test)"]
+    dtest --> dbuild["dashboard:build (tsc -b + vite build)"]
+    dbuild --> green["สอง job เขียวครบ = merge ได้"]
+```
 
 | ด่าน | คำสั่ง | จับอะไร |
 | --- | --- | --- |
 | lint | `ruff check apps/api scripts` | import/รูปแบบ/ชื่อที่ผิด (รวม E501 100 คอลัมน์ ซึ่งเข้มกับข้อความไทยผสมอังกฤษ) |
 | format | `ruff format --check apps/api scripts` | ไฟล์ที่ไม่ได้ format (บังคับให้ diff ไม่ปนเรื่องจัดหน้า) |
-| unit + integration | `pytest -q` | 205 passed, 1 skipped — รวม migrations บน PostgreSQL 16 จริงใน CI |
+| unit + integration | `pytest -q` | 219 tests (1 skipped เมื่อไม่มี PostgreSQL) — รวม migrations บน PostgreSQL 16 จริงใน CI; ตัวเลขในเอกสารถูกตรวจโดย `test_readme_diagrams.py` |
 | surface | `test_route_surface.py` | route ใหม่/หาย หรือ route ที่เผื่อเปิดโดยไม่ต้องยืนยันตัวตน |
 | dependency hygiene | `pip check`, `npm audit --audit-level=moderate` | dependency ขัดกัน/CVE ระดับ moderate ขึ้นไป |
 | dashboard | `npm ci` → `npm run dashboard:test` → `npm run dashboard:build` | ตรรกะที่แตะ token/error code (`node --test`) + type check + bundle |
 | config | `python -m json.tool config/*.json`, `yaml.safe_load(infra/compose.yaml)`, `alembic upgrade head --sql` | ไฟล์ config/compose/migration ที่ parse ไม่ได้หรือ SQL ที่สร้างไม่ได้ |
+| เอกสาร/ไดอะแกรม | `test_readme_diagrams.py`, `test_security_notes.py` | ไดอะแกรม Mermaid ที่ syntax พัง, ภาพที่อ้าง endpoint หรือ `NO7_*` ที่ไม่มีจริง, สารบัญที่ไม่ตรงหัวข้อ, path ที่ระบุใน README แต่ไม่มีอยู่ และตัวเลขในเอกสารความปลอดภัยที่ไม่ตรงกับโค้ด |
 
 ## 14. ความปลอดภัย
 
