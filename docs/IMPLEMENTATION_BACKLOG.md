@@ -231,6 +231,16 @@ each prefix must be proxied, no file may set a request method or body (the page 
 normalisation bugs in the test itself — query templates were being read as path segments — which is the same
 class of mistake the file exists to catch. No exit row moves.
 
+Item 65 gave the audit panel the filters the API already documented. Before it, an operator could only see
+the newest 20 rows of a tenant and had to guess which page held the history. `auditQueryFor` now builds the
+query from `action_prefix`, `request_id`, `resource_type`, `since` and `until`, and refuses locally anything
+the API would refuse: a prefix without its trailing dot, a request id shorter than eight characters, a time
+without a timezone, an inverted window (reported with the API's own `invalid_audit_window` code). Dropped
+values are named on screen so the operator learns why, instead of reading a bare 422. The duplicated rules
+are not trusted: `test_dashboard_endpoints.py` now reads `AUDIT_ACTION_PREFIX_PATTERN`,
+`AUDIT_REQUEST_ID_PATTERN` and `MAX_PAGE_SIZE` from the API and requires the same text in `audit.ts`. Four
+new `node --test` cases cover the builder (30 dashboard tests in total). No exit row moves.
+
 Batch 6 needs an owner input or the target machine, in this order:
 
 1. OIDC provider, client audience and credentials, then the browser login/session UI. The dashboard registry

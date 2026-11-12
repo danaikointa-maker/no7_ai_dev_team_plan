@@ -23,8 +23,11 @@ import {
   actionDomain,
   actorLabel,
   auditPath,
+  auditQueryFor,
   auditRows,
   auditTime,
+  RESOURCE_TYPES,
+  type AuditFilterInput,
   type AuditRow,
 } from './audit.ts'
 
@@ -121,6 +124,8 @@ export default function App() {
   const [auditState, setAuditState] = useState<'idle' | 'loading' | 'ok' | 'error'>('idle')
   const [auditError, setAuditError] = useState<string | null>(null)
   const [auditRequestId, setAuditRequestId] = useState<string | null>(null)
+  const [auditDraft, setAuditDraft] = useState<AuditFilterInput>({})
+  const [auditRejected, setAuditRejected] = useState<string[]>([])
 
   const loadSnapshot = useCallback(async () => {
     const [statusResult, liveResult, readyResult, metricsResult] = await Promise.all([
@@ -164,11 +169,24 @@ export default function App() {
 
   // Read-only: one bounded page of a tenant's audit trail, with the same token as the registry.
   const loadAudit = useCallback(
-    async (tenant: { id: string; name: string }, active: OperatorSession) => {
-      const path = auditPath(tenant.id)
+    async (
+      tenant: { id: string; name: string },
+      active: OperatorSession,
+      filters: AuditFilterInput = {},
+    ) => {
+      const built = auditQueryFor(filters)
+      const path = auditPath(tenant.id, filters)
       setAuditTenant(tenant)
       setAuditError(null)
       setAuditRequestId(null)
+      // Values the API would refuse are named here instead of being sent to earn a 422.
+      setAuditRejected(built.rejected)
+      if (built.error) {
+        setAuditList(null)
+        setAuditState('error')
+        setAuditError(built.error)
+        return
+      }
       if (!path || !active) {
         setAuditList(null)
         setAuditState('error')
@@ -594,11 +612,95 @@ export default function App() {
           <>
             <section className="section-heading"><div><h2>Audit — {auditTenant.name}</h2><p>GET /api/v1/tenants/{auditTenant.id.slice(0, 8)}…/audit · หน้าเดียว 20 รายการ</p></div><span className="section-tag">READ ONLY</span></section>
             <article className="panel registry-panel">
+              <form
+                className="registry-form"
+                onSubmit={(event) => {
+                  event.preventDefault()
+                  void loadAudit(auditTenant, session, auditDraft)
+                }}
+              >
+                <label className="registry-label" htmlFor="audit-prefix">Action prefix</label>
+                <input
+                  id="audit-prefix"
+                  className="registry-input"
+                  value={auditDraft.actionPrefix ?? ''}
+                  onChange={(event) => setAuditDraft({ ...auditDraft, actionPrefix: event.target.value })}
+                  placeholder="project."
+                  autoComplete="off"
+                />
+                <label className="registry-label" htmlFor="audit-request">Request id</label>
+                <input
+                  id="audit-request"
+                  className="registry-input"
+                  value={auditDraft.requestId ?? ''}
+                  onChange={(event) => setAuditDraft({ ...auditDraft, requestId: event.target.value })}
+                  placeholder="ค่า x-request-id ของ response"
+                  autoComplete="off"
+                />
+                <label className="registry-label" htmlFor="audit-resource">Resource type</label>
+                <select
+                  id="audit-resource"
+                  className="registry-input"
+                  value={auditDraft.resourceType ?? ''}
+                  onChange={(event) => setAuditDraft({ ...auditDraft, resourceType: event.target.value })}
+                >
+                  <option value="">ทั้งหมด</option>
+                  {RESOURCE_TYPES.map((value) => (
+                    <option value={value} key={value}>{value}</option>
+                  ))}
+                </select>
+                <label className="registry-label" htmlFor="audit-since">Since (ต้องมี timezone)</label>
+                <input
+                  id="audit-since"
+                  className="registry-input"
+                  value={auditDraft.since ?? ''}
+                  onChange={(event) => setAuditDraft({ ...auditDraft, since: event.target.value })}
+                  placeholder="2026-11-01T00:00:00Z"
+                  autoComplete="off"
+                />
+                <label className="registry-label" htmlFor="audit-until">Until (ต้องมี timezone)</label>
+                <input
+                  id="audit-until"
+                  className="registry-input"
+                  value={auditDraft.until ?? ''}
+                  onChange={(event) => setAuditDraft({ ...auditDraft, until: event.target.value })}
+                  placeholder="2026-11-30T23:59:59+07:00"
+                  autoComplete="off"
+                />
+                <div className="registry-actions">
+                  <button className="registry-button" type="submit" disabled={auditState === 'loading'}>
+                    กรอง
+                  </button>
+                  <button
+                    className="registry-button ghost"
+                    type="button"
+                    onClick={() => {
+                      setAuditDraft({})
+                      void loadAudit(auditTenant, session, {})
+                    }}
+                    disabled={auditState === 'loading'}
+                  >
+                    ล้างตัวกรอง
+                  </button>
+                </div>
+                <p className="registry-note">
+                  ค่าที่ API จะปฏิเสธไม่ถูกส่ง: prefix ต้องลงท้ายด้วยจุด (เช่น project.), request id ยาว 8–64,
+                  เวลาต้องมี timezone และ since ต้องไม่มากกว่า until · หน้าเดียว 20 รายการ
+                </p>
+                {auditRejected.length > 0 && (
+                  <p className="registry-error" role="alert">
+                    ไม่ได้ส่งตัวกรองเหล่านี้เพราะรูปแบบไม่ถูกต้อง: <code>{auditRejected.join(', ')}</code>
+                  </p>
+                )}
+              </form>
               {auditState === 'loading' && <p className="registry-empty">กำลังอ่าน audit…</p>}
               {auditState === 'error' && (
                 <p className="registry-error" role="alert">
-                  API ปฏิเสธการอ่าน audit: <code>{auditError}</code>
+                  อ่าน audit ไม่ได้: <code>{auditError}</code>
                   {auditError === 'super_admin_required' && ' — ต้องเป็น super admin หรือ owner/admin ของ tenant นี้'}
+                  {auditError === 'invalid_audit_window' && ' — since ต้องไม่มากกว่า until (ตรวจในเบราว์เซอร์ก่อนส่ง ไม่ได้ยิง request)'}
+                  {auditError === 'token_required' && ' — ต้องใส่ token ก่อน'}
+                  {auditError === 'invalid_tenant_id' && ' — id ของ tenant ไม่ใช่ UUID จึงไม่ถูกใช้เป็น path'}
                   {auditRequestId && <span className="registry-id"> · request {auditRequestId}</span>}
                 </p>
               )}
