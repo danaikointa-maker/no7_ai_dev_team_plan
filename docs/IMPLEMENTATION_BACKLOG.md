@@ -154,6 +154,18 @@ it deliberately does not do (call a model, execute `execution.test_commands`). T
 quote numbers (runbook, backup, onboarding) now each have a test that fails when those numbers stop matching
 the code. No exit row moves.
 
+Item 58 closed the last operator page in that family: `test_compose_docs_claims.py` loads
+`infra/compose.yaml` and holds `docs/COMPOSE_BRINGUP.md` to it — the five services, the two loopback ports
+(and the absence of a PostgreSQL port), all three `depends_on` conditions, the named volumes and network, the
+required `${NO7_POSTGRES_PASSWORD:?...}` interpolation, both image tags with their probe commands and
+healthcheck timings, the in-network addresses and the config path, the files `apps/api/Dockerfile` copies in,
+the six check names the script returns, the head revision and the four fail-closed probes. Four facts the page
+had only implied are now written down. The same item fixed three prose references that earlier renumbering had
+left pointing at the wrong diagram ("อ่านภาพที่ 7/11/13" under captions 9/15/16) and added the check that
+makes that class of drift impossible: an "อ่านภาพที่ N" paragraph must sit under caption N. The README gained
+a sixteenth diagram — which page is pinned to which artefact, and which pages are deliberately historical.
+No exit row moves; the page itself still says the sequence has never run.
+
 Batch 6 needs an owner input or the target machine, in this order:
 
 1. OIDC provider, client audience and credentials, then the browser login/session UI. The dashboard registry
