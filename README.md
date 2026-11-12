@@ -49,7 +49,7 @@ PYTHONPATH=apps/api .venv/bin/python scripts/smoke_check.py \
 
 # 4) ทดสอบ
 .venv/bin/python -m pytest -q                    # 285 tests, 1 skipped without PostgreSQL
-npm run dashboard:test                           # 17 tests
+npm run dashboard:test                           # 26 tests
 ```
 
 ยังไม่มีฐานข้อมูลในโหมดนี้: `/health/ready` จะ `503` และเส้นทางที่ต้องยืนยันตัวตนจะตอบ `503 database_not_configured`
@@ -213,7 +213,7 @@ apps/api/                 FastAPI service
 apps/dashboard/           React + Vite
   src/App.tsx               สามแผง: readiness, operator registry, projects
   src/operator.ts           helper บริสุทธิ์ที่ทดสอบได้ (header, error code, query, request id, identity)
-  src/operator.test.ts      node --test (17 tests รวม src/metrics.test.ts)
+  src/operator.test.ts      node --test (26 tests: operator, metrics, audit)
 infra/compose.yaml        dev topology: postgres, redis, migrate, api, dashboard (loopback เท่านั้น)
 infra/migrations/         Alembic (head 20261110_06_optional_audit_actor)
 config/team.example.yaml  ตัวอย่าง team config (validator ทดสอบได้, ยังไม่ใช่ runtime config จริง)
@@ -296,6 +296,7 @@ erDiagram
 | Operator registry | `GET /api/v1/platform/tenants?limit=…&status=…` | ต้องวาง bearer token; เลือกสถานะ `active`/`suspended` ได้ |
 | Projects | `GET /api/v1/projects?limit=50` | ใช้ token ตัวเดียวกัน แสดงเฉพาะที่ token นั้นมองเห็น |
 | Metrics | `GET /metrics` (Prometheus text) ทุกรอบเดียวกับ readiness | ไม่ต้องใช้ token; อ่านเฉพาะ 4 ซีรีส์ที่ API เปล่งจริง — 404 ใน production แสดงว่า "ปิด scrape" ไม่ใช่เลขศูนย์, ค่าเฉลี่ยคือ `_sum / _count`, "ขอบบนที่วัดได้" คือ bucket แรกที่ใส่ sample ครบทุกตัว (`+Inf` แปลว่ามีคำขอหลุดบันได) และไม่มี p95/p99 ที่ไม่ได้คำนวณ |
+| Audit (ต่อ tenant) | `GET /api/v1/tenants/{id}/audit?limit=20` | กดปุ่ม "กิจกรรม" ที่แถวของ tenant; ใช้ token ตัวเดียวกัน, id ต้องเป็น UUID (ตรวจก่อนสร้าง path), แสดงเวลา/action/domain/actor/resource/request id และอ่านอย่างเดียว — ปุ่มจะไม่ยิงถ้ายังไม่มี token |
 
 **ภาพที่ 5 — แผงทั้งหมดบนหน้าเดียว: แผงไหนเรียก endpoint ไหน และอะไรที่ยังไม่มี**
 
@@ -311,17 +312,19 @@ flowchart LR
     token --> registry["GET /api/v1/platform/tenants<br/>super admin เท่านั้น"]
     token --> projects["GET /api/v1/projects<br/>เฉพาะที่ token นี้มองเห็น"]
     token --> me["GET /api/v1/me<br/>บอกว่า token นี้เป็นใคร"]
+    token --> audit["GET /api/v1/tenants/{id}/audit?limit=20<br/>อ่านอย่างเดียว: action · actor · request id"]
     ready --> api["FastAPI :8000"]
     runtime --> api
     metrics --> api
     registry --> api
     projects --> api
     me --> api
+    audit --> api
 ```
 
 อ่านภาพที่ 5: แผง readiness, runtime และ metrics ไม่ต้องใช้ token จึงทำงานได้แม้ยังไม่มี IdP — และเป็นส่วนที่
 บอกได้ว่า stack ยังดีอยู่ไหม ส่วนแผง registry/projects/`/api/v1/me` ต้องมี token ที่ถูกต้อง และเมื่อถูกปฏิเสธ
-จะแสดงรหัสของ API ตรง ๆ ไม่ใช่ตารางว่าง กล่อง activity ยังเป็น `NOT CONFIGURED` เพราะบิลด์นี้ยังไม่มี event pipeline
+จะแสดงรหัสของ API ตรง ๆ ไม่ใช่ตารางว่าง แผง audit อ่านเพิ่มได้ทีละ tenant (20 รายการล่าสุด) เพื่อดูว่าเกิดอะไรขึ้น โดยไม่ต้อง grep log เอง และกล่อง activity ยังเป็น `NOT CONFIGURED` เพราะบิลด์นี้ยังไม่มี event pipeline
 
 **กติกาของ token ในแดชบอร์ด (สำคัญ)**
 - อยู่ในหน่วยความจำของ component เท่านั้น: ไม่เขียน `localStorage`/`sessionStorage`/cookie, ไม่ขึ้นใน URL, ไม่แสดงบนจอ, ไม่ถูก log
@@ -604,7 +607,7 @@ python3 -m venv .venv && .venv/bin/pip install -r requirements-dev.lock
 
 # dashboard (dependency อยู่ที่ root เพราะเป็น npm workspace)
 npm ci
-npm run dashboard:test                 # 17 tests (node --test)
+npm run dashboard:test                 # 26 tests (node --test)
 npm run dashboard:build                # tsc -b && vite build
 npm audit --audit-level=moderate
 ```
