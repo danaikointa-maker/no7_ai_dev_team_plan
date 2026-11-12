@@ -6,7 +6,9 @@ import {
   createdDay,
   detailFrom,
   identityFrom,
+  PROJECTS_PAGE_SIZE,
   projectRows,
+  projectsQuery,
   REGISTRY_PAGE_SIZE,
   registryQuery,
   registryRows,
@@ -122,6 +124,7 @@ export default function App() {
   const [registryRequestId, setRegistryRequestId] = useState<string | null>(null)
   const [statusFilter, setStatusFilter] = useState<string>('')
   const [registryOffset, setRegistryOffset] = useState(0)
+  const [projectsOffset, setProjectsOffset] = useState(0)
   const [identity, setIdentity] = useState<OperatorIdentity | null>(null)
   const [metricsSnapshot, setMetricsSnapshot] = useState<MetricsSnapshot | null>(null)
   const [metricsState, setMetricsState] = useState<MetricsState>('idle')
@@ -287,21 +290,6 @@ export default function App() {
       } catch {
         setIdentity(null)
       }
-      setProjectsError(null)
-      try {
-        const projectResponse = await fetch('/api/v1/projects?limit=50', { headers })
-        const projectText = await projectResponse.text()
-        const projectBody: unknown = projectText ? JSON.parse(projectText) : null
-        if (!projectResponse.ok) {
-          setProjects(null)
-          setProjectsError(detailFrom(projectBody, projectResponse.status))
-        } else {
-          setProjects(projectRows(projectBody))
-        }
-      } catch {
-        setProjects(null)
-        setProjectsError('network_error')
-      }
     } catch {
       // A network failure or an unparseable body: report it, never render a guess.
       setTenants(null)
@@ -309,6 +297,34 @@ export default function App() {
       setRegistryError('network_error')
     }
   }, [statusFilter])
+
+  // Projects page independently of the registry: one panel's paging must not move the other's.
+  const loadProjects = useCallback(async (active: OperatorSession, offset: number = 0) => {
+    if (!active) return
+    const page = Number.isFinite(offset) ? Math.max(0, Math.trunc(offset)) : 0
+    setProjectsOffset(page)
+    const headers = bearerHeaders(active.token)
+    if (!headers) {
+      setProjects(null)
+      setProjectsError('token_required')
+      return
+    }
+    setProjectsError(null)
+    try {
+      const response = await fetch(`/api/v1/projects${projectsQuery({ offset: page })}`, { headers })
+      const text = await response.text()
+      const body: unknown = text ? JSON.parse(text) : null
+      if (!response.ok) {
+        setProjects(null)
+        setProjectsError(detailFrom(body, response.status))
+        return
+      }
+      setProjects(projectRows(body))
+    } catch {
+      setProjects(null)
+      setProjectsError('network_error')
+    }
+  }, [])
 
   const applyToken = useCallback(async () => {
     const headers = bearerHeaders(tokenDraft)
@@ -324,13 +340,18 @@ export default function App() {
     // A new token or a new status filter starts at the first page: keeping an old offset would show
     // an empty table for a filter that has data on page one.
     setRegistryOffset(0)
+    setProjectsOffset(0)
     await loadRegistry(next, 0)
+    await loadProjects(next, 0)
   }, [loadRegistry, tokenDraft])
 
   const clearToken = useCallback(() => {
     setTokenDraft('')
     setSession(null)
     setTenants(null)
+    setProjects(null)
+    setRegistryOffset(0)
+    setProjectsOffset(0)
     setRegistryState('idle')
     setRegistryError(null)
     setProjects(null)
@@ -557,7 +578,10 @@ export default function App() {
               <button
                 className="registry-button ghost"
                 type="button"
-                onClick={() => void loadRegistry(session, registryOffset)}
+                onClick={() => {
+                  void loadRegistry(session, registryOffset)
+                  void loadProjects(session, projectsOffset)
+                }}
                 disabled={!session || registryState === 'loading'}
               >
                 โหลดใหม่
@@ -859,6 +883,32 @@ export default function App() {
                   ))}
                 </tbody>
               </table>
+            )}
+            {projects !== null && projects.length > 0 && (
+              <>
+                <p className="registry-note">
+                  โปรเจกต์ที่ {projectsOffset + 1}–{projectsOffset + projects.length} (ทีละ 50)
+                  {projects.length < PROJECTS_PAGE_SIZE && ' · หน้านี้ไม่เต็ม 50 รายการ จึงเป็นหน้าสุดท้าย'}
+                </p>
+                <div className="registry-actions">
+                  <button
+                    className="registry-button ghost"
+                    type="button"
+                    onClick={() => void loadProjects(session, projectsOffset - PROJECTS_PAGE_SIZE)}
+                    disabled={pageStep(projectsOffset, projects.length, PROJECTS_PAGE_SIZE, 'prev') === null}
+                  >
+                    ← 50 ก่อนหน้า
+                  </button>
+                  <button
+                    className="registry-button ghost"
+                    type="button"
+                    onClick={() => void loadProjects(session, projectsOffset + PROJECTS_PAGE_SIZE)}
+                    disabled={pageStep(projectsOffset, projects.length, PROJECTS_PAGE_SIZE, 'next') === null}
+                  >
+                    50 ถัดไป →
+                  </button>
+                </div>
+              </>
             )}
           </article>
           <article className="panel activity-panel">

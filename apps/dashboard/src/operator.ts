@@ -94,6 +94,23 @@ export function registryQuery(
   return `?${params.toString()}`
 }
 
+export const PROJECTS_PAGE_SIZE = 50
+
+// The projects panel pages the same way the registry does: `limit` clamped to the API's maximum and an
+// `offset` only when it actually moves. Anything unusable is dropped, never sent to be rejected.
+export function projectsQuery(page: { limit?: number; offset?: number } = {}): string {
+  const rawLimit = page.limit ?? PROJECTS_PAGE_SIZE
+  const safeLimit = Number.isFinite(rawLimit)
+    ? Math.min(200, Math.max(1, Math.trunc(rawLimit)))
+    : PROJECTS_PAGE_SIZE
+  const params = new URLSearchParams({ limit: String(safeLimit) })
+  const rawOffset = page.offset
+  if (rawOffset !== undefined && Number.isFinite(rawOffset) && Math.trunc(rawOffset) > 0) {
+    params.set('offset', String(Math.trunc(rawOffset)))
+  }
+  return `?${params.toString()}`
+}
+
 export type OperatorIdentity = {
   email: string
   role: string

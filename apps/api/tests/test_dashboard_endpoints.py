@@ -137,6 +137,24 @@ def test_every_registry_parameter_the_page_sends_is_declared() -> None:
     assert sent | {"limit"} <= declared, sorted((sent | {"limit"}) - declared)
 
 
+def test_every_project_parameter_the_page_sends_is_declared() -> None:
+    """The projects panel pages now; a parameter it invents would be silently ignored."""
+    parameters = app.openapi()["paths"]["/api/v1/projects"]["get"]["parameters"]
+    declared = {parameter["name"] for parameter in parameters}
+    typescript = (SOURCE_DIR / "operator.ts").read_text(encoding="utf-8")
+    projects_query = typescript[typescript.index("export function projectsQuery") :]
+    # The body ends at the next top-level export, so only this helper's parameters are collected.
+    following = projects_query.find("\nexport ", 1)
+    projects_query = projects_query[: following if following != -1 else len(projects_query)]
+    sent = set(re.findall(r"params\.set\(\s*'([a-z_]+)'", projects_query))
+
+    assert sent == {"offset"}, sorted(sent)
+    assert "limit: String(safeLimit)" in projects_query
+    assert sent | {"limit"} <= declared, sorted((sent | {"limit"}) - declared)
+    # Both panels page through the API, never through a filter the route does not accept.
+    assert {"limit", "offset"} <= declared
+
+
 def test_the_vite_proxy_target_is_documented() -> None:
     config = VITE_CONFIG.read_text(encoding="utf-8")
     compose = yaml.safe_load((ROOT / "infra" / "compose.yaml").read_text(encoding="utf-8"))

@@ -285,6 +285,12 @@ dropped with their names shown rather than sent to earn a 422. The API-side test
 and `AUDIT_RESOURCE_ID_PATTERN` from `no7_api.audit` and requires the same text in `audit.ts`, so the copy
 cannot drift. 45 dashboard tests in total. No exit row moves.
 
+Item 72 finished the last unpaged table. The projects fetch lived inside `loadRegistry`, which meant any paging
+of the tenant registry would also reset the project list; `loadProjects` now owns it, with `projectsQuery` and
+its own 50-row steps. "โหลดใหม่" refreshes both panels, and a token change or clear puts both back on page one.
+The API-side check pins the parameters against `GET /api/v1/projects` (limit, offset, tenant_id, status), so
+the page cannot send one the route does not accept. 46 dashboard tests in total. No exit row moves.
+
 Batch 6 needs an owner input or the target machine, in this order:
 
 1. OIDC provider, client audience and credentials, then the browser login/session UI. The dashboard registry

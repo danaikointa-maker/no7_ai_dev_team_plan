@@ -7,6 +7,7 @@ import {
   detailFrom,
   identityFrom,
   projectRows,
+  projectsQuery,
   registryQuery,
   registryRows,
   requestIdFrom,
@@ -155,4 +156,15 @@ test('the registry page carries an offset only when it moves, and never a broken
   assert.equal(registryQuery(null, { offset: 150.9 }), '?limit=100&offset=150')
   assert.equal(registryQuery(null, { offset: -100 }), '?limit=100')
   assert.equal(registryQuery(null, { offset: Number.NaN }), '?limit=100')
+})
+
+test('the projects page is bounded the same way the registry page is', () => {
+  assert.equal(projectsQuery(), '?limit=50')
+  assert.equal(projectsQuery({ offset: 50 }), '?limit=50&offset=50')
+  assert.equal(projectsQuery({ limit: 0, offset: 0 }), '?limit=1')
+  assert.equal(projectsQuery({ limit: 5000 }), '?limit=200')
+  assert.equal(projectsQuery({ limit: Number.NaN, offset: 12.9 }), '?limit=50&offset=12')
+  // A negative offset is a caller bug, not a request to send.
+  assert.equal(projectsQuery({ offset: -50 }), '?limit=50')
+  assert.equal(projectsQuery({ offset: Number.NaN }), '?limit=50')
 })
