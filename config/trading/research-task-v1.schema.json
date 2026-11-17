@@ -16,9 +16,9 @@
     "task_id": {"type": "string", "format": "uuid"},
     "idempotency_key": {"type": "string", "format": "uuid"},
     "lane": {"const": "gold_research"},
-    "tenant_id": {"type": "string", "minLength": 1, "maxLength": 128},
-    "project_id": {"type": "string", "minLength": 1, "maxLength": 128},
-    "trading_workspace_id": {"type": "string", "minLength": 1, "maxLength": 128},
+    "tenant_id": {"type": "string", "pattern": "^[A-Za-z0-9._:-]{1,128}$"},
+    "project_id": {"type": "string", "pattern": "^[A-Za-z0-9._:-]{1,128}$"},
+    "trading_workspace_id": {"type": "string", "pattern": "^[A-Za-z0-9._:-]{1,128}$"},
     "task_type": {
       "type": "string",
       "enum": ["market_review", "indicator_review", "strategy_review"]
@@ -30,7 +30,7 @@
         "gold_strategy_reviewer", "gold_risk_observer", "gold_team_lead"
       ]
     },
-    "source_snapshot_id": {"type": "string", "minLength": 1, "maxLength": 128},
+    "source_snapshot_id": {"type": "string", "pattern": "^[A-Za-z0-9._:-]{1,128}$"},
     "source_snapshot_sha256": {"type": "string", "pattern": "^[a-f0-9]{64}$"},
     "symbol": {"type": "string", "pattern": "^[A-Za-z0-9_.-]{1,32}$"},
     "timeframe": {"type": "string", "enum": ["M1", "M5", "M15", "M30", "H1", "H4", "D1"]},
