@@ -22,6 +22,14 @@
     "symbol": {"type": "string", "pattern": "^[A-Za-z0-9_.-]{1,32}$"},
     "timeframe": {"type": "string", "enum": ["M1", "M5", "M15", "M30", "H1", "H4", "D1"]},
     "source_snapshot_id": {"type": "string", "minLength": 1, "maxLength": 128},
-    "detail": {"type": "string", "maxLength": 500}
+    "detail": {
+      "type": "string",
+      "enum": [
+        "Task queued", "Analysis is in progress", "Review is required",
+        "Analysis completed", "Analysis failed", "Analysis cancelled",
+        "Source snapshot unavailable", "Source snapshot invalid",
+        "Upstream provider unavailable", "Research budget exhausted"
+      ]
+    }
   }
 }

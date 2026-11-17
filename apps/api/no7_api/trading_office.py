@@ -20,6 +20,19 @@ GOLD_AGENT_IDS = (
     "gold_team_lead",
 )
 
+TaskEventDetail = Literal[
+    "Task queued",
+    "Analysis is in progress",
+    "Review is required",
+    "Analysis completed",
+    "Analysis failed",
+    "Analysis cancelled",
+    "Source snapshot unavailable",
+    "Source snapshot invalid",
+    "Upstream provider unavailable",
+    "Research budget exhausted",
+]
+
 TASK_STATUS_TRANSITIONS = {
     "queued": frozenset({"analyzing", "failed", "cancelled"}),
     "analyzing": frozenset({"review_required", "completed", "failed", "cancelled"}),
@@ -48,7 +61,7 @@ class _TaskEvent(BaseModel):
     symbol: str | None = None
     timeframe: str | None = None
     source_snapshot_id: str | None = None
-    detail: str | None = None
+    detail: TaskEventDetail | None = None
 
 
 class OfficeAgentCard(BaseModel):
@@ -65,7 +78,7 @@ class OfficeAgentCard(BaseModel):
     symbol: str | None = None
     timeframe: str | None = None
     source_snapshot_id: str | None = None
-    detail: str | None = None
+    detail: TaskEventDetail | None = None
 
 
 class VirtualOfficeSnapshot(BaseModel):

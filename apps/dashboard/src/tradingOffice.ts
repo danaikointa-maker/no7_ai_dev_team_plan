@@ -17,6 +17,17 @@ export const GOLD_AGENTS = [
 
 export type AgentId = (typeof GOLD_AGENTS)[number]['id']
 export type TaskEventStatus = 'queued' | 'analyzing' | 'review_required' | 'completed' | 'failed' | 'cancelled'
+export type TaskEventDetail =
+  | 'Task queued'
+  | 'Analysis is in progress'
+  | 'Review is required'
+  | 'Analysis completed'
+  | 'Analysis failed'
+  | 'Analysis cancelled'
+  | 'Source snapshot unavailable'
+  | 'Source snapshot invalid'
+  | 'Upstream provider unavailable'
+  | 'Research budget exhausted'
 export type AgentStatus = TaskEventStatus | 'offline'
 export type OfficeFreshness = 'recent' | 'stale' | 'no_events'
 
@@ -39,7 +50,7 @@ export type TaskStateEvent = OfficeScope & {
   symbol?: string
   timeframe?: string
   source_snapshot_id?: string
-  detail?: string
+  detail?: TaskEventDetail
 }
 
 export type OfficeCard = {
@@ -54,6 +65,11 @@ export type OfficeCard = {
 const agentIds = new Set<string>(GOLD_AGENTS.map((agent) => agent.id))
 const validEventStatuses = new Set<TaskEventStatus>([
   'queued', 'analyzing', 'review_required', 'completed', 'failed', 'cancelled',
+])
+const validEventDetails = new Set<TaskEventDetail>([
+  'Task queued', 'Analysis is in progress', 'Review is required', 'Analysis completed',
+  'Analysis failed', 'Analysis cancelled', 'Source snapshot unavailable',
+  'Source snapshot invalid', 'Upstream provider unavailable', 'Research budget exhausted',
 ])
 const taskStatusTransitions: Record<TaskEventStatus, readonly TaskEventStatus[]> = {
   queued: ['analyzing', 'failed', 'cancelled'],
@@ -105,7 +121,7 @@ function checkedEvent(value: unknown): { event: TaskStateEvent; time: number } {
       value.source_snapshot_id.length === 0
     )) ||
     (value.detail !== undefined && (
-      typeof value.detail !== 'string' || value.detail.length > 500
+      typeof value.detail !== 'string' || !validEventDetails.has(value.detail as TaskEventDetail)
     ))
   ) throw new Error('office_event_invalid')
   const time = Date.parse(value.occurred_at)

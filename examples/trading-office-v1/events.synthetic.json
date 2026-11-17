@@ -22,7 +22,7 @@
       "status": "completed",
       "symbol": "XAUUSD",
       "timeframe": "M15",
-      "detail": "Synthetic market review (not a real agent result)",
+      "detail": "Analysis completed",
       "source_snapshot_id": "synthetic-snapshot-001"
     },
     {
@@ -40,7 +40,7 @@
       "status": "analyzing",
       "symbol": "XAUUSD",
       "timeframe": "M15",
-      "detail": "Synthetic technical analysis in progress",
+      "detail": "Analysis is in progress",
       "source_snapshot_id": "synthetic-snapshot-002"
     },
     {
@@ -58,7 +58,7 @@
       "status": "review_required",
       "symbol": "XAUUSD",
       "timeframe": "M15",
-      "detail": "Synthetic review awaiting a human (not an actual approval)",
+      "detail": "Review is required",
       "source_snapshot_id": "synthetic-snapshot-003"
     }
   ]

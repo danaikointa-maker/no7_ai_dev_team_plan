@@ -30,7 +30,9 @@ schema and snapshot binding checks without publishing the proposal.
 The task-state event contract records `queued`, `analyzing`, `review_required`,
 `completed`, `failed` or `cancelled`. `offline` is a Virtual Office projection for an
 agent with no event; it is not a persisted task state and must never be accepted as an
-event.
+event. The optional event `detail` is restricted to fixed safe messages; it cannot
+carry free-form model output, credentials, provider responses or operator text into
+the dashboard.
 
 Within one `(agent_id, run_id)`, allowed state changes are `queued → analyzing`,
 `analyzing → review_required|completed`, and `review_required → completed`; any

@@ -40,7 +40,7 @@ def event(*, seq=1, agent="gold_market_analyst", offset=0, **changes):
         "symbol": "XAUUSD",
         "timeframe": "M15",
         "source_snapshot_id": "synthetic-only",
-        "detail": "Offline test; not real market analysis",
+        "detail": "Analysis is in progress",
     }
     result.update(changes)
     return result
