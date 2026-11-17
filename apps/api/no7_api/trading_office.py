@@ -25,6 +25,8 @@ class _TaskEvent(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     event_id: str
+    event_type: Literal["trading.agent_task.state_changed"]
+    schema_version: Literal[1]
     tenant_id: str
     project_id: str
     trading_workspace_id: str
@@ -33,9 +35,7 @@ class _TaskEvent(BaseModel):
     agent_id: str
     seq: int
     occurred_at: str
-    status: Literal[
-        "queued", "analyzing", "review_required", "completed", "failed", "offline"
-    ]
+    status: Literal["queued", "analyzing", "review_required", "completed", "failed", "offline"]
     symbol: str | None = None
     timeframe: str | None = None
     source_snapshot_id: str | None = None
@@ -126,14 +126,10 @@ def build_virtual_office(
         occurred = _event_time(event.occurred_at)
         if occurred > observed_at:
             raise TradingReadError("trading_event_from_future")
-        run_sequence.setdefault((event.agent_id, event.run_id), []).append(
-            (event.seq, occurred)
-        )
+        run_sequence.setdefault((event.agent_id, event.run_id), []).append((event.seq, occurred))
         current = latest.get(event.agent_id)
         candidate_key = (occurred, event.seq, event.event_id)
-        if current is None or candidate_key > (
-            current[0], current[1].seq, current[1].event_id
-        ):
+        if current is None or candidate_key > (current[0], current[1].seq, current[1].event_id):
             latest[event.agent_id] = (occurred, event)
 
     for sequence in run_sequence.values():
@@ -155,9 +151,7 @@ def build_virtual_office(
             continue
         occurred, event = current
         freshness = (
-            "stale"
-            if (observed_at - occurred).total_seconds() > stale_after_seconds
-            else "recent"
+            "stale" if (observed_at - occurred).total_seconds() > stale_after_seconds else "recent"
         )
         cards.append(
             OfficeAgentCard(
