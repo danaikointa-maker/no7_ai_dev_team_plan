@@ -981,6 +981,7 @@ p95/p99, metrics backend หรือ alerting ไม่ใช่ช่องโ
 | `docs/COMPOSE_BRINGUP.md` | ลำดับ bring-up บนเครื่องเป้าหมาย + **ไดอะแกรมที่ทุกทาง "ไม่ผ่าน" ต้องย้อนกลับไปด่านนั้น** + หลักฐานที่ต้องเก็บ (เขียนไว้ ยังไม่รัน) |
 | `docs/DEV_DATABASE_BACKUP.md` | backup/verify/restore สำหรับ development เท่านั้น พร้อม safety gate |
 | `docs/PROJECT_ONBOARDING.md` | ขอบเขตของ onboarding ที่มีอยู่ (read-only) |
+| `docs/PARALLEL_TRADING_INTEGRATION.md` | แผนเชื่อม AI Dev Team กับ Ai-Trading-Pro แบบสองเลน, read-only bridge และ VS Code isolated worktrees (ยังไม่ได้เปิดใช้งาน) |
 
 ## 18. สถานะ ADR
 
