@@ -60,6 +60,11 @@ class TradingWorkspaceReadOnlyService:
         self.__client = client
         self.__binding = binding
 
+    @staticmethod
+    def _validate_observed_at(observed_at: int) -> None:
+        if type(observed_at) is not int or observed_at <= 0:
+            raise TradingReadError("trading_observation_time_invalid")
+
     def chart(
         self,
         *,
@@ -68,6 +73,7 @@ class TradingWorkspaceReadOnlyService:
         timeframe: str = "M5",
         limit: int = 400,
     ) -> ChartView:
+        self._validate_observed_at(observed_at)
         snapshot = self.__client.market_snapshot(
             expected_broker_id=self.__binding.broker_id,
             symbol=symbol,
@@ -81,12 +87,15 @@ class TradingWorkspaceReadOnlyService:
         )
 
     def ticker(self, *, observed_at: int, symbol: str = "XAUUSD") -> ScopedTickerView:
+        self._validate_observed_at(observed_at)
         quote = self.__client.bound_ticker(
             expected_broker_id=self.__binding.broker_id,
             symbol=symbol,
         )
         if quote.source not in {"broker", "persisted"}:
             raise TradingReadError("trading_contract_mismatch")
+        if quote.tick.t > observed_at + 60:
+            raise TradingReadError("trading_future_quote_invalid")
         return ScopedTickerView(
             tenant_id=self.__binding.tenant_id,
             project_id=self.__binding.project_id,
@@ -100,11 +109,17 @@ class TradingWorkspaceReadOnlyService:
         )
 
     def analysis(self, *, observed_at: int, symbol: str = "XAUUSD") -> ScopedAnalysisView:
+        self._validate_observed_at(observed_at)
         payload = self.__client.bound_analysis(
             expected_broker_id=self.__binding.broker_id,
             symbol=symbol,
         )
         snapshot = payload["snapshot"]
+        server_time = snapshot.get("server_time")
+        if type(server_time) is not int or server_time <= 0:
+            raise TradingReadError("trading_contract_mismatch")
+        if server_time > observed_at + 60:
+            raise TradingReadError("trading_future_analysis_invalid")
         return ScopedAnalysisView(
             tenant_id=self.__binding.tenant_id,
             project_id=self.__binding.project_id,
