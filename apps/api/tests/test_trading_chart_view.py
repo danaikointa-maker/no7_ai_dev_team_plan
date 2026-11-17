@@ -11,6 +11,7 @@ from no7_api.trading_readonly import CandleSnapshot, TradingReadError
 
 NOW = 1_700_000_900
 BAR = {"t": NOW - 300, "o": 2450.0, "h": 2455.0, "l": 2447.0, "c": 2452.5, "v": 12.0}
+TICK = {"t": NOW - 1, "bid": 2452.0, "ask": 2452.2, "spread_points": 20.0, "last": 2452.1}
 
 
 def binding():
@@ -27,7 +28,7 @@ def snapshot(*bars, timeframe="M5"):
         {
             "symbol": "XAUUSD",
             "timeframe": timeframe,
-            "ticker": {"bid": 2452.0},
+            "ticker": TICK,
             "candles": list(bars) or [BAR],
         }
     )

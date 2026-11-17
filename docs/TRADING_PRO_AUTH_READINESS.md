@@ -17,7 +17,7 @@ These observations mean the proposed mTLS policy is **not yet implementable agai
 
 The initial Dev Team client had also exposed `/api/trading/live` and `/api/trading/performance`. Those endpoints use the current human-user dependency in Trading Pro, but they are **not** in the disabled first-scope policy (`market:read` and `analysis:read`). The live response includes account, risk state, limits and positions; performance returns equity history, metrics and trade aggregates. The current integration branch now removes both methods and routes them through the client's deny-by-default allowlist. They remain unavailable until separate scopes, server-side route mapping, and a review of which account/risk fields may cross the boundary are approved in both repositories. Do not treat “GET” alone as permission to expose account or risk data.
 
-[`examples/trading-api-v1/`](../examples/trading-api-v1/) contains explicitly synthetic response-shape fixtures. They help exercise offline DTO assumptions but are not recorded from a deployment and do not establish runtime compatibility. Replace or supplement them with sanitized, operator-approved Trading Pro responses before live connectivity.
+[`examples/trading-api-v1/README.md`](../examples/trading-api-v1/README.md) documents explicitly synthetic response-shape fixtures. They help exercise offline DTO assumptions but are not recorded from a deployment and do not establish runtime compatibility. Replace or supplement them with sanitized, operator-approved Trading Pro responses before live connectivity.
 
 ## Target contract before live requests
 
