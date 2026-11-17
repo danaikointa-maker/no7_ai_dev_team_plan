@@ -1,0 +1,84 @@
+# No7 AI Dev Team × AI Trading Pro — Parallel Integration Plan
+
+> Status: **DESIGN / NON-EXECUTING** (2026-11-17). No production bridge, job execution, or MT5 integration is enabled by this change.
+> The authoritative source for trading behavior is [Ai-Trading-Pro](https://github.com/danaikointa-maker/Ai-Trading-Pro). Its existing source, VS Code workspace, VM100, and MT5 components remain untouched.
+
+## Source-backed baseline
+
+| Boundary | Existing code | Responsibility |
+| --- | --- | --- |
+| Development control plane | `apps/api/no7_api/`, `apps/dashboard/` | Tenant/project registry, OIDC, audit, status; **no orchestrator or worker** |
+| Trading API | `Ai-Trading-Pro/services/api_gateway/` | JWT, market data, analysis, trading readouts, WebSocket; separate identity model |
+| Trading quant/risk | `Ai-Trading-Pro/services/ai_forecast/`, `services/risk_engine/`, `services/execution_gateway/` | Market/forecast/risk/order authority **stays in Trading Pro** |
+| MT5 | `Ai-Trading-Pro/bridge/No7BridgeEA.mq5`, `integrations/brokers/` | Windows terminal/bridge; Demo acceptance still pending |
+| Trading UI | `Ai-Trading-Pro/apps/web-dashboard/` | Vue 3 and existing chart components |
+| Dev Team UI | `apps/dashboard/` | React operator UI; planned office/agent presentation |
+
+Verified existing read endpoints in Trading Pro: `GET /api/system/health`, `GET /api/market/candles`, `GET /api/analysis/{symbol}`, `GET /api/trading/live`, `GET /api/trading/performance`; streaming: `/ws/live`. These are **not yet cross-project contracts**. They require compatibility, response-schema, tenant, authorization and rate-limit tests before use.
+
+Note: `Ai-Trading-Pro/services/api_gateway/routes/teams.py` manages **human team membership**, not AI agent orchestration. Do not reuse its team rows as worker identities.
+
+## Two independent lanes under one future control plane
+
+**Lane A — Development:** VS Code/Cline/Codex → isolated worktree in `Ai-Trading-Pro` → scoped task → tests/QA → PR → human review. Never write into the currently open developer worktree. The AI Team must not force-push, auto-merge, change running VM services, alter secrets or run MT5 orders.
+
+**Lane B — Trading research:** authorized read-only adapter → market snapshots/candles/analysis → bounded quant/research tasks → structured insights → Trading Desk/Virtual Office. It cannot call `/api/trading/order`, `/api/trading/close`, `/api/trading/close-all`, `/api/trading/mode`, model-approval endpoints, or account/credential modification routes. Risk and execution remain exclusively in the existing Trading Pro runtime.
+
+The lanes communicate only through **versioned contracts** and permission-scoped events, not a shared writable database, cloned live SQLite file, shared broker credentials or direct shell access.
+
+## Planned module ownership (add incrementally, not present today)
+
+```text
+no7_ai_dev_team_plan/
+  config/trading-team.example.yaml          # documentation-only agent policies
+  apps/api/no7_api/integrations/trading/    # FUTURE: read-only client, DTOs, auth mapping
+  apps/api/no7_api/orchestration/            # FUTURE: task DAG, leases, retries, approvals
+  apps/dashboard/src/features/trading/       # FUTURE: React read-only Trading Desk
+  apps/dashboard/src/features/office/        # FUTURE: event-driven virtual office
+  packages/contracts/trading/                # FUTURE: versioned schemas
+  docs/PARALLEL_TRADING_INTEGRATION.md       # this plan
+Ai-Trading-Pro/                               # SEPARATE REPOSITORY; unchanged
+  services/api_gateway/                      # future scoped service-identity read adapter only
+  apps/web-dashboard/                        # retain existing authoritative Vue trading UI
+  services/risk_engine/                       # no external AI overrides
+  services/execution_gateway/                 # no external AI access
+```
+
+**Visualization plan:** embed or deep-link to the existing trading chart in an authenticated same-site integration where practical; do not assume a cross-origin iframe works with its security headers. Prefer a new React trading view consuming *read-only normalized OHLC data* if single sign-on/embedding is not supported. A virtual office reflects auditable agent task/events; a click opens symbol/timeframe/snapshot and the Trading Pro chart. Clearly mark simulated, stale, disconnected and not-yet-implemented sources.
+
+## Identity and contract requirements
+
+1. No reuse of Trading Pro login JWT as Dev Team OIDC JWT. Establish service-to-service OAuth/mTLS or an authenticated gateway with narrowly scoped, short-lived credentials; never log or persist credentials in events.
+2. Map DEV project/tenant to explicitly authorized trading workspace/broker account scope. Deny missing or ambiguous mapping.
+3. Read-only endpoint allowlist, payload size limits, timeout/circuit breaker, rate limits, pagination, request IDs, UTC timestamps, source provenance, explicit stale threshold, response schema validation and secure secret injection.
+4. The agent insight event is **advisory**: `trading.insight.proposed.v1` with `event_id`, `run_id`, `agent_id`, `symbol`, `timeframe`, `source_snapshot_id`, `occurred_at`, `model_version`, `summary`, `evidence`; no executable broker command or lot/permission token.
+5. Use Postgres for Dev Team tasks and events when implemented; Trading Pro retains its own DB. Never point Dev Team migrations at the Trading Pro DB.
+
+## VM100 and VS Code collision prevention
+
+- **No VM100 actions in this PR.** Trading Pro is currently being installed/verified; do not start a second authoritative trading core or MT5 execution process.
+- VM100 integration is **read-only first**, after owner/operator checks running services, memory/CPU/disk, port bindings and live networking.
+- If co-located, use distinct Compose project names, ports, volumes, DB roles, Redis prefixes/instances, environment files, healthchecks, service accounts and resource limits.
+- CPU/RAM and model gateway scheduling must prioritize Trading Pro market/risk/execution services over background Dev Team coding/research tasks. Local LLM request latency must never block deterministic risk decisions.
+- Keep the existing VS Code worktree and uncommitted files unchanged. New automation uses a separate clone or `git worktree`, explicit base commit, branch-specific PR, independent virtual environment and tests. Never run checkout/reset/clean against the working directory.
+- Prefer a one-writer-per-branch lock; detect upstream changes before PR; conflicts require human review.
+- The Trading Pro source says actual VM/MT5/restart/Redis/Demo acceptance remains separate. No local CI result counts as live-trading approval.
+
+## Incremental integration gates
+
+| Gate | Scope | Evidence required |
+| --- | --- | --- |
+| P0 | VM100/trading process inventory, ports, resource and Git worktree status | Read-only operator report; no secret disclosure |
+| P1 | Versioned read DTOs and mock API client (Dev Team repo only) | Contract tests, negative auth and stale-data tests |
+| P2 | Scoped authentication and read-only adapter (both repos with separate PRs) | Unauthorized/cross-tenant rejection, no write routes |
+| P3 | Trading Desk / chart links and state feed | Data provenance, reconnect, no fabricated prices, UI tests |
+| P4 | Task orchestration with separate dev and research queues | Lease/idempotency/crash recovery, quota/priority tests |
+| P5 | Trading research agents + virtual office | Paper/replay evidence, adversarial evaluation, task-state replay |
+| P6 | Dev coding automation via isolated worktrees | Independent CI, PR only, blocked direct-write/credential tests |
+| P7 | Demo evaluation and operational hardening | Real Demo/VM reconciliation, backup restore, risk gates, owner approval |
+
+**Not in scope:** automated trading from LLM output, direct broker execution, changes to Trading Pro main, VM100 deployment, or unreviewed changes in an active VS Code workspace.
+
+## Integration first task
+
+Implement `trading_readonly` contract fixtures and a typed client in Dev Team against recorded *sanitized* Trading Pro responses, without network access at test time. Confirm actual auth and tenant mapping with the Trading Pro maintainer before adding live connectivity. Keep both current production branches untouched until their individual PRs pass review.
