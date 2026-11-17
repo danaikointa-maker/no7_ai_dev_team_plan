@@ -4,9 +4,7 @@ No connection to VM100, MT5, broker, or trading process is made by these tests.
 """
 from __future__ import annotations
 
-import json
 import urllib.error
-from io import BytesIO
 from unittest.mock import patch
 
 import pytest
