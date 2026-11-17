@@ -133,7 +133,7 @@ def validate_trading_snapshot_fixture(manifest: dict[str, Any]) -> None:
 
 
 def validate_trading_snapshot_reference(record: dict[str, Any], manifest: dict[str, Any]) -> None:
-    """Require a task or insight to identify the exact scoped snapshot artifact."""
+    """Require an offline task or insight to identify its exact synthetic snapshot."""
     validate_trading_snapshot_fixture(manifest)
     source = manifest["source"]
     if record.get("source_snapshot_id") != manifest["snapshot_id"]:
@@ -150,6 +150,24 @@ def validate_trading_snapshot_reference(record: dict[str, Any], manifest: dict[s
         snapshot_time = datetime.fromisoformat(manifest["captured_at"].replace("Z", "+00:00"))
         if event_time < snapshot_time:
             raise ValueError("record predates its source snapshot")
+
+
+def validate_trading_research_submission(
+    task: dict[str, Any],
+    snapshot_manifest: dict[str, Any],
+) -> None:
+    """Validate a research task and its snapshot binding without queueing the task."""
+    validate_trading_research_task(task)
+    validate_trading_snapshot_reference(task, snapshot_manifest)
+
+
+def validate_trading_insight_proposal(
+    insight: dict[str, Any],
+    snapshot_manifest: dict[str, Any],
+) -> None:
+    """Validate an advisory insight and its snapshot binding without publishing it."""
+    validate_trading_event(insight, "insight-proposed-v1")
+    validate_trading_snapshot_reference(insight, snapshot_manifest)
 
 
 def validate_trading_office_fixture(fixture: dict[str, Any]) -> None:

@@ -8,12 +8,12 @@ different identities, queues, storage permissions, event streams, and quotas.
 ## Work item
 
 `config/trading/research-task-v1.schema.json` defines a strict task envelope; the
-offline helper `no7_api.contracts.validate_trading_research_task()` validates it
-without queueing or executing work. `validate_trading_snapshot_fixture()` checks the
-synthetic manifest, hashes the referenced repository artifact, and compares its
-symbol, timeframe, broker, candle count/window and capture time with the pinned data, while
-`validate_trading_snapshot_reference()` requires a task or insight to match the
-manifest ID, digest and scope. A task
+offline helper `no7_api.contracts.validate_trading_research_submission()` validates
+the task schema and its source-snapshot binding without queueing or executing work.
+`validate_trading_snapshot_fixture()` checks the synthetic manifest, hashes the
+referenced repository artifact, and compares its symbol, timeframe, broker, candle
+count/window and capture time with the pinned data. `validate_trading_snapshot_reference()`
+requires a task or insight to match the manifest ID, digest and scope. A task
 names one tenant/project/trading-workspace binding, one approved Gold officer, one
 task type, and one source snapshot ID plus the SHA-256 of its immutable data artifact.
 The worker must resolve the snapshot manifest and require the task digest to equal
@@ -22,6 +22,8 @@ rejected. Free-form prompts, repository paths, shell
 commands, credentials, broker commands, order fields, and risk overrides are not
 accepted. The output is advisory and must use the existing
 `trading.insight.proposed.v1` contract.
+For insight output, `validate_trading_insight_proposal()` combines the strict event
+schema and snapshot binding checks without publishing the proposal.
 
 The task-state event contract records `queued`, `analyzing`, `review_required`,
 `completed`, `failed` or `cancelled`. `offline` is a Virtual Office projection for an
