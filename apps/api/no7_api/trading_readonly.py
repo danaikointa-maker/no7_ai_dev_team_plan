@@ -29,6 +29,7 @@ from pydantic import (
 
 MAX_RESPONSE_BYTES = 1_048_576
 SYMBOL_PATTERN = re.compile(r"^[A-Za-z0-9_.-]{1,32}$")
+BEARER_TOKEN_PATTERN = re.compile(r"^[A-Za-z0-9._~+/-]+=*$")
 TIMEFRAMES = frozenset({"M1", "M5", "M15", "M30", "H1", "H4", "D1"})
 PUBLIC_HEALTH = "/api/system/health"
 READ_ROUTES = frozenset(
@@ -213,9 +214,9 @@ class TradingReadConfig:
         if not 0 < self.timeout_seconds <= 10:
             raise ValueError("trading_timeout_invalid")
         if self.token is not None and (
-            not self.token.strip()
+            not isinstance(self.token, str)
             or len(self.token) > 8192
-            or any(ch in self.token for ch in "\r\n")
+            or not BEARER_TOKEN_PATTERN.fullmatch(self.token)
         ):
             raise ValueError("trading_token_invalid")
 
