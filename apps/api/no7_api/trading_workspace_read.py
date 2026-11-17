@@ -86,7 +86,6 @@ class TradingWorkspaceReadOnlyService:
         timeframe: str = "M5",
         limit: int = 400,
     ) -> ChartView:
-        self._validate_observed_at(observed_at)
         snapshot = self.__client.market_snapshot(
             expected_broker_id=self.__binding.broker_id,
             symbol=symbol,
