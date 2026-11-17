@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import TradingDeskPreview from './TradingDeskPreview'
+import GoldOfficePreview from './GoldOfficePreview'
 
 import { pageStep } from './paging.ts'
 import {
@@ -114,7 +115,7 @@ const navigation = [
 ]
 
 export default function App() {
-  const [activePage, setActivePage] = useState<'overview' | 'trading-desk'>('overview')
+  const [activePage, setActivePage] = useState<'overview' | 'trading-desk' | 'gold-office'>('overview')
   const [connection, setConnection] = useState<Connection>('connecting')
   const [runtime, setRuntime] = useState<RuntimeStatus | null>(null)
   const [readiness, setReadiness] = useState<ReadinessSnapshot>(EMPTY_READINESS)
@@ -406,7 +407,8 @@ export default function App() {
             <button
               className={`nav-item ${
                 (item.label === 'Overview' && activePage === 'overview') ||
-                (item.label === 'Gold Trading Desk' && activePage === 'trading-desk')
+                (item.label === 'Gold Trading Desk' && activePage === 'trading-desk') ||
+                (item.label === 'Virtual office' && activePage === 'gold-office')
                   ? 'active'
                   : ''
               }`}
@@ -414,13 +416,15 @@ export default function App() {
               type="button"
               aria-current={
                 (item.label === 'Overview' && activePage === 'overview') ||
-                (item.label === 'Gold Trading Desk' && activePage === 'trading-desk')
+                (item.label === 'Gold Trading Desk' && activePage === 'trading-desk') ||
+                (item.label === 'Virtual office' && activePage === 'gold-office')
                   ? 'page'
                   : undefined
               }
               onClick={() => {
                 if (item.label === 'Overview') setActivePage('overview')
                 if (item.label === 'Gold Trading Desk') setActivePage('trading-desk')
+                if (item.label === 'Virtual office') setActivePage('gold-office')
               }}
             >
               <span className="nav-icon" aria-hidden="true">{item.icon}</span>{item.label}
@@ -438,7 +442,7 @@ export default function App() {
 
       <main className="main-content" id="overview">
         <header className="topbar">
-          <div className="breadcrumbs"><span>Workspace</span><b>/</b><strong>{activePage === 'overview' ? 'Overview' : 'Gold Trading Desk'}</strong></div>
+          <div className="breadcrumbs"><span>Workspace</span><b>/</b><strong>{activePage === 'overview' ? 'Overview' : activePage === 'gold-office' ? 'Gold Virtual Office' : 'Gold Trading Desk'}</strong></div>
           <div className="topbar-actions">
             <span className={`connection ${connection}`}><i />{connection === 'connected' ? 'API connected' : connection === 'connecting' ? 'Connecting…' : 'API unavailable'}</span>
             <button className="icon-button" type="button" onClick={() => void refresh()} aria-label="Refresh status" title="Refresh status">↻</button>
@@ -446,7 +450,7 @@ export default function App() {
           </div>
         </header>
 
-        {activePage === 'trading-desk' ? <TradingDeskPreview /> : <>
+        {activePage === 'trading-desk' ? <TradingDeskPreview /> : activePage === 'gold-office' ? <GoldOfficePreview /> : <>
         <section className="page-heading">
           <div>
             <div className="eyebrow"><span className="eyebrow-line" /> OPERATIONS CONSOLE</div>
