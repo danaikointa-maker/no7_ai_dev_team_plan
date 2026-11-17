@@ -17,7 +17,15 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
 
-from pydantic import BaseModel, ConfigDict, Field, ValidationError
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    FiniteFloat,
+    StrictInt,
+    ValidationError,
+    model_validator,
+)
 
 MAX_RESPONSE_BYTES = 1_048_576
 SYMBOL_PATTERN = re.compile(r"^[A-Za-z0-9_.-]{1,32}$")
@@ -87,6 +95,36 @@ class TickerSnapshot(BaseModel):
     tick: Tick
     stale: bool
     source: str
+
+
+class MarketSymbol(BaseModel):
+    """The bounded symbol metadata exposed by Trading Pro's /api/market/symbols."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    symbol: str = Field(pattern=r"^[A-Za-z0-9_.-]{1,32}$")
+    description: str = Field(max_length=256)
+    digits: StrictInt = Field(ge=0, le=12)
+    point: FiniteFloat = Field(gt=0)
+    contract_size: FiniteFloat = Field(gt=0)
+    spread_typical_points: FiniteFloat = Field(ge=0)
+    value_per_point_per_lot: FiniteFloat = Field(gt=0)
+
+
+class MarketSymbolsSnapshot(BaseModel):
+    """Validated broker and symbol metadata; does not include account information."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    broker_id: str = Field(min_length=1, max_length=128)
+    symbols: list[MarketSymbol] = Field(min_length=1, max_length=512)
+
+    @model_validator(mode="after")
+    def require_unique_symbols(self) -> MarketSymbolsSnapshot:
+        names = [item.symbol for item in self.symbols]
+        if len(names) != len(set(names)):
+            raise ValueError("duplicate symbols")
+        return self
 
 
 @dataclass(frozen=True)
@@ -199,11 +237,11 @@ class TradingReadOnlyClient:
 
     def symbols(self) -> dict[str, Any]:
         payload = self._read("/api/market/symbols")
-        if not isinstance(payload.get("symbols"), list) or not isinstance(
-            payload.get("broker_id"), str
-        ):
-            raise TradingReadError("trading_contract_mismatch")
-        return payload
+        try:
+            snapshot = MarketSymbolsSnapshot.model_validate(payload)
+        except ValidationError as exc:
+            raise TradingReadError("trading_contract_mismatch") from exc
+        return snapshot.model_dump()
 
     def candles(
         self, symbol: str = "XAUUSD", timeframe: str = "M5", limit: int = 400
