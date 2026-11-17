@@ -16,8 +16,10 @@ NOW = datetime(2026, 11, 17, 10, 0, tzinfo=UTC)
 
 def binding():
     return TradingWorkspaceBinding(
-        tenant_id="test-tenant", project_id="test-project",
-        trading_workspace_id="test-trading", broker_id="test-demo-broker"
+        tenant_id="test-tenant",
+        project_id="test-project",
+        trading_workspace_id="test-trading",
+        broker_id="test-demo-broker",
     )
 
 
