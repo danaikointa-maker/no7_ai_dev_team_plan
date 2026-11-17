@@ -1,0 +1,24 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://no7.local/schemas/trading/task-event-v1.schema.json",
+  "title": "Gold Trading Agent Task Event v1",
+  "description": "Persisted status event used to render the Gold Virtual Office. It records work state; it is not a trading command.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["event_id", "event_type", "schema_version", "task_id", "run_id", "agent_id", "seq", "occurred_at", "status"],
+  "properties": {
+    "event_id": {"type": "string", "format": "uuid"},
+    "event_type": {"const": "trading.agent_task.state_changed"},
+    "schema_version": {"const": 1},
+    "task_id": {"type": "string", "minLength": 1, "maxLength": 128},
+    "run_id": {"type": "string", "minLength": 1, "maxLength": 128},
+    "agent_id": {"type": "string", "enum": ["gold_market_analyst", "gold_technical_analyst", "gold_quant_reviewer", "gold_strategy_reviewer", "gold_risk_observer", "gold_team_lead"]},
+    "seq": {"type": "integer", "minimum": 0},
+    "occurred_at": {"type": "string", "format": "date-time"},
+    "status": {"type": "string", "enum": ["queued", "analyzing", "review_required", "completed", "failed", "offline"]},
+    "symbol": {"type": "string", "pattern": "^[A-Za-z0-9_.-]{1,32}$"},
+    "timeframe": {"type": "string", "enum": ["M1", "M5", "M15", "M30", "H1", "H4", "D1"]},
+    "source_snapshot_id": {"type": "string", "minLength": 1, "maxLength": 128},
+    "detail": {"type": "string", "maxLength": 500}
+  }
+}

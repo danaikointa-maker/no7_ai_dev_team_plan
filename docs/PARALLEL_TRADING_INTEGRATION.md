@@ -53,6 +53,12 @@ VS Code / developer ─► AI Development Team ─► isolated worktree ─► P
 
 The unified Dashboard may compose these views through versioned APIs, but the services retain separate storage and identity boundaries. Any shared overview is derived data with provenance, not a shared writable trading database.
 
+### First event contracts (v1)
+
+The initial machine-readable contracts are `config/trading/task-event-v1.schema.json` and `config/trading/insight-proposed-v1.schema.json`; synthetic examples live in `examples/trading-task-event-v1.json` and `examples/trading-insight-proposed-v1.json`. Task events carry a monotonic per-run sequence and an allowlisted office state. Insight proposals require a source snapshot and evidence. Both schemas reject unknown properties, so fields such as order tickets, lot size, execution commands and risk-limit overrides cannot be smuggled into these event shapes. The example snapshots and observations are synthetic and are not market data.
+
+These schemas define payload shape only. They do not imply that an event broker, agent worker, live API connection or dashboard consumer exists. Persisted events must additionally be authorized, tenant-scoped, timestamped by the service, and deduplicated by `event_id` before a future office view may consume them.
+
 ## Two independent lanes under one future control plane
 
 **Lane A — Development:** VS Code/Cline/Codex → isolated worktree in `Ai-Trading-Pro` → scoped task → tests/QA → PR → human review. Never write into the currently open developer worktree. The AI Team must not force-push, auto-merge, change running VM services, alter secrets or run MT5 orders.
@@ -104,7 +110,7 @@ Ai-Trading-Pro/                               # SEPARATE REPOSITORY; unchanged
 | Gate | Scope | Evidence required |
 | --- | --- | --- |
 | P0 | VM100/trading process inventory, ports, resource and Git worktree status | Read-only operator report; no secret disclosure |
-| P1 | Versioned read DTOs and mock API client (Dev Team repo only) | Contract tests, negative auth and stale-data tests |
+| P1 | Versioned read DTOs, mock API client and advisory event schemas (Dev Team repo only) | Offline contract checks, negative auth and stale-data checks |
 | P2 | Scoped authentication and read-only adapter (both repos with separate PRs) | Unauthorized/cross-tenant rejection, no write routes |
 | P3 | Trading Desk / chart links and state feed | Data provenance, reconnect, no fabricated prices, UI tests |
 | P4 | Task orchestration with separate dev and research queues | Lease/idempotency/crash recovery, quota/priority tests |
