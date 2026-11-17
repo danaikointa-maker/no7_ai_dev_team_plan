@@ -1,0 +1,50 @@
+# Documentation-only proposal. NOT loaded by the current No7 AI Dev Team runtime.
+# Do not add this file to startup execution or treat any agent here as implemented.
+version: 1
+integration:
+  id: ai-trading-pro
+  repository: danaikointa-maker/Ai-Trading-Pro
+  mode: read_only
+  enabled: false
+  execution_authority: trading_pro_only
+  allowed_read_paths:
+    - /api/system/health
+    - /api/market/candles
+    - /api/analysis/{symbol}
+    - /api/trading/live
+    - /api/trading/performance
+  forbidden_paths:
+    - /api/trading/order
+    - /api/trading/close
+    - /api/trading/close-all
+    - /api/trading/mode
+  auth:
+    scheme: service_identity_pending_design
+    cross_tenant_default: deny
+  data:
+    allow_live_broker_secrets: false
+    require_provenance: true
+    reject_stale: true
+  deployment:
+    auto_start: false
+    auto_deploy: false
+    share_trading_database: false
+lanes:
+  development:
+    enabled: false
+    repository_write_mode: isolated_worktree_pr_only
+    protect_existing_vscode_workspace: true
+    direct_main_push: deny
+    production_deploy: deny
+  gold_research:
+    enabled: false
+    trade_execution: deny
+    model_output_is_advisory: true
+    risk_engine_override: deny
+agents:
+  - {id: gold_market_analyst, role: market-analysis, permissions: [read_market]}
+  - {id: gold_technical_analyst, role: technical-analysis, permissions: [read_market]}
+  - {id: gold_quant_reviewer, role: quant-review, permissions: [read_market, read_backtest]}
+  - {id: gold_strategy_reviewer, role: strategy-review, permissions: [read_market]}
+  - {id: gold_risk_observer, role: risk-observer, permissions: [read_risk_status]}
+  - {id: gold_team_lead, role: insights-synthesis, permissions: [read_insights]}
