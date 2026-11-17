@@ -10,6 +10,8 @@ different identities, queues, storage permissions, event streams, and quotas.
 `config/trading/research-task-v1.schema.json` defines a strict task envelope; the
 offline helper `no7_api.contracts.validate_trading_research_submission()` validates
 the task schema and its source-snapshot binding without queueing or executing work.
+The validator also requires timezone-qualified creation and expiry timestamps, with
+expiry strictly later than creation; it does not compare against the local clock.
 `validate_trading_snapshot_fixture()` checks the synthetic manifest, hashes the
 referenced repository artifact, and compares its symbol, timeframe, broker, candle
 count/window and capture time with the pinned data. `validate_trading_snapshot_reference()`

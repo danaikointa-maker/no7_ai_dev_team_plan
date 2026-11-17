@@ -57,6 +57,17 @@ def validate_trading_research_task(task: dict[str, Any]) -> None:
     schema = json.loads(path.read_text(encoding="utf-8"))
     Draft202012Validator.check_schema(schema)
     Draft202012Validator(schema, format_checker=FormatChecker()).validate(task)
+    created_at = datetime.fromisoformat(task["created_at"].replace("Z", "+00:00"))
+    expires_at = datetime.fromisoformat(task["expires_at"].replace("Z", "+00:00"))
+    if (
+        created_at.tzinfo is None
+        or created_at.utcoffset() is None
+        or expires_at.tzinfo is None
+        or expires_at.utcoffset() is None
+    ):
+        raise ValueError("research task timestamps must include a timezone")
+    if expires_at <= created_at:
+        raise ValueError("research task expiry must follow its creation time")
 
 
 def validate_trading_snapshot_fixture(manifest: dict[str, Any]) -> None:
