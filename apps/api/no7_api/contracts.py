@@ -1,5 +1,6 @@
 import hashlib
 import json
+import math
 from datetime import datetime
 from pathlib import Path
 from typing import Any
@@ -116,6 +117,23 @@ def validate_trading_snapshot_fixture(manifest: dict[str, Any]) -> None:
         raise ValueError("synthetic snapshot candle timestamps are invalid")
     if timestamps != sorted(set(timestamps)):
         raise ValueError("synthetic snapshot candle timestamps are not strictly increasing")
+    for candle in candles:
+        prices = {key: candle.get(key) for key in ("o", "h", "l", "c")}
+        volume = candle.get("v")
+        if any(
+            isinstance(value, bool)
+            or not isinstance(value, (int, float))
+            or not math.isfinite(value)
+            for value in (*prices.values(), volume)
+        ):
+            raise ValueError("synthetic snapshot candle values are invalid")
+        if (
+            prices["l"] > min(prices["o"], prices["c"])
+            or prices["h"] < max(prices["o"], prices["c"])
+            or prices["l"] > prices["h"]
+            or volume < 0
+        ):
+            raise ValueError("synthetic snapshot candle OHLC or volume is inconsistent")
     data_window = manifest["data_window"]
     if (
         len(candles) != data_window["candle_count"]
@@ -124,12 +142,23 @@ def validate_trading_snapshot_fixture(manifest: dict[str, Any]) -> None:
     ):
         raise ValueError("synthetic snapshot data window does not match artifact")
     ticker = snapshot_data.get("ticker")
-    ticker_time = ticker.get("t") if isinstance(ticker, dict) else None
-    if isinstance(ticker_time, bool) or not isinstance(ticker_time, (int, float)):
+    ticker_values = (
+        {key: ticker.get(key) for key in ("t", "bid", "ask")}
+        if isinstance(ticker, dict)
+        else {}
+    )
+    if any(
+        isinstance(value, bool)
+        or not isinstance(value, (int, float))
+        or not math.isfinite(value)
+        for value in ticker_values.values()
+    ):
         raise ValueError("synthetic snapshot ticker timestamp is invalid")
     snapshot_time = datetime.fromisoformat(manifest["captured_at"].replace("Z", "+00:00"))
-    if int(snapshot_time.timestamp()) != int(ticker_time):
+    if snapshot_time.timestamp() != ticker_values["t"]:
         raise ValueError("synthetic snapshot capture time does not match artifact")
+    if ticker_values["t"] < timestamps[-1] or ticker_values["bid"] > ticker_values["ask"]:
+        raise ValueError("synthetic snapshot ticker is stale or its spread is invalid")
 
 
 def validate_trading_snapshot_reference(record: dict[str, Any], manifest: dict[str, Any]) -> None:
