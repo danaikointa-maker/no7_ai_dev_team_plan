@@ -46,9 +46,7 @@ class OfficeAgentCard(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     agent_id: str
-    status: Literal[
-        "queued", "analyzing", "review_required", "completed", "failed", "offline"
-    ]
+    status: Literal["queued", "analyzing", "review_required", "completed", "failed", "offline"]
     freshness: Literal["recent", "stale", "no_events"]
     task_id: str | None = None
     run_id: str | None = None
