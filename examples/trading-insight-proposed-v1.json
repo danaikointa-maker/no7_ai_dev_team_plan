@@ -10,7 +10,7 @@
   "symbol": "XAUUSD",
   "timeframe": "M15",
   "source_snapshot_id": "synthetic-snapshot-20261117-xauusd-m15-001",
-  "source_snapshot_sha256": "76feb5365f7c53f9926abbc1e9ff833023c88c6bf561a3adeea018cbfd759401",
+  "source_snapshot_sha256": "a29285ecbda60a779195b8b9e11e4005a7674dbc01f8a609618428f479a95ff0",
   "occurred_at": "2026-11-17T10:50:02Z",
   "model_version": "synthetic-example-v1",
   "summary": "Synthetic example only: sample closes move both up and down within this fixture; this sample alone does not establish a directional view.",

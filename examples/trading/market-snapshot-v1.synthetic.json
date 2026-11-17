@@ -18,6 +18,6 @@
     "kind": "synthetic_fixture",
     "routes": ["/api/market/candles", "/api/market/symbols"],
     "artifact_ref": "synthetic-fixture:examples/trading-api-v1/responses.synthetic.json#market_candles",
-    "sha256": "76feb5365f7c53f9926abbc1e9ff833023c88c6bf561a3adeea018cbfd759401"
+    "sha256": "a29285ecbda60a779195b8b9e11e4005a7674dbc01f8a609618428f479a95ff0"
   }
 }

@@ -63,7 +63,7 @@
       "supports": [],
       "resistances": []
     },
-    "structure_bias": "neutral",
+    "structure_bias": "sideways",
     "bias_confidence": 0.5,
     "alignment": 0.5,
     "alignment_notes": [],
