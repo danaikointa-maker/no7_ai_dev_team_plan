@@ -77,3 +77,46 @@
 .trading-preview-footer { margin-top: 18px; }
 @media(max-width:900px) { .trading-metrics { grid-template-columns: 1fr 1fr; } .trading-main-grid { grid-template-columns: 1fr; } }
 @media(max-width:760px) { .trading-heading { align-items: flex-start; } .trading-notice { align-items: flex-start; flex-wrap: wrap; } .source-state { margin-left: 37px; } .trading-metrics { grid-template-columns: 1fr 1fr; } .trading-metric { min-height: 84px; padding: 11px; } .trading-metric strong { font-size: 14px; } .trading-chart-panel,.trading-analysis-panel { min-height: 0; padding: 13px; } .trading-chart-legend { gap: 8px; } }
+
+
+/* Read-only Gold Virtual Office: every state is sourced from an explicit event or no-event. */
+.gold-office { padding-bottom: 10px; }
+.gold-office-toolbar { display:flex; align-items:center; justify-content:space-between; gap:16px; margin: 0 0 15px; padding:13px 15px; border:1px solid var(--line); border-radius:8px; background:var(--panel); }
+.gold-office-toolbar strong { color:#c5e8e5; font:11px var(--mono); letter-spacing:.4px; }
+.gold-office-toolbar p { margin:6px 0 0; color:#8492a5; font-size:10px; }
+.gold-office-layout { display:grid; grid-template-columns:minmax(0,1.7fr) minmax(270px,.9fr); align-items:stretch; gap:14px; }
+.gold-office-floor { border:1px solid rgba(59,107,123,.33); border-radius:12px; padding:18px; background:radial-gradient(ellipse at 50% 10%,rgba(47,116,125,.15),transparent 68%),repeating-linear-gradient(90deg,transparent,transparent 46px,rgba(73,103,120,.045) 47px),#0d1420; }
+.gold-office-floor-heading,.gold-office-floor-foot { display:flex; justify-content:space-between; gap:10px; color:#7ea6ad; font:9px var(--mono); letter-spacing:.6px; }
+.gold-office-floor-foot { margin-top:20px; font-size:9px; color:#718497; line-height:1.6; }
+.gold-office-grid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:14px; margin-top:22px; }
+.gold-agent-seat { display:flex; min-width:0; flex-direction:column; align-items:center; gap:7px; padding:14px 8px 12px; min-height:167px; border:1px solid rgba(99,121,145,.2); border-bottom:4px solid rgba(63,99,113,.55); border-radius:9px; background:linear-gradient(145deg,#172234,#0f1927); color:#cbd9e7; cursor:pointer; text-align:center; transition: border-color .2s,transform .2s,background .2s; }
+.gold-agent-seat:hover { border-color:rgba(96,220,207,.6); transform:translateY(-2px); }
+.gold-agent-seat.selected { border-color:rgba(95,223,207,.8); background:linear-gradient(145deg,#1a3440,#10202d); }
+.gold-seat-tag { align-self:flex-start; color:#63798f; font:8px var(--mono); }
+.gold-agent-avatar { display:grid; place-items:center; flex:0 0 auto; width:46px; height:46px; border:1px solid #56788b; border-radius:15px; background:linear-gradient(150deg,#294353,#1a2c3a); color:#c3e5ec; font:700 13px var(--mono); box-shadow:0 6px 18px #050b15b0; }
+.gold-agent-avatar.status-analyzing { border-color:#64cfc1; box-shadow:0 0 22px rgba(88,219,208,.12); }
+.gold-agent-avatar.status-review_required { border-color:#e1bd78; }
+.gold-agent-avatar.status-completed { border-color:#75cda2; }
+.gold-agent-seat strong { font-size:11px; font-weight:600; }
+.gold-agent-seat > span:nth-last-child(2) { font-size:9px; color:#8495aa; }
+.gold-agent-state { display:inline-flex; align-items:center; gap:5px; margin-top:auto; border:1px solid rgba(117,136,160,.24); border-radius:20px; padding:5px 8px; color:#9baabc; font:8px var(--mono); }
+.gold-agent-state i { width:6px; height:6px; border-radius:50%; background:#8190a1; }
+.gold-agent-state.status-analyzing { color:#70d7c9; border-color:rgba(96,220,207,.3); }
+.gold-agent-state.status-analyzing i { background:#65d2b7; }
+.gold-agent-state.status-review_required { color:#edc981; border-color:rgba(231,185,104,.3); }
+.gold-agent-state.status-review_required i { background:#edc981; }
+.gold-agent-state.status-completed { color:#98dfbc; border-color:rgba(109,205,159,.3); }
+.gold-agent-state.status-completed i { background:#98dfbc; }
+.gold-agent-details { padding:17px; min-height:450px; }
+.gold-agent-detail-head { display:flex; align-items:center; gap:12px; margin:23px 0 13px; }
+.gold-agent-detail-head div { display:grid; gap:5px; }
+.gold-agent-detail-head strong { color:#e5edf6; font-size:14px; }
+.gold-agent-detail-head div span { color:#8595a8; font-size:10px; }
+.gold-agent-facts { display:grid; gap:0; margin:0 0 16px; }
+.gold-agent-facts div { display:grid; grid-template-columns:104px minmax(0,1fr); gap:8px; padding:10px 0; border-bottom:1px solid var(--line); }
+.gold-agent-facts dt { color:#7d8b9e; font:9px var(--mono); }
+.gold-agent-facts dd { min-width:0; overflow-wrap:anywhere; margin:0; color:#c7d7e4; font:10px var(--mono); }
+.gold-agent-detail-note { color:#d2d9e4; font-size:10px; line-height:1.6; padding:12px; margin-bottom:15px; border:1px solid var(--line); background:#101b29; border-radius:7px; }
+@media(max-width:1100px) { .gold-office-layout { grid-template-columns:1fr; } }
+@media(max-width:740px) { .gold-office-toolbar { flex-direction:column; align-items:stretch; } .gold-office-grid { grid-template-columns:repeat(2,minmax(0,1fr)); } .gold-office-floor { padding:12px; } .gold-agent-details { min-height:0; } }
+@media(max-width:420px) { .gold-office-grid { gap:8px; } .gold-agent-seat { padding:12px 5px; } .gold-office-floor-heading { font-size:7px; } }
