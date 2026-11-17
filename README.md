@@ -984,6 +984,7 @@ p95/p99, metrics backend หรือ alerting ไม่ใช่ช่องโ
 | `docs/PARALLEL_TRADING_INTEGRATION.md` | แผนเชื่อม AI Dev Team กับ Ai-Trading-Pro แบบสองเลน, read-only bridge และ VS Code isolated worktrees (ยังไม่ได้เปิดใช้งาน) |
 | `docs/TRADING_PRO_AUTH_READINESS.md` | สถานะ auth จาก source, เป้าหมาย Keycloak + Vault PKI และเกณฑ์ P2 |
 | `docs/TRADING_RESEARCH_ORCHESTRATION_V1.md` | สัญญางาน research queue แบบ disabled สำหรับ P4; ยังไม่มี scheduler/worker/queue runtime |
+| `docs/TRADING_RESEARCH_RUNTIME_PROPOSAL_V1.md` | ข้อเสนอ durable queue, lease, outbox และ operations แบบยังไม่อนุมัติ; ไม่มี runtime implementation |
 | `config/trading/market-snapshot-v1.schema.json` + `examples/trading/market-snapshot-v1.synthetic.json` | Manifest สำหรับ snapshot ที่ผูก scope, data window และ SHA-256 ของ artifact; ตัวอย่างเป็น synthetic |
 | `examples/trading-office-v1/` | Event fixture สังเคราะห์ที่ Gold Virtual Office ใช้ในโหมด Replay เท่านั้น |
 | `config/trading/office-fixture-v1.schema.json` | Schema ของ fixture wrapper สำหรับ Virtual Office; event ภายในตรวจซ้ำด้วย task-state contract |

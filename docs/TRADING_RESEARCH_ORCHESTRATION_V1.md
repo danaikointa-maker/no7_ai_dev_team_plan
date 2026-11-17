@@ -71,7 +71,10 @@ tenant, workspace, broker and snapshot identifiers do not refer to a real deploy
 
 Implementation remains disabled until P2 service identity and workspace mapping are
 reviewed, P3 approved response fixtures and data provenance are available, and a
-separate implementation proposal covers durable schema/migrations, queue technology,
-lease recovery, audit retention, privacy filtering, and operator cancellation. The
+separate reviewed implementation proposal covers durable schema/migrations, queue
+technology, lease recovery, audit retention, privacy filtering, and operator
+cancellation. The current candidate is
+[`TRADING_RESEARCH_RUNTIME_PROPOSAL_V1.md`](TRADING_RESEARCH_RUNTIME_PROPOSAL_V1.md);
+it remains unapproved and does not authorize implementation. The
 Virtual Office continues to display only persisted validated task events; synthetic
 preview events never enter this queue.
