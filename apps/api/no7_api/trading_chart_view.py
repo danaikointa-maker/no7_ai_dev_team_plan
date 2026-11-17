@@ -8,14 +8,21 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass
-from datetime import datetime, timezone
 
 from pydantic import BaseModel, Field
 
 from no7_api.trading_readonly import CandleSnapshot, TradingReadError
 
 # Only presentation: never an input to order or risk decisions.
-TIMEFRAME_SECONDS = {"M1": 60, "M5": 300, "M15": 900, "M30": 1800, "H1": 3600, "H4": 14400, "D1": 86400}
+TIMEFRAME_SECONDS = {
+    "M1": 60,
+    "M5": 300,
+    "M15": 900,
+    "M30": 1800,
+    "H1": 3600,
+    "H4": 14400,
+    "D1": 86400,
+}
 
 
 @dataclass(frozen=True)
@@ -28,9 +35,8 @@ class TradingWorkspaceBinding:
     broker_id: str
 
     def __post_init__(self) -> None:
-        if any(not isinstance(x, str) or not x.strip() or len(x) > 128 for x in (
-            self.tenant_id, self.project_id, self.trading_workspace_id, self.broker_id
-        )):
+        fields = (self.tenant_id, self.project_id, self.trading_workspace_id, self.broker_id)
+        if any(not isinstance(value, str) or not value.strip() or len(value) > 128 for value in fields):
             raise TradingReadError("trading_scope_missing")
 
 
@@ -85,7 +91,7 @@ def build_chart_view(
     bars: list[ChartBar] = []
     previous: int | None = None
     for candle in snapshot.candles:
-        if not candle.valid_ohlc() or not math.isfinite(float(candle.t)):
+        if not candle.valid_ohlc():
             raise TradingReadError("trading_candle_invalid")
         if previous is not None and candle.t <= previous:
             raise TradingReadError("trading_candle_order_invalid")
