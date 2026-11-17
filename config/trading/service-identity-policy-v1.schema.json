@@ -83,10 +83,10 @@
             "additionalProperties": false,
             "required": ["tenant_id", "project_id", "trading_workspace_id", "broker_id", "scopes"],
             "properties": {
-              "tenant_id": {"type": "string", "minLength": 1, "maxLength": 128},
-              "project_id": {"type": "string", "minLength": 1, "maxLength": 128},
-              "trading_workspace_id": {"type": "string", "minLength": 1, "maxLength": 128},
-              "broker_id": {"type": "string", "minLength": 1, "maxLength": 128},
+              "tenant_id": {"type": "string", "pattern": "^[A-Za-z0-9._:-]{1,128}$"},
+              "project_id": {"type": "string", "pattern": "^[A-Za-z0-9._:-]{1,128}$"},
+              "trading_workspace_id": {"type": "string", "pattern": "^[A-Za-z0-9._:-]{1,128}$"},
+              "broker_id": {"type": "string", "pattern": "^[A-Za-z0-9._:-]{1,128}$"},
               "scopes": {
                 "type": "array",
                 "minItems": 1,

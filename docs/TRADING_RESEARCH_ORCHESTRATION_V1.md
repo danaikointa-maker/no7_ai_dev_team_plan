@@ -47,7 +47,7 @@ sequence.
 manifest. The manifest pins the SHA-256 of the shared synthetic API response fixture.
 The task and insight examples reference that same ID and digest. These synthetic
 tenant, workspace, broker and snapshot identifiers do not refer to a real deployment.
-Task, insight and snapshot contracts use the same 1–128 character ASCII identifier
+Task, insight, snapshot, Virtual Office fixture and disabled service-identity contracts use the same 1–128 character ASCII identifier
 allowlist (`A–Z`, `a–z`, `0–9`, `.`, `_`, `:` and `-`) for tenant, project, workspace,
 broker, task, run and snapshot IDs.
 
