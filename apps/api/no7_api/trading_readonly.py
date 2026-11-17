@@ -1,0 +1,220 @@
+"""Opt-in, read-only Trading Pro API client.
+
+This module is intentionally not mounted as an API route or started in lifespan.
+It must never gain an arbitrary URL/path forwarding method or mutating HTTP verb.
+"""
+from __future__ import annotations
+
+import ipaddress
+import json
+import re
+import urllib.error
+import urllib.parse
+import urllib.request
+from collections.abc import Callable
+from dataclasses import dataclass
+from typing import Any
+
+from pydantic import BaseModel, ConfigDict, Field, ValidationError
+
+MAX_RESPONSE_BYTES = 1_048_576
+SYMBOL_PATTERN = re.compile(r"^[A-Za-z0-9_.-]{1,32}$")
+TIMEFRAMES = frozenset({"M1", "M5", "M15", "M30", "H1", "H4", "D1"})
+PUBLIC_HEALTH = "/api/system/health"
+READ_ROUTES = frozenset({
+    PUBLIC_HEALTH,
+    "/api/market/symbols",
+    "/api/market/candles",
+    "/api/market/ticker",
+    "/api/analysis/{symbol}",
+    "/api/trading/live",
+    "/api/trading/performance",
+})
+
+
+class TradingReadError(Exception):
+    """Stable, non-sensitive refusal for a read-only integration."""
+
+
+class Candle(BaseModel):
+    model_config = ConfigDict(extra="allow")
+
+    time: int | float
+    open: float
+    high: float
+    low: float
+    close: float
+
+    def valid_ohlc(self) -> bool:
+        return self.low <= min(self.open, self.close) <= max(self.open, self.close) <= self.high
+
+
+class CandleSnapshot(BaseModel):
+    model_config = ConfigDict(extra="allow")
+
+    symbol: str
+    timeframe: str
+    candles: list[Candle] = Field(min_length=1, max_length=2000)
+    ticker: dict[str, Any]
+
+
+@dataclass(frozen=True)
+class TradingReadConfig:
+    base_url: str
+    token: str | None = None
+    timeout_seconds: float = 3.0
+
+    def __post_init__(self) -> None:
+        parsed = urllib.parse.urlsplit(self.base_url)
+        if parsed.scheme not in {"http", "https"} or not parsed.hostname:
+            raise ValueError("trading_url_invalid")
+        if parsed.username or parsed.password or parsed.query or parsed.fragment:
+            raise ValueError("trading_url_invalid")
+        if parsed.path not in {"", "/"}:
+            raise ValueError("trading_url_invalid")
+        if parsed.port is not None and not (1 <= parsed.port <= 65535):
+            raise ValueError("trading_url_invalid")
+        if parsed.scheme == "http":
+            # Remote connections require TLS. Never infer that a private address is trustworthy.
+            try:
+                loopback = ipaddress.ip_address(parsed.hostname).is_loopback
+            except ValueError:
+                loopback = parsed.hostname.lower() == "localhost"
+            if not loopback:
+                raise ValueError("trading_https_required")
+        if not 0 < self.timeout_seconds <= 10:
+            raise ValueError("trading_timeout_invalid")
+        if self.token is not None and (
+            not self.token.strip()
+            or len(self.token) > 8192
+            or any(ch in self.token for ch in "\r\n")
+        ):
+            raise ValueError("trading_token_invalid")
+
+
+# Transport injection is exclusively for deterministic, offline contract tests.
+Transport = Callable[[str, dict[str, str], float], dict[str, Any]]
+
+
+def _get_json(url: str, headers: dict[str, str], timeout: float) -> dict[str, Any]:
+    request = urllib.request.Request(url, headers=headers, method="GET")
+    # Do not follow redirects: a 3xx must not forward bearer credentials to another host.
+    class NoRedirect(urllib.request.HTTPRedirectHandler):
+        def redirect_request(self, req, fp, code, msg, hdrs, newurl):
+            return None
+
+    opener = urllib.request.build_opener(NoRedirect)
+    try:
+        with opener.open(request, timeout=timeout) as response:
+            if response.status != 200:
+                raise TradingReadError("trading_upstream_unavailable")
+            if response.headers.get("Content-Length"):
+                try:
+                    if int(response.headers["Content-Length"]) > MAX_RESPONSE_BYTES:
+                        raise TradingReadError("trading_payload_too_large")
+                except ValueError as exc:
+                    raise TradingReadError("trading_invalid_content_length") from exc
+            data = response.read(MAX_RESPONSE_BYTES + 1)
+            if len(data) > MAX_RESPONSE_BYTES:
+                raise TradingReadError("trading_payload_too_large")
+    except TradingReadError:
+        raise
+    except (urllib.error.URLError, TimeoutError, OSError, ValueError) as exc:
+        raise TradingReadError("trading_upstream_unavailable") from exc
+    try:
+        value = json.loads(data)
+    except (UnicodeDecodeError, ValueError) as exc:
+        raise TradingReadError("trading_invalid_json") from exc
+    if not isinstance(value, dict):
+        raise TradingReadError("trading_invalid_payload")
+    return value
+
+
+class TradingReadOnlyClient:
+    """Allowlisted GET calls; no dynamic path passthrough or order methods."""
+
+    def __init__(
+        self, config: TradingReadConfig, *, transport: Transport | None = None
+    ) -> None:
+        self.config = config
+        self._transport = transport or _get_json
+
+    def _read(self, route: str, *, query: dict[str, str] | None = None) -> dict[str, Any]:
+        if route not in READ_ROUTES and not route.startswith("/api/analysis/"):
+            raise TradingReadError("trading_route_denied")
+        if route.startswith("/api/analysis/"):
+            symbol = route.removeprefix("/api/analysis/")
+            if not SYMBOL_PATTERN.fullmatch(symbol):
+                raise TradingReadError("trading_symbol_invalid")
+        headers = {"Accept": "application/json"}
+        if route != PUBLIC_HEALTH:
+            if self.config.token is None:
+                raise TradingReadError("trading_identity_required")
+            headers["Authorization"] = f"Bearer {self.config.token}"
+        url = self.config.base_url.rstrip("/") + route
+        if query:
+            url += "?" + urllib.parse.urlencode(query)
+        try:
+            response = self._transport(url, headers, self.config.timeout_seconds)
+        except TradingReadError:
+            raise
+        except Exception as exc:
+            raise TradingReadError("trading_upstream_unavailable") from exc
+        if not isinstance(response, dict):
+            raise TradingReadError("trading_invalid_payload")
+        return response
+
+    def health(self) -> dict[str, Any]:
+        return self._read(PUBLIC_HEALTH)
+
+    def symbols(self) -> dict[str, Any]:
+        payload = self._read("/api/market/symbols")
+        if not isinstance(payload.get("symbols"), list) or not isinstance(
+            payload.get("broker_id"), str
+        ):
+            raise TradingReadError("trading_contract_mismatch")
+        return payload
+
+    def candles(self, symbol: str = "XAUUSD", timeframe: str = "M5", limit: int = 400) -> CandleSnapshot:
+        if not SYMBOL_PATTERN.fullmatch(symbol):
+            raise TradingReadError("trading_symbol_invalid")
+        if timeframe not in TIMEFRAMES:
+            raise TradingReadError("trading_timeframe_invalid")
+        if isinstance(limit, bool) or not isinstance(limit, int) or not 20 <= limit <= 2000:
+            raise TradingReadError("trading_limit_invalid")
+        payload = self._read(
+            "/api/market/candles",
+            query={"symbol": symbol, "timeframe": timeframe, "limit": str(limit)},
+        )
+        try:
+            snapshot = CandleSnapshot.model_validate(payload)
+        except ValidationError as exc:
+            raise TradingReadError("trading_contract_mismatch") from exc
+        if snapshot.symbol != symbol or snapshot.timeframe != timeframe:
+            raise TradingReadError("trading_contract_mismatch")
+        if not all(bar.valid_ohlc() for bar in snapshot.candles):
+            raise TradingReadError("trading_candle_invalid")
+        return snapshot
+
+    def ticker(self, symbol: str = "XAUUSD") -> dict[str, Any]:
+        if not SYMBOL_PATTERN.fullmatch(symbol):
+            raise TradingReadError("trading_symbol_invalid")
+        return self._read("/api/market/ticker", query={"symbol": symbol})
+
+    def analysis(self, symbol: str = "XAUUSD") -> dict[str, Any]:
+        if not SYMBOL_PATTERN.fullmatch(symbol):
+            raise TradingReadError("trading_symbol_invalid")
+        payload = self._read(f"/api/analysis/{urllib.parse.quote(symbol, safe='')}")
+        for field in ("snapshot", "structure_bias", "supports", "resistances"):
+            if field not in payload:
+                raise TradingReadError("trading_contract_mismatch")
+        return payload
+
+    def live(self) -> dict[str, Any]:
+        payload = self._read("/api/trading/live")
+        if payload.get("type") != "live":
+            raise TradingReadError("trading_contract_mismatch")
+        return payload
+
+    def performance(self) -> dict[str, Any]:
+        return self._read("/api/trading/performance")
