@@ -124,6 +124,8 @@ Ai-Trading-Pro/                               # SEPARATE REPOSITORY; unchanged
 
 **Current sequence:** the read-only client, offline chart projection, event-schema validator and pure office-state projection exist as opt-in modules. The Dashboard has separate synthetic Trading Desk and Gold Virtual Office previews; the office defaults to no activity and offers an explicit synthetic-event replay for UI review only. A disabled v1 machine-identity policy now fixes the proposed audience, initial read scopes, short token lifetime and server-side workspace-binding rules. Next, confirm the authorization server and certificate lifecycle, then implement token acquisition and the matching Trading Pro verifier as separate reviewed changes. Do not enable live requests while either side lacks the matching policy.
 
+The source review in [`TRADING_PRO_AUTH_READINESS.md`](TRADING_PRO_AUTH_READINESS.md) found that the inspected Trading Pro revision currently authenticates human HS256 users and has no OAuth client-credentials/mTLS service identity or non-default trading tenant isolation. Treat that as an explicit P2 prerequisite, not a setting to work around from this repository.
+
 **Not in scope:** automated trading from LLM output, direct broker execution, changes to Trading Pro main, VM100 deployment, or unreviewed changes in an active VS Code workspace.
 
 ## Integration first task

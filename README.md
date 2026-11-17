@@ -982,6 +982,7 @@ p95/p99, metrics backend หรือ alerting ไม่ใช่ช่องโ
 | `docs/DEV_DATABASE_BACKUP.md` | backup/verify/restore สำหรับ development เท่านั้น พร้อม safety gate |
 | `docs/PROJECT_ONBOARDING.md` | ขอบเขตของ onboarding ที่มีอยู่ (read-only) |
 | `docs/PARALLEL_TRADING_INTEGRATION.md` | แผนเชื่อม AI Dev Team กับ Ai-Trading-Pro แบบสองเลน, read-only bridge และ VS Code isolated worktrees (ยังไม่ได้เปิดใช้งาน) |
+| `docs/TRADING_PRO_AUTH_READINESS.md` | ข้อเท็จจริง auth จาก source ปัจจุบัน, ช่องว่าง service identity และหลักฐานที่ต้องมีก่อน P2 |
 
 ## 18. สถานะ ADR
 
