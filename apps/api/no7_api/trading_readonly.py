@@ -30,8 +30,6 @@ READ_ROUTES = frozenset(
         "/api/market/candles",
         "/api/market/ticker",
         "/api/analysis/{symbol}",
-        "/api/trading/live",
-        "/api/trading/performance",
     }
 )
 
@@ -58,13 +56,37 @@ class Candle(BaseModel):
         )
 
 
+class Tick(BaseModel):
+    model_config = ConfigDict(extra="allow")
+
+    t: float
+    bid: float
+    ask: float
+    spread_points: float
+    last: float
+
+    def valid_quote(self) -> bool:
+        values = (self.t, self.bid, self.ask, self.spread_points, self.last)
+        return all(math.isfinite(value) for value in values) and (
+            self.t > 0 and self.bid > 0 and self.ask >= self.bid and self.spread_points >= 0
+        )
+
+
 class CandleSnapshot(BaseModel):
     model_config = ConfigDict(extra="allow")
 
     symbol: str
     timeframe: str
     candles: list[Candle] = Field(min_length=1, max_length=2000)
-    ticker: dict[str, Any]
+    ticker: Tick
+
+
+class TickerSnapshot(BaseModel):
+    model_config = ConfigDict(extra="allow")
+
+    tick: Tick
+    stale: bool
+    source: str
 
 
 @dataclass(frozen=True)
@@ -204,12 +226,21 @@ class TradingReadOnlyClient:
             raise TradingReadError("trading_contract_mismatch")
         if not all(bar.valid_ohlc() for bar in snapshot.candles):
             raise TradingReadError("trading_candle_invalid")
+        if not snapshot.ticker.valid_quote():
+            raise TradingReadError("trading_quote_invalid")
         return snapshot
 
-    def ticker(self, symbol: str = "XAUUSD") -> dict[str, Any]:
+    def ticker(self, symbol: str = "XAUUSD") -> TickerSnapshot:
         if not SYMBOL_PATTERN.fullmatch(symbol):
             raise TradingReadError("trading_symbol_invalid")
-        return self._read("/api/market/ticker", query={"symbol": symbol})
+        payload = self._read("/api/market/ticker", query={"symbol": symbol})
+        try:
+            snapshot = TickerSnapshot.model_validate(payload)
+        except ValidationError as exc:
+            raise TradingReadError("trading_contract_mismatch") from exc
+        if not snapshot.tick.valid_quote():
+            raise TradingReadError("trading_quote_invalid")
+        return snapshot
 
     def analysis(self, symbol: str = "XAUUSD") -> dict[str, Any]:
         if not SYMBOL_PATTERN.fullmatch(symbol):
@@ -219,12 +250,3 @@ class TradingReadOnlyClient:
             if field not in payload:
                 raise TradingReadError("trading_contract_mismatch")
         return payload
-
-    def live(self) -> dict[str, Any]:
-        payload = self._read("/api/trading/live")
-        if payload.get("type") != "live":
-            raise TradingReadError("trading_contract_mismatch")
-        return payload
-
-    def performance(self) -> dict[str, Any]:
-        return self._read("/api/trading/performance")

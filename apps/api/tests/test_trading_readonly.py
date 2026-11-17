@@ -18,6 +18,8 @@ from no7_api.trading_readonly import (
 )
 
 BAR = {"t": 1_700_000_000, "o": 2450.0, "h": 2454.0, "l": 2448.0, "c": 2451.5, "v": 12.0}
+TICK = {"t": 1_700_000_001.0, "bid": 2451.0, "ask": 2451.2,
+        "spread_points": 20.0, "last": 2451.1}
 
 
 def client(token: str | None = "test-only", response: dict | None = None):
@@ -49,7 +51,7 @@ def test_health_is_anonymous_but_protected_reads_require_token():
     c.health()
     assert calls[0][1] == {"Accept": "application/json"}
     with pytest.raises(TradingReadError, match="trading_identity_required"):
-        c.live()
+        c.candles()
     assert len(calls) == 1
 
 
@@ -59,6 +61,8 @@ def test_no_mutating_or_arbitrary_route_exists():
         "/api/trading/order",
         "/api/trading/close",
         "/api/trading/mode",
+        "/api/trading/live",
+        "/api/trading/performance",
         "/api/forecast/train",
         "/api/trading/../../order",
     ):
@@ -75,7 +79,7 @@ def test_candles_contract_matches_trading_pro_and_uses_get():
             "symbol": "XAUUSD",
             "timeframe": "M15",
             "candles": [BAR],
-            "ticker": {"bid": 2451.0},
+            "ticker": TICK,
         }
     )
     snapshot = c.candles("XAUUSD", "M15", 100)
@@ -108,7 +112,7 @@ def test_reject_candles_with_invalid_shape_or_invalid_prices():
         {**BAR, "v": -1},
     ):
         c, _ = client(
-            response={"symbol": "XAUUSD", "timeframe": "M5", "candles": [bad_bar], "ticker": {}}
+            response={"symbol": "XAUUSD", "timeframe": "M5", "candles": [bad_bar], "ticker": TICK}
         )
         with pytest.raises(TradingReadError):
             c.candles()
@@ -116,8 +120,8 @@ def test_reject_candles_with_invalid_shape_or_invalid_prices():
 
 def test_candle_contract_rejects_wrong_symbol_or_missing_candles():
     for payload in (
-        {"symbol": "EURUSD", "timeframe": "M5", "candles": [BAR], "ticker": {}},
-        {"symbol": "XAUUSD", "timeframe": "M5", "candles": [], "ticker": {}},
+        {"symbol": "EURUSD", "timeframe": "M5", "candles": [BAR], "ticker": TICK},
+        {"symbol": "XAUUSD", "timeframe": "M5", "candles": [], "ticker": TICK},
     ):
         c, _ = client(response=payload)
         with pytest.raises(TradingReadError, match="trading_contract_mismatch"):
@@ -134,14 +138,6 @@ def test_typed_analysis_requires_core_fields():
         c2.analysis()
 
 
-def test_live_requires_live_frame():
-    c, _ = client(response={"type": "live", "symbols": []})
-    assert c.live()["type"] == "live"
-    c2, _ = client(response={"type": "unknown"})
-    with pytest.raises(TradingReadError, match="trading_contract_mismatch"):
-        c2.live()
-
-
 def test_transport_errors_are_non_sensitive():
     def boom(url, headers, timeout):
         raise RuntimeError("secret token=do-not-leak")
@@ -150,7 +146,7 @@ def test_transport_errors_are_non_sensitive():
         TradingReadConfig("https://trade.example", token="secret"), transport=boom
     )
     with pytest.raises(TradingReadError, match="^trading_upstream_unavailable$") as err:
-        c.live()
+        c.candles()
     assert "secret" not in str(err.value)
 
 

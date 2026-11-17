@@ -1,0 +1,59 @@
+{
+  "fixture_status": "synthetic_not_recorded",
+  "market_symbols": {
+    "broker_id": "fixture-broker",
+    "symbols": [
+      {
+        "symbol": "XAUUSD",
+        "description": "Synthetic gold fixture",
+        "digits": 2,
+        "point": 0.01,
+        "contract_size": 100.0,
+        "spread_typical_points": 25.0,
+        "value_per_point_per_lot": 1.0
+      }
+    ]
+  },
+  "market_candles": {
+    "symbol": "XAUUSD",
+    "timeframe": "M5",
+    "spec": {
+      "symbol": "XAUUSD",
+      "description": "Synthetic gold fixture",
+      "digits": 2,
+      "point": 0.01,
+      "tick_size": 0.01,
+      "contract_size": 100.0,
+      "min_lot": 0.01,
+      "max_lot": 50.0,
+      "lot_step": 0.01,
+      "spread_typical_points": 25.0
+    },
+    "candles": [
+      {"t": 1700000000, "o": 2450.0, "h": 2454.0, "l": 2448.0, "c": 2451.5, "v": 12.0}
+    ],
+    "ticker": {"t": 1700000001.0, "bid": 2451.0, "ask": 2451.2, "spread_points": 20.0, "last": 2451.1}
+  },
+  "market_ticker": {
+    "tick": {"t": 1700000001.0, "bid": 2451.0, "ask": 2451.2, "spread_points": 20.0, "last": 2451.1},
+    "stale": false,
+    "source": "broker"
+  },
+  "analysis": {
+    "snapshot": {
+      "symbol": "XAUUSD",
+      "timeframe": "M5",
+      "broker_id": "fixture-broker",
+      "price": 2451.1,
+      "server_time": 1700000001,
+      "supports": [],
+      "resistances": []
+    },
+    "structure_bias": "neutral",
+    "bias_confidence": 0.5,
+    "alignment": 0.5,
+    "alignment_notes": [],
+    "supports": [],
+    "resistances": []
+  }
+}
