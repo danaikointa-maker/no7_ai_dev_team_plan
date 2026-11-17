@@ -4,19 +4,20 @@
   "schema_version": 1,
   "tenant_id": "synthetic-tenant",
   "project_id": "synthetic-project",
-  "trading_workspace_id": "synthetic-workspace",
+  "trading_workspace_id": "synthetic-trading-workspace",
   "run_id": "sample-gold-run-001",
   "agent_id": "gold_technical_analyst",
   "symbol": "XAUUSD",
   "timeframe": "M15",
-  "source_snapshot_id": "synthetic-insight-snapshot-001",
-  "occurred_at": "2026-11-17T08:30:00Z",
+  "source_snapshot_id": "synthetic-snapshot-20261117-xauusd-m15-001",
+  "source_snapshot_sha256": "76feb5365f7c53f9926abbc1e9ff833023c88c6bf561a3adeea018cbfd759401",
+  "occurred_at": "2026-11-17T10:50:02Z",
   "model_version": "synthetic-example-v1",
-  "summary": "Synthetic example only: price is near a previously observed support area; wait for confirmation before forming a directional view.",
+  "summary": "Synthetic example only: sample closes move both up and down within this fixture; this sample alone does not establish a directional view.",
   "evidence": [
     {
-      "source": "synthetic-insight-snapshot-001",
-      "observation": "Synthetic OHLC example indicates a prior reaction near the marked support zone."
+      "source": "synthetic-snapshot-20261117-xauusd-m15-001",
+      "observation": "The referenced synthetic artifact contains 15 M15 candles and a 2439.00 sample last price; it is not broker or live-market data."
     }
   ]
 }

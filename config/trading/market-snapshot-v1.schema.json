@@ -1,0 +1,46 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://no7.local/schemas/trading/market-snapshot-v1.schema.json",
+  "title": "Gold Market Snapshot Manifest v1",
+  "description": "Immutable provenance manifest for one bounded read-only market-data artifact; examples are synthetic.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version", "snapshot_id", "status", "tenant_id", "project_id",
+    "trading_workspace_id", "broker_id", "symbol", "timeframe", "captured_at",
+    "data_window", "source"
+  ],
+  "properties": {
+    "schema_version": {"const": 1},
+    "snapshot_id": {"type": "string", "minLength": 1, "maxLength": 128},
+    "status": {"type": "string", "enum": ["synthetic_only", "approved_recorded"]},
+    "tenant_id": {"type": "string", "minLength": 1, "maxLength": 128},
+    "project_id": {"type": "string", "minLength": 1, "maxLength": 128},
+    "trading_workspace_id": {"type": "string", "minLength": 1, "maxLength": 128},
+    "broker_id": {"type": "string", "minLength": 1, "maxLength": 128},
+    "symbol": {"type": "string", "pattern": "^[A-Za-z0-9_.-]{1,32}$"},
+    "timeframe": {"type": "string", "enum": ["M1", "M5", "M15", "M30", "H1", "H4", "D1"]},
+    "captured_at": {"type": "string", "format": "date-time"},
+    "data_window": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["first_candle_epoch_seconds", "last_candle_epoch_seconds", "candle_count"],
+      "properties": {
+        "first_candle_epoch_seconds": {"type": "integer", "minimum": 0},
+        "last_candle_epoch_seconds": {"type": "integer", "minimum": 0},
+        "candle_count": {"type": "integer", "minimum": 1, "maximum": 10000}
+      }
+    },
+    "source": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "route", "artifact_ref", "sha256"],
+      "properties": {
+        "kind": {"type": "string", "enum": ["synthetic_fixture", "approved_api_response"]},
+        "route": {"const": "/api/market/candles"},
+        "artifact_ref": {"type": "string", "pattern": "^(synthetic-fixture|approved-artifact):[A-Za-z0-9._/-]{1,160}(#[A-Za-z0-9_-]{1,64})?$"},
+        "sha256": {"type": "string", "pattern": "^[a-f0-9]{64}$"}
+      }
+    }
+  }
+}

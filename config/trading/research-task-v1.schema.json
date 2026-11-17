@@ -8,7 +8,7 @@
   "required": [
     "schema_version", "task_id", "idempotency_key", "lane", "tenant_id",
     "project_id", "trading_workspace_id", "task_type", "agent_id",
-    "source_snapshot_id", "priority", "created_at", "expires_at",
+    "source_snapshot_id", "source_snapshot_sha256", "priority", "created_at", "expires_at",
     "max_attempts", "max_runtime_seconds", "max_output_tokens", "output_mode"
   ],
   "properties": {
@@ -31,6 +31,7 @@
       ]
     },
     "source_snapshot_id": {"type": "string", "minLength": 1, "maxLength": 128},
+    "source_snapshot_sha256": {"type": "string", "pattern": "^[a-f0-9]{64}$"},
     "symbol": {"type": "string", "pattern": "^[A-Za-z0-9_.-]{1,32}$"},
     "timeframe": {"type": "string", "enum": ["M1", "M5", "M15", "M30", "H1", "H4", "D1"]},
     "priority": {"type": "string", "enum": ["low", "normal", "high"]},

@@ -2,6 +2,7 @@ import { useState } from 'react'
 
 import insightFixture from '../../../examples/trading-insight-proposed-v1.json'
 import tradingFixture from '../../../examples/trading-api-v1/responses.synthetic.json'
+import snapshotFixture from '../../../examples/trading/market-snapshot-v1.synthetic.json'
 
 const preview = tradingFixture.market_candles
 const previewCandles = preview.candles
@@ -51,7 +52,12 @@ export default function TradingDeskPreview() {
       <section className="trading-main-grid">
         <article className="panel trading-chart-panel">
           <div className="trading-panel-heading">
-            <div><h2>{preview.symbol} · {preview.timeframe}</h2><p>Illustrative OHLC only · source snapshot unavailable</p></div>
+            <div>
+              <h2>{preview.symbol} · {preview.timeframe}</h2>
+              <p title={`SHA-256 ${snapshotFixture.source.sha256}`}>
+                Snapshot {snapshotFixture.snapshot_id} · SHA-256 {snapshotFixture.source.sha256.slice(0, 12)}…
+              </p>
+            </div>
             <span className="count-pill">{previewCandles.length} SAMPLE BARS</span>
           </div>
           <div className="trading-chart-wrap">
@@ -93,7 +99,7 @@ export default function TradingDeskPreview() {
           <div className="analysis-empty">
             <span className="empty-orbit">◇</span>
             <strong>ยังไม่มีผลวิเคราะห์จริงจาก agent</strong>
-            <p>ตัวอย่างด้านล่างเป็น fixture สังเคราะห์ ไม่ใช่ผล AI หรือตลาดจริง และไม่เชื่อมกับแท่งกราฟด้านซ้าย</p>
+            <p>กราฟและ snapshot ด้านล่างอ้างถึง fixture สังเคราะห์ชุดเดียวกัน แต่ Insight เป็นตัวอย่าง ไม่ใช่ผลวิเคราะห์จาก agent หรือข้อมูลตลาดจริง</p>
           </div>
           <button
             className="registry-button ghost analysis-insight-toggle"
@@ -108,7 +114,7 @@ export default function TradingDeskPreview() {
               <dl>
                 <div><dt>Agent</dt><dd>{insightFixture.agent_id}</dd></div>
                 <div><dt>Model</dt><dd>{insightFixture.model_version}</dd></div>
-                <div><dt>Fixture snapshot</dt><dd>{insightFixture.source_snapshot_id} · ไม่ได้ผูกกับกราฟ</dd></div>
+                <div><dt>Fixture snapshot</dt><dd title={`SHA-256 ${insightFixture.source_snapshot_sha256}`}>{insightFixture.source_snapshot_id} · linked · {insightFixture.source_snapshot_sha256.slice(0, 12)}…</dd></div>
                 <div><dt>Occurred at</dt><dd>{insightFixture.occurred_at}</dd></div>
               </dl>
               {insightFixture.evidence.map((item, index) => (

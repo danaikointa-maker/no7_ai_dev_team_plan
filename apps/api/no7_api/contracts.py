@@ -1,3 +1,4 @@
+import hashlib
 import json
 from datetime import datetime
 from pathlib import Path
@@ -55,6 +56,60 @@ def validate_trading_research_task(task: dict[str, Any]) -> None:
     schema = json.loads(path.read_text(encoding="utf-8"))
     Draft202012Validator.check_schema(schema)
     Draft202012Validator(schema, format_checker=FormatChecker()).validate(task)
+
+
+def validate_trading_snapshot_fixture(manifest: dict[str, Any]) -> None:
+    """Validate the synthetic snapshot manifest and its repository artifact digest."""
+    path = ROOT / "config" / "trading" / "market-snapshot-v1.schema.json"
+    schema = json.loads(path.read_text(encoding="utf-8"))
+    Draft202012Validator.check_schema(schema)
+    Draft202012Validator(schema, format_checker=FormatChecker()).validate(manifest)
+
+    source = manifest["source"]
+    if manifest["status"] != "synthetic_only" or source["kind"] != "synthetic_fixture":
+        raise ValueError("offline fixture validator accepts synthetic snapshots only")
+    prefix = "synthetic-fixture:"
+    artifact_ref = source["artifact_ref"]
+    if not artifact_ref.startswith(prefix):
+        raise ValueError("synthetic snapshot artifact reference is invalid")
+
+    artifact_target = artifact_ref[len(prefix) :]
+    artifact_name, separator, fragment = artifact_target.partition("#")
+    if separator and fragment != "market_candles":
+        raise ValueError("synthetic snapshot artifact fragment is not allowlisted")
+    artifact_path = (ROOT / artifact_name).resolve()
+    examples_root = (ROOT / "examples").resolve()
+    try:
+        artifact_path.relative_to(examples_root)
+    except ValueError as error:
+        raise ValueError("synthetic snapshot artifact must stay under examples") from error
+    if not artifact_path.is_file():
+        raise ValueError("synthetic snapshot artifact does not exist")
+    actual_digest = hashlib.sha256(artifact_path.read_bytes()).hexdigest()
+    if actual_digest != source["sha256"]:
+        raise ValueError("synthetic snapshot artifact digest mismatch")
+
+
+def validate_trading_snapshot_reference(
+    record: dict[str, Any], manifest: dict[str, Any]
+) -> None:
+    """Require a task or insight to identify the exact scoped snapshot artifact."""
+    validate_trading_snapshot_fixture(manifest)
+    source = manifest["source"]
+    if record.get("source_snapshot_id") != manifest["snapshot_id"]:
+        raise ValueError("record snapshot ID does not match manifest")
+    if record.get("source_snapshot_sha256") != source["sha256"]:
+        raise ValueError("record snapshot digest does not match manifest")
+    for field in ("tenant_id", "project_id", "trading_workspace_id", "symbol", "timeframe"):
+        if field in record and record[field] != manifest[field]:
+            raise ValueError(f"record {field} does not match snapshot manifest")
+
+    occurred_at = record.get("occurred_at") or record.get("created_at")
+    if occurred_at:
+        event_time = datetime.fromisoformat(occurred_at.replace("Z", "+00:00"))
+        snapshot_time = datetime.fromisoformat(manifest["captured_at"].replace("Z", "+00:00"))
+        if event_time < snapshot_time:
+            raise ValueError("record predates its source snapshot")
 
 
 def validate_trading_office_fixture(fixture: dict[str, Any]) -> None:

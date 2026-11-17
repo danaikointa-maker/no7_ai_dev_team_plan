@@ -9,9 +9,15 @@ different identities, queues, storage permissions, event streams, and quotas.
 
 `config/trading/research-task-v1.schema.json` defines a strict task envelope; the
 offline helper `no7_api.contracts.validate_trading_research_task()` validates it
-without queueing or executing work. A task
+without queueing or executing work. `validate_trading_snapshot_fixture()` checks the
+synthetic manifest and hashes the referenced repository artifact, while
+`validate_trading_snapshot_reference()` requires a task or insight to match the
+manifest ID, digest and scope. A task
 names one tenant/project/trading-workspace binding, one approved Gold officer, one
-task type, and one source snapshot ID. Free-form prompts, repository paths, shell
+task type, and one source snapshot ID plus the SHA-256 of its immutable data artifact.
+The worker must resolve the snapshot manifest and require the task digest to equal
+`source.sha256` before analysis; an ID without a matching artifact is terminally
+rejected. Free-form prompts, repository paths, shell
 commands, credentials, broker commands, order fields, and risk overrides are not
 accepted. The output is advisory and must use the existing
 `trading.insight.proposed.v1` contract.
@@ -27,8 +33,11 @@ non-terminal state may instead end as `failed` or `cancelled`. `completed`, `fai
 and `cancelled` are terminal for that run. Retries use a new run ID and start a new
 sequence.
 
-`examples/trading/research-task-v1.synthetic.json` demonstrates the envelope; its
-tenant, workspace and snapshot identifiers do not refer to a real deployment.
+`config/trading/market-snapshot-v1.schema.json` and
+`examples/trading/market-snapshot-v1.synthetic.json` define the bounded snapshot
+manifest. The manifest pins the SHA-256 of the shared synthetic API response fixture.
+The task and insight examples reference that same ID and digest. These synthetic
+tenant, workspace, broker and snapshot identifiers do not refer to a real deployment.
 
 ## Queue and lease contract
 

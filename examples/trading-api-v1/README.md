@@ -12,8 +12,10 @@ chart remains explicitly synthetic and disconnected until approved deployment da
 available.
 
 The analysis panel can separately reveal the synthetic advisory example at
-`examples/trading-insight-proposed-v1.json`. Its source snapshot ID is a placeholder
-and is not linked to the chart candles or any recorded market analysis.
+`examples/trading-insight-proposed-v1.json`. The chart and insight reference the same
+offline manifest at `examples/trading/market-snapshot-v1.synthetic.json`, which pins
+the SHA-256 of this response fixture. This proves fixture linkage only; it is not a
+recorded market snapshot or an AI analysis.
 
 The initial client scope is limited to the public health route and GET routes for
 symbols, candles, ticker, and analysis. It does not expose the Trading Pro live or
