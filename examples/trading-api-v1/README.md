@@ -6,6 +6,11 @@ instance and do not verify deployed behavior, authentication, tenant isolation, 
 Trading Pro source at the revision listed in `docs/TRADING_PRO_AUTH_READINESS.md` was
 used to align field names with its route implementations and shared models.
 
+The Trading Desk preview imports the same synthetic candles from this fixture. Updating
+the example bars therefore updates both the offline API shape and dashboard chart; the
+chart remains explicitly synthetic and disconnected until approved deployment data is
+available.
+
 The initial client scope is limited to the public health route and GET routes for
 symbols, candles, ticker, and analysis. It does not expose the Trading Pro live or
 performance endpoints because their payloads include account, risk, position, equity,
