@@ -11,6 +11,10 @@ the example bars therefore updates both the offline API shape and dashboard char
 chart remains explicitly synthetic and disconnected until approved deployment data is
 available.
 
+The analysis panel can separately reveal the synthetic advisory example at
+`examples/trading-insight-proposed-v1.json`. Its source snapshot ID is a placeholder
+and is not linked to the chart candles or any recorded market analysis.
+
 The initial client scope is limited to the public health route and GET routes for
 symbols, candles, ticker, and analysis. It does not expose the Trading Pro live or
 performance endpoints because their payloads include account, risk, position, equity,

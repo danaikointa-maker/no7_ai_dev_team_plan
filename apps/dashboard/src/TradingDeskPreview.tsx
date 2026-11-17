@@ -1,3 +1,6 @@
+import { useState } from 'react'
+
+import insightFixture from '../../../examples/trading-insight-proposed-v1.json'
 import tradingFixture from '../../../examples/trading-api-v1/responses.synthetic.json'
 
 const preview = tradingFixture.market_candles
@@ -8,6 +11,8 @@ const chartMax = Math.ceil(Math.max(...previewCandles.map((candle) => candle.h))
 const chartY = (price: number) => 18 + ((chartMax - price) / (chartMax - chartMin)) * 205
 
 export default function TradingDeskPreview() {
+  const [showInsightExample, setShowInsightExample] = useState(false)
+
   return (
     <div className="trading-preview">
       <section className="page-heading trading-heading">
@@ -82,14 +87,37 @@ export default function TradingDeskPreview() {
 
         <article className="panel trading-analysis-panel">
           <div className="trading-panel-heading">
-            <div><h2>Analysis snapshot</h2><p>Example layout · no AI run performed</p></div>
+            <div><h2>Analysis snapshot</h2><p>No AI run performed · explicit fixture preview only</p></div>
             <span className="phase-label">NOT CONNECTED</span>
           </div>
           <div className="analysis-empty">
             <span className="empty-orbit">◇</span>
-            <strong>ยังไม่มีผลวิเคราะห์จาก agent</strong>
-            <p>เมื่อมี event ที่บันทึกจริง ระบบจะแสดงข้อสังเกตพร้อมหลักฐานและ source snapshot ที่ตรวจสอบย้อนกลับได้</p>
+            <strong>ยังไม่มีผลวิเคราะห์จริงจาก agent</strong>
+            <p>ตัวอย่างด้านล่างเป็น fixture สังเคราะห์ ไม่ใช่ผล AI หรือตลาดจริง และไม่เชื่อมกับแท่งกราฟด้านซ้าย</p>
           </div>
+          <button
+            className="registry-button ghost analysis-insight-toggle"
+            type="button"
+            aria-pressed={showInsightExample}
+            onClick={() => setShowInsightExample((visible) => !visible)}
+          >{showInsightExample ? 'ซ่อนตัวอย่าง Insight' : 'แสดงตัวอย่าง Insight สังเคราะห์'}</button>
+          {showInsightExample && (
+            <section className="analysis-insight-preview" role="note" aria-label="ตัวอย่าง Insight สังเคราะห์">
+              <span className="synthetic-badge"><i /> SYNTHETIC · ADVISORY ONLY</span>
+              <strong>{insightFixture.summary}</strong>
+              <dl>
+                <div><dt>Agent</dt><dd>{insightFixture.agent_id}</dd></div>
+                <div><dt>Model</dt><dd>{insightFixture.model_version}</dd></div>
+                <div><dt>Fixture snapshot</dt><dd>{insightFixture.source_snapshot_id} · ไม่ได้ผูกกับกราฟ</dd></div>
+                <div><dt>Occurred at</dt><dd>{insightFixture.occurred_at}</dd></div>
+              </dl>
+              {insightFixture.evidence.map((item, index) => (
+                <div className="analysis-insight-evidence" key={`${item.source}-${index}`}>
+                  <span>{item.source}</span><p>{item.observation}</p>
+                </div>
+              ))}
+            </section>
+          )}
           <div className="analysis-boundary"><span>EXECUTION AUTHORITY</span><strong>Trading Pro Risk Engine</strong><small>LLM output remains advisory</small></div>
         </article>
       </section>

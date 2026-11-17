@@ -9,13 +9,13 @@
   "agent_id": "gold_technical_analyst",
   "symbol": "XAUUSD",
   "timeframe": "M15",
-  "source_snapshot_id": "synthetic-snapshot-001",
+  "source_snapshot_id": "synthetic-insight-snapshot-001",
   "occurred_at": "2026-11-17T08:30:00Z",
   "model_version": "synthetic-example-v1",
   "summary": "Synthetic example only: price is near a previously observed support area; wait for confirmation before forming a directional view.",
   "evidence": [
     {
-      "source": "synthetic-snapshot-001",
+      "source": "synthetic-insight-snapshot-001",
       "observation": "Synthetic OHLC example indicates a prior reaction near the marked support zone."
     }
   ]

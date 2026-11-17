@@ -74,6 +74,15 @@
 .analysis-boundary span { color: #6f9e9b; font: 8px var(--mono); letter-spacing: .7px; }
 .analysis-boundary strong { color: #8bd6cc; font-size: 10px; }
 .analysis-boundary small { color: #728a91; font-size: 8px; }
+.analysis-insight-toggle { width: 100%; margin: 0 0 12px; }
+.analysis-insight-preview { display:grid; gap:10px; margin:0 0 12px; padding:12px; border:1px solid rgba(225,189,120,.3); border-radius:7px; background:rgba(115,83,37,.1); }
+.analysis-insight-preview > strong { color:#d9e1ec; font-size:10px; line-height:1.7; }
+.analysis-insight-preview dl { display:grid; gap:6px; margin:0; }
+.analysis-insight-preview dl div { display:grid; grid-template-columns:92px minmax(0,1fr); gap:8px; }
+.analysis-insight-preview dt,.analysis-insight-evidence span { color:#8e9daf; font:8px var(--mono); }
+.analysis-insight-preview dd { margin:0; color:#b8c5d5; font-size:9px; overflow-wrap:anywhere; }
+.analysis-insight-evidence { padding:9px; border-left:2px solid rgba(225,189,120,.45); background:rgba(12,19,29,.5); }
+.analysis-insight-evidence p { margin:5px 0 0; color:#aebbd0; font-size:9px; line-height:1.6; }
 .trading-preview-footer { margin-top: 18px; }
 @media(max-width:900px) { .trading-metrics { grid-template-columns: 1fr 1fr; } .trading-main-grid { grid-template-columns: 1fr; } }
 @media(max-width:760px) { .trading-heading { align-items: flex-start; } .trading-notice { align-items: flex-start; flex-wrap: wrap; } .source-state { margin-left: 37px; } .trading-metrics { grid-template-columns: 1fr 1fr; } .trading-metric { min-height: 84px; padding: 11px; } .trading-metric strong { font-size: 14px; } .trading-chart-panel,.trading-analysis-panel { min-height: 0; padding: 13px; } .trading-chart-legend { gap: 8px; } }
