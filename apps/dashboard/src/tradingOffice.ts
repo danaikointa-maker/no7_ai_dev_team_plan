@@ -55,6 +55,14 @@ const agentIds = new Set<string>(GOLD_AGENTS.map((agent) => agent.id))
 const validEventStatuses = new Set<TaskEventStatus>([
   'queued', 'analyzing', 'review_required', 'completed', 'failed', 'cancelled',
 ])
+const taskStatusTransitions: Record<TaskEventStatus, readonly TaskEventStatus[]> = {
+  queued: ['analyzing', 'failed', 'cancelled'],
+  analyzing: ['review_required', 'completed', 'failed', 'cancelled'],
+  review_required: ['completed', 'failed', 'cancelled'],
+  completed: [],
+  failed: [],
+  cancelled: [],
+}
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return !!value && typeof value === 'object' && !Array.isArray(value)
@@ -121,7 +129,7 @@ export function projectOffice(
 
   const latest = new Map<AgentId, { event: TaskStateEvent; time: number }>()
   const seen = new Map<string, string>()
-  const sequences = new Map<string, Array<{ seq: number; time: number }>>()
+  const sequences = new Map<string, Array<{ seq: number; time: number; status: TaskEventStatus }>>()
   for (const raw of rawEvents) {
     const { event, time } = checkedEvent(raw)
     if (
@@ -138,7 +146,7 @@ export function projectOffice(
     if (time > observedTime) throw new Error('office_event_from_future')
     const key = JSON.stringify([event.agent_id, event.run_id])
     const sequence = sequences.get(key) ?? []
-    sequence.push({ seq: event.seq, time })
+    sequence.push({ seq: event.seq, time, status: event.status })
     sequences.set(key, sequence)
     const prev = latest.get(event.agent_id)
     if (!prev || time > prev.time || (time === prev.time && event.seq > prev.event.seq)) {
@@ -150,6 +158,9 @@ export function projectOffice(
     for (let i = 1; i < records.length; i++) {
       if (records[i].seq === records[i - 1].seq || records[i].time < records[i - 1].time) {
         throw new Error('office_event_sequence_invalid')
+      }
+      if (!taskStatusTransitions[records[i - 1].status].includes(records[i].status)) {
+        throw new Error('office_event_transition_invalid')
       }
     }
   }

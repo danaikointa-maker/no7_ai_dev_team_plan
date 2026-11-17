@@ -21,6 +21,12 @@ The task-state event contract records `queued`, `analyzing`, `review_required`,
 agent with no event; it is not a persisted task state and must never be accepted as an
 event.
 
+Within one `(agent_id, run_id)`, allowed state changes are `queued → analyzing`,
+`analyzing → review_required|completed`, and `review_required → completed`; any
+non-terminal state may instead end as `failed` or `cancelled`. `completed`, `failed`
+and `cancelled` are terminal for that run. Retries use a new run ID and start a new
+sequence.
+
 `examples/trading/research-task-v1.synthetic.json` demonstrates the envelope; its
 tenant, workspace and snapshot identifiers do not refer to a real deployment.
 

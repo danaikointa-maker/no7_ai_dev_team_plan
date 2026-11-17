@@ -20,6 +20,15 @@ GOLD_AGENT_IDS = (
     "gold_team_lead",
 )
 
+TASK_STATUS_TRANSITIONS = {
+    "queued": frozenset({"analyzing", "failed", "cancelled"}),
+    "analyzing": frozenset({"review_required", "completed", "failed", "cancelled"}),
+    "review_required": frozenset({"completed", "failed", "cancelled"}),
+    "completed": frozenset(),
+    "failed": frozenset(),
+    "cancelled": frozenset(),
+}
+
 
 class _TaskEvent(BaseModel):
     model_config = ConfigDict(extra="forbid")
@@ -102,7 +111,7 @@ def build_virtual_office(
 
     latest: dict[str, tuple[datetime, _TaskEvent]] = {}
     seen: dict[str, dict[str, Any]] = {}
-    run_sequence: dict[tuple[str, str], list[tuple[int, datetime]]] = {}
+    run_sequence: dict[tuple[str, str], list[tuple[int, datetime, str]]] = {}
     for raw_event in events:
         try:
             validate_trading_event(raw_event, "task-state-v1")
@@ -124,7 +133,9 @@ def build_virtual_office(
         occurred = _event_time(event.occurred_at)
         if occurred > observed_at:
             raise TradingReadError("trading_event_from_future")
-        run_sequence.setdefault((event.agent_id, event.run_id), []).append((event.seq, occurred))
+        run_sequence.setdefault((event.agent_id, event.run_id), []).append(
+            (event.seq, occurred, event.status)
+        )
         current = latest.get(event.agent_id)
         candidate_key = (occurred, event.seq, event.event_id)
         if current is None or candidate_key > (current[0], current[1].seq, current[1].event_id):
@@ -138,6 +149,11 @@ def build_virtual_office(
         )
         if invalid:
             raise TradingReadError("trading_event_sequence_invalid")
+        if any(
+            right[2] not in TASK_STATUS_TRANSITIONS[left[2]]
+            for left, right in zip(ordered, ordered[1:], strict=False)
+        ):
+            raise TradingReadError("trading_event_transition_invalid")
 
     cards: list[OfficeAgentCard] = []
     for agent_id in GOLD_AGENT_IDS:
