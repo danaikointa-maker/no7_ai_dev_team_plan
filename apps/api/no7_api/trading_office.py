@@ -140,7 +140,7 @@ def build_virtual_office(
         ordered = sorted(sequence, key=lambda item: item[0])
         invalid = any(
             left[0] == right[0] or left[1] > right[1]
-            for left, right in zip(ordered, ordered[1:])
+            for left, right in zip(ordered, ordered[1:], strict=False)
         )
         if invalid:
             raise TradingReadError("trading_event_sequence_invalid")
