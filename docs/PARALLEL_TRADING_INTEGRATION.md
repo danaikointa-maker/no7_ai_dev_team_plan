@@ -18,6 +18,41 @@ Verified existing read endpoints in Trading Pro: `GET /api/system/health`, `GET 
 
 Note: `Ai-Trading-Pro/services/api_gateway/routes/teams.py` manages **human team membership**, not AI agent orchestration. Do not reuse its team rows as worker identities.
 
+## Three connected systems, with separate authority
+
+The product presents one authenticated Dashboard with three work areas. The Dashboard is a navigation and presentation layer; it does not merge the systems' databases, credentials, or execution authority.
+
+| System | Owns | Dashboard surface |
+| --- | --- | --- |
+| **AI Development Team** (this repository) | Development projects, task plans, isolated coding jobs, reviews, CI evidence and operational status | Dev workspace: projects, task queue, worktree/PR status, approvals and audit trail |
+| **AI Gold Trading Team** (research capability inside Trading Pro) | Gold market analysis, independent strategy reviews, risk observations and advisory insight proposals | Trading Desk and Gold Virtual Office; all agent outputs cite the same source snapshot and remain advisory |
+| **AI Trading Pro** (separate repository/runtime) | Price/chart/indicator data, portfolio, account and broker connectivity, deterministic Risk Engine, MT5 and order execution | Existing Trading Pro screens remain authoritative; the unified Dashboard links or renders approved read-only views |
+
+The two AI teams have different identities, queues, permissions and audit records. Development agents never appear as trading officers. Gold Trading officers are visual representations of real research roles and task states; they do not receive development tools or broker execution permissions. Trading Pro remains the sole source of truth for market and portfolio state and the only system allowed to make risk or execution decisions.
+
+### Dashboard and Virtual Office behavior
+
+- Dashboard navigation has **Overview**, **Development Team**, **Gold Trading Desk**, and **Gold Virtual Office** areas. The office is a view within the trading area, not a separate agent runtime.
+- The Trading Desk shows approved market snapshots, chart links, indicators, portfolio/risk readouts and proposed insights. Every displayed value carries source, timestamp and freshness state.
+- Gold officer roles are Market Analyst, Technical Analyst, Quant Reviewer, Strategy Reviewer, Risk Observer and Team Lead. They read only the inputs explicitly granted to their role. The Risk Observer reports Trading Pro risk status; it cannot change limits or approve orders.
+- Office characters change state only from persisted, replayable events such as `queued`, `analyzing`, `review_required`, `completed`, `failed` and `offline`. Each state links to the task, evidence and source snapshot. No animation may imply that a task ran when no event exists.
+- An insight is a proposal with rationale and evidence. Any later execution flow must be a distinct Trading Pro feature, pass its deterministic Risk Engine, and follow the existing human approval policy. This plan adds no such flow.
+
+### Bounded data flow
+
+```text
+Trading Pro market / analysis / portfolio read APIs
+                 │ scoped, validated, timestamped read data
+                 ▼
+AI Gold Trading Team ── advisory insight + task events ──► Trading Desk / Virtual Office
+                 │                                          │
+                 └──────────── no order/write path ─────────┘
+
+VS Code / developer ─► AI Development Team ─► isolated worktree ─► PR + CI ─► human review
+```
+
+The unified Dashboard may compose these views through versioned APIs, but the services retain separate storage and identity boundaries. Any shared overview is derived data with provenance, not a shared writable trading database.
+
 ## Two independent lanes under one future control plane
 
 **Lane A — Development:** VS Code/Cline/Codex → isolated worktree in `Ai-Trading-Pro` → scoped task → tests/QA → PR → human review. Never write into the currently open developer worktree. The AI Team must not force-push, auto-merge, change running VM services, alter secrets or run MT5 orders.
