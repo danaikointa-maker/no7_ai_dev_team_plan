@@ -16,8 +16,9 @@ available.
 The analysis panel can separately reveal the synthetic advisory example at
 `examples/trading-insight-proposed-v1.json`. The chart and insight reference the same
 offline manifest at `examples/trading/market-snapshot-v1.synthetic.json`, which pins
-the SHA-256 of this response fixture. This proves fixture linkage only; it is not a
-recorded market snapshot or an AI analysis.
+the SHA-256 of this response fixture and lists both Trading Pro endpoints represented
+in the bundle: `/api/market/candles` and `/api/market/symbols`. This proves fixture
+linkage only; it is not a recorded market snapshot or an AI analysis.
 
 The initial client scope is limited to the public health route and GET routes for
 symbols, candles, ticker, and analysis. It does not expose the Trading Pro live or

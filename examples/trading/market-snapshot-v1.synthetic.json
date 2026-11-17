@@ -16,7 +16,7 @@
   },
   "source": {
     "kind": "synthetic_fixture",
-    "route": "/api/market/candles",
+    "routes": ["/api/market/candles", "/api/market/symbols"],
     "artifact_ref": "synthetic-fixture:examples/trading-api-v1/responses.synthetic.json#market_candles",
     "sha256": "76feb5365f7c53f9926abbc1e9ff833023c88c6bf561a3adeea018cbfd759401"
   }

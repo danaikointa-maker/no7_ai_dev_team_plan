@@ -34,10 +34,17 @@
     "source": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["kind", "route", "artifact_ref", "sha256"],
+      "required": ["kind", "routes", "artifact_ref", "sha256"],
       "properties": {
         "kind": {"type": "string", "enum": ["synthetic_fixture", "approved_api_response"]},
-        "route": {"const": "/api/market/candles"},
+        "routes": {
+          "type": "array",
+          "description": "Trading Pro endpoints whose responses are bundled in the immutable artifact.",
+          "items": {"type": "string", "enum": ["/api/market/candles", "/api/market/symbols"]},
+          "minItems": 2,
+          "maxItems": 2,
+          "uniqueItems": true
+        },
         "artifact_ref": {"type": "string", "pattern": "^(synthetic-fixture|approved-artifact):[A-Za-z0-9._/-]{1,160}(#[A-Za-z0-9_-]{1,64})?$"},
         "sha256": {"type": "string", "pattern": "^[a-f0-9]{64}$"}
       }
