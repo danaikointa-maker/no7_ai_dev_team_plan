@@ -3,6 +3,7 @@
 This module is intentionally not mounted as an API route or started in lifespan.
 It must never gain an arbitrary URL/path forwarding method or mutating HTTP verb.
 """
+
 from __future__ import annotations
 
 import ipaddress
@@ -22,15 +23,17 @@ MAX_RESPONSE_BYTES = 1_048_576
 SYMBOL_PATTERN = re.compile(r"^[A-Za-z0-9_.-]{1,32}$")
 TIMEFRAMES = frozenset({"M1", "M5", "M15", "M30", "H1", "H4", "D1"})
 PUBLIC_HEALTH = "/api/system/health"
-READ_ROUTES = frozenset({
-    PUBLIC_HEALTH,
-    "/api/market/symbols",
-    "/api/market/candles",
-    "/api/market/ticker",
-    "/api/analysis/{symbol}",
-    "/api/trading/live",
-    "/api/trading/performance",
-})
+READ_ROUTES = frozenset(
+    {
+        PUBLIC_HEALTH,
+        "/api/market/symbols",
+        "/api/market/candles",
+        "/api/market/ticker",
+        "/api/analysis/{symbol}",
+        "/api/trading/live",
+        "/api/trading/performance",
+    }
+)
 
 
 class TradingReadError(Exception):
@@ -48,9 +51,11 @@ class Candle(BaseModel):
     v: float
 
     def valid_ohlc(self) -> bool:
-        return (all(math.isfinite(value) for value in (self.o, self.h, self.low, self.c, self.v))
-                and self.low <= min(self.o, self.c) <= max(self.o, self.c) <= self.h
-                and self.v >= 0)
+        return (
+            all(math.isfinite(value) for value in (self.o, self.h, self.low, self.c, self.v))
+            and self.low <= min(self.o, self.c) <= max(self.o, self.c) <= self.h
+            and self.v >= 0
+        )
 
 
 class CandleSnapshot(BaseModel):
@@ -102,6 +107,7 @@ Transport = Callable[[str, dict[str, str], float], dict[str, Any]]
 
 def _get_json(url: str, headers: dict[str, str], timeout: float) -> dict[str, Any]:
     request = urllib.request.Request(url, headers=headers, method="GET")
+
     # Do not follow redirects: a 3xx must not forward bearer credentials to another host.
     class NoRedirect(urllib.request.HTTPRedirectHandler):
         def redirect_request(self, req, fp, code, msg, hdrs, newurl):
@@ -137,9 +143,7 @@ def _get_json(url: str, headers: dict[str, str], timeout: float) -> dict[str, An
 class TradingReadOnlyClient:
     """Allowlisted GET calls; no dynamic path passthrough or order methods."""
 
-    def __init__(
-        self, config: TradingReadConfig, *, transport: Transport | None = None
-    ) -> None:
+    def __init__(self, config: TradingReadConfig, *, transport: Transport | None = None) -> None:
         self.config = config
         self._transport = transport or _get_json
 
