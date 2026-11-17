@@ -1,0 +1,28 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://no7.local/schemas/trading/office-fixture-v1.schema.json",
+  "title": "Gold Virtual Office Synthetic Fixture v1",
+  "description": "Offline-only wrapper for synthetic task-state events rendered by the Gold Virtual Office preview.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["fixture_status", "observed_at", "scope", "events"],
+  "properties": {
+    "fixture_status": {"const": "synthetic_not_recorded"},
+    "observed_at": {"type": "string", "format": "date-time"},
+    "scope": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["tenant_id", "project_id", "trading_workspace_id"],
+      "properties": {
+        "tenant_id": {"type": "string", "minLength": 1, "maxLength": 128},
+        "project_id": {"type": "string", "minLength": 1, "maxLength": 128},
+        "trading_workspace_id": {"type": "string", "minLength": 1, "maxLength": 128}
+      }
+    },
+    "events": {
+      "type": "array",
+      "maxItems": 10000,
+      "items": {"type": "object"}
+    }
+  }
+}

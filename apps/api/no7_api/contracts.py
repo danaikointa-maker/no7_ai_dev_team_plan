@@ -1,4 +1,5 @@
 import json
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 
@@ -54,6 +55,24 @@ def validate_trading_research_task(task: dict[str, Any]) -> None:
     schema = json.loads(path.read_text(encoding="utf-8"))
     Draft202012Validator.check_schema(schema)
     Draft202012Validator(schema, format_checker=FormatChecker()).validate(task)
+
+
+def validate_trading_office_fixture(fixture: dict[str, Any]) -> None:
+    """Validate the offline Gold Office fixture wrapper and its scoped events."""
+    path = ROOT / "config" / "trading" / "office-fixture-v1.schema.json"
+    schema = json.loads(path.read_text(encoding="utf-8"))
+    Draft202012Validator.check_schema(schema)
+    Draft202012Validator(schema, format_checker=FormatChecker()).validate(fixture)
+
+    scope = fixture["scope"]
+    observed_at = datetime.fromisoformat(fixture["observed_at"].replace("Z", "+00:00"))
+    for event in fixture["events"]:
+        validate_trading_event(event, "task-state-v1")
+        if any(event[key] != scope[key] for key in scope):
+            raise ValueError("office fixture event scope mismatch")
+        occurred_at = datetime.fromisoformat(event["occurred_at"].replace("Z", "+00:00"))
+        if occurred_at > observed_at:
+            raise ValueError("office fixture event is later than observed_at")
 
 
 def load_team_config(path: Path | None = None) -> dict[str, Any]:

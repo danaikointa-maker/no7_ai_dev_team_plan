@@ -985,6 +985,7 @@ p95/p99, metrics backend หรือ alerting ไม่ใช่ช่องโ
 | `docs/TRADING_PRO_AUTH_READINESS.md` | สถานะ auth จาก source, เป้าหมาย Keycloak + Vault PKI และเกณฑ์ P2 |
 | `docs/TRADING_RESEARCH_ORCHESTRATION_V1.md` | สัญญางาน research queue แบบ disabled สำหรับ P4; ยังไม่มี scheduler/worker/queue runtime |
 | `examples/trading-office-v1/` | Event fixture สังเคราะห์ที่ Gold Virtual Office ใช้ในโหมด Replay เท่านั้น |
+| `config/trading/office-fixture-v1.schema.json` | Schema ของ fixture wrapper สำหรับ Virtual Office; event ภายในตรวจซ้ำด้วย task-state contract |
 
 ## 18. สถานะ ADR
 
