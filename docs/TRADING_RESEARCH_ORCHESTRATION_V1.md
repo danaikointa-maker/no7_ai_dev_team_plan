@@ -42,8 +42,11 @@ tenant, workspace and snapshot identifiers do not refer to a real deployment.
   heartbeat extends only its own unexpired lease. Expired leases may be reclaimed,
   but every attempt gets a new run ID and monotonic event sequence.
 - Retry only classified transient failures, at most twice, before moving to a
-  non-executing dead-letter state. Expiration, authorization failure, schema failure,
-  and budget exhaustion are terminal. Acknowledgment follows durable task/event
+  non-executing dead-letter state. `max_attempts` counts the initial attempt, so a
+  value of 3 allows two retries. `max_runtime_seconds` is the per-attempt runtime cap;
+  the attempt limit bounds total runtime to at most three times that cap. Expiration,
+  authorization failure, schema failure, and budget exhaustion are terminal.
+  Acknowledgment follows durable task/event
   persistence so a restart cannot silently erase confirmed activity.
 - Cancel stops future model work and prevents publication. A worker that loses its
   lease cannot publish a completed insight. Outputs require evidence linking to the

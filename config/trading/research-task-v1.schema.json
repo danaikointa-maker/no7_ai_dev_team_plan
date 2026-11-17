@@ -36,7 +36,12 @@
     "priority": {"type": "string", "enum": ["low", "normal", "high"]},
     "created_at": {"type": "string", "format": "date-time"},
     "expires_at": {"type": "string", "format": "date-time"},
-    "max_attempts": {"type": "integer", "minimum": 1, "maximum": 2},
+    "max_attempts": {
+      "type": "integer",
+      "description": "Total attempts including the initial attempt; maximum 3 permits at most two retries.",
+      "minimum": 1,
+      "maximum": 3
+    },
     "max_runtime_seconds": {"type": "integer", "minimum": 1, "maximum": 900},
     "max_output_tokens": {"type": "integer", "minimum": 1, "maximum": 8000},
     "output_mode": {"const": "advisory_only"},
