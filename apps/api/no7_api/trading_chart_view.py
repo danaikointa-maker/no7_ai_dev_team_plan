@@ -129,3 +129,27 @@ def build_chart_view(
         freshness="stale" if stale else "recent",
         warnings=warnings,
     )
+
+
+def build_bound_chart_view(
+    snapshot: CandleSnapshot,
+    *,
+    binding: TradingWorkspaceBinding,
+    observed_at: int,
+    stale_after_seconds: int = 120,
+) -> ChartView:
+    """Build a chart only when the upstream snapshot proves its broker binding.
+
+    Use this for Trading Pro reads. ``build_chart_view`` remains available for
+    offline legacy fixtures that intentionally omit broker provenance.
+    """
+    if snapshot.broker_id is None:
+        raise TradingReadError("trading_broker_binding_missing")
+    if snapshot.broker_id != binding.broker_id:
+        raise TradingReadError("trading_broker_mismatch")
+    return build_chart_view(
+        snapshot,
+        binding=binding,
+        observed_at=observed_at,
+        stale_after_seconds=stale_after_seconds,
+    )
