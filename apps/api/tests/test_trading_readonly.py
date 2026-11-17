@@ -18,8 +18,7 @@ from no7_api.trading_readonly import (
 )
 
 BAR = {"t": 1_700_000_000, "o": 2450.0, "h": 2454.0, "l": 2448.0, "c": 2451.5, "v": 12.0}
-TICK = {"t": 1_700_000_001.0, "bid": 2451.0, "ask": 2451.2,
-        "spread_points": 20.0, "last": 2451.1}
+TICK = {"t": 1_700_000_001.0, "bid": 2451.0, "ask": 2451.2, "spread_points": 20.0, "last": 2451.1}
 
 
 def client(token: str | None = "test-only", response: dict | None = None):
