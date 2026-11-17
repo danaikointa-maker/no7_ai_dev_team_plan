@@ -346,8 +346,9 @@ class TradingReadOnlyClient:
         if (
             not isinstance(expected_broker_id, str)
             or not expected_broker_id.strip()
+            or expected_broker_id != expected_broker_id.strip()
             or len(expected_broker_id) > 128
-            or any(char in expected_broker_id for char in "\r\n")
+            or any(ord(char) < 32 or ord(char) == 127 for char in expected_broker_id)
         ):
             raise TradingReadError("trading_broker_binding_invalid")
         if not SYMBOL_PATTERN.fullmatch(symbol):

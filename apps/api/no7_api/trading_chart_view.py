@@ -36,7 +36,12 @@ class TradingWorkspaceBinding:
     def __post_init__(self) -> None:
         fields = (self.tenant_id, self.project_id, self.trading_workspace_id, self.broker_id)
         if any(
-            not isinstance(value, str) or not value.strip() or len(value) > 128 for value in fields
+            not isinstance(value, str)
+            or not value.strip()
+            or value != value.strip()
+            or len(value) > 128
+            or any(ord(char) < 32 or ord(char) == 127 for char in value)
+            for value in fields
         ):
             raise TradingReadError("trading_scope_missing")
 
