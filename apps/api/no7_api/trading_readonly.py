@@ -6,6 +6,7 @@ It must never gain an arbitrary URL/path forwarding method or mutating HTTP verb
 from __future__ import annotations
 
 import ipaddress
+import math
 import json
 import re
 import urllib.error
@@ -39,14 +40,17 @@ class TradingReadError(Exception):
 class Candle(BaseModel):
     model_config = ConfigDict(extra="allow")
 
-    time: int | float
-    open: float
-    high: float
-    low: float
-    close: float
+    t: int
+    o: float
+    h: float
+    l: float
+    c: float
+    v: float
 
     def valid_ohlc(self) -> bool:
-        return self.low <= min(self.open, self.close) <= max(self.open, self.close) <= self.high
+        return (all(math.isfinite(value) for value in (self.o, self.h, self.l, self.c, self.v))
+                and self.l <= min(self.o, self.c) <= max(self.o, self.c) <= self.h
+                and self.v >= 0)
 
 
 class CandleSnapshot(BaseModel):
