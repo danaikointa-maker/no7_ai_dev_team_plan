@@ -18,6 +18,30 @@ const statusLabels: Record<string, string> = {
   offline: 'OFFLINE',
 }
 
+const agentTones: Record<AgentId, string> = {
+  gold_market_analyst: 'teal',
+  gold_technical_analyst: 'blue',
+  gold_quant_reviewer: 'violet',
+  gold_strategy_reviewer: 'amber',
+  gold_risk_observer: 'rose',
+  gold_team_lead: 'green',
+}
+
+function OfficerPortrait({ id }: { id: AgentId }) {
+  return (
+    <svg className={`gold-agent-avatar gold-agent-portrait tone-${agentTones[id]}`} viewBox="0 0 64 64" aria-hidden="true">
+      <circle className="portrait-halo" cx="32" cy="32" r="31" />
+      <path className="portrait-shirt" d="M9 62c1-13 9-20 23-20s22 7 23 20" />
+      <path className="portrait-neck" d="M26 37h12v10H26z" />
+      <ellipse className="portrait-face" cx="32" cy="27" rx="12" ry="14" />
+      <path className="portrait-hair" d="M20 27c0-12 5-18 13-18 9 0 14 7 12 18l-3-5c-6 0-11-2-15-6-1 5-3 8-7 11z" />
+      <circle className="portrait-eye" cx="28" cy="28" r="1" />
+      <circle className="portrait-eye" cx="36" cy="28" r="1" />
+      <path className="portrait-mouth" d="M29 34q3 2 6 0" />
+    </svg>
+  )
+}
+
 export default function GoldOfficePreview() {
   const [replay, setReplay] = useState(false)
   const [selected, setSelected] = useState<AgentId>(GOLD_AGENTS[0].id)
@@ -78,9 +102,7 @@ export default function GoldOfficePreview() {
                 onClick={() => setSelected(card.id)}
               >
                 <span className="gold-seat-tag">STATION {String(index + 1).padStart(2, '0')}</span>
-                <span className={`gold-agent-avatar status-${card.status}`} aria-hidden="true">
-                  {card.name.split(' ').map((word) => word[0]).join('')}
-                </span>
+                <OfficerPortrait id={card.id} />
                 <strong>{card.name}</strong>
                 <span>{card.role}</span>
                 <span className={`gold-agent-state status-${card.status}`}>
@@ -103,9 +125,7 @@ export default function GoldOfficePreview() {
             <span className="phase-label">READ ONLY</span>
           </div>
           <div className="gold-agent-detail-head">
-            <span className={`gold-agent-avatar status-${focused.status}`} aria-hidden="true">
-              {focused.name.split(' ').map((word) => word[0]).join('')}
-            </span>
+            <OfficerPortrait id={focused.id} />
             <div><strong>{focused.name}</strong><span>{focused.role}</span></div>
           </div>
           <dl className="gold-agent-facts">

@@ -97,6 +97,19 @@
 .gold-agent-avatar.status-analyzing { border-color:#64cfc1; box-shadow:0 0 22px rgba(88,219,208,.12); }
 .gold-agent-avatar.status-review_required { border-color:#e1bd78; }
 .gold-agent-avatar.status-completed { border-color:#75cda2; }
+.gold-agent-portrait { display:block; padding:0; border:0; border-radius:50%; background:transparent; box-shadow:none; }
+.portrait-halo { fill:#263447; stroke:#384a60; stroke-width:1; }
+.portrait-face { fill:#d7ad8e; }
+.portrait-neck { fill:#bd9073; }
+.portrait-hair { fill:#283341; }
+.portrait-eye { fill:#3a2d2a; }
+.portrait-mouth { fill:none; stroke:#8e5e52; stroke-width:1; stroke-linecap:round; }
+.portrait-shirt { fill:#397f7e; }
+.tone-blue .portrait-shirt { fill:#466e9a; }
+.tone-violet .portrait-shirt { fill:#71638e; }
+.tone-amber .portrait-shirt { fill:#9a7850; }
+.tone-rose .portrait-shirt { fill:#925e6d; }
+.tone-green .portrait-shirt { fill:#507a65; }
 .gold-agent-seat strong { font-size:11px; font-weight:600; }
 .gold-agent-seat > span:nth-last-child(2) { font-size:9px; color:#8495aa; }
 .gold-agent-state { display:inline-flex; align-items:center; gap:5px; margin-top:auto; border:1px solid rgba(117,136,160,.24); border-radius:20px; padding:5px 8px; color:#9baabc; font:8px var(--mono); }
