@@ -8,7 +8,6 @@ import urllib.error
 from unittest.mock import patch
 
 import pytest
-
 from no7_api.trading_readonly import (
     MAX_RESPONSE_BYTES,
     TradingReadConfig,
