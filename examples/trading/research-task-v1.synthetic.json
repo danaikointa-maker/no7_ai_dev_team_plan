@@ -1,0 +1,23 @@
+{
+  "schema_version": 1,
+  "task_id": "a8234b52-6dc0-4b90-b1bb-25f735edbbbd",
+  "idempotency_key": "448606aa-fc42-41fb-9159-bb0c01ad8bc6",
+  "lane": "gold_research",
+  "tenant_id": "synthetic-tenant",
+  "project_id": "synthetic-project",
+  "trading_workspace_id": "synthetic-trading-workspace",
+  "task_type": "market_review",
+  "agent_id": "gold_market_analyst",
+  "source_snapshot_id": "synthetic-snapshot-20261118-001",
+  "symbol": "XAUUSD",
+  "timeframe": "M15",
+  "priority": "normal",
+  "created_at": "2026-11-18T09:00:00Z",
+  "expires_at": "2026-11-18T09:10:00Z",
+  "max_attempts": 2,
+  "max_runtime_seconds": 300,
+  "max_output_tokens": 3000,
+  "output_mode": "advisory_only",
+  "network_access": false,
+  "shell_access": false
+}

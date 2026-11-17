@@ -1,0 +1,49 @@
+# Gold research orchestration v1 — disabled design
+
+This document defines the next queue contract only. It does **not** add a scheduler,
+worker, queue connection, database table, API route, agent call, or live Trading Pro
+request. The example is synthetic. Development automation and Gold research must use
+different identities, queues, storage permissions, event streams, and quotas.
+
+## Work item
+
+`config/trading/research-task-v1.schema.json` defines a strict task envelope. A task
+names one tenant/project/trading-workspace binding, one approved Gold officer, one
+task type, and one source snapshot ID. Free-form prompts, repository paths, shell
+commands, credentials, broker commands, order fields, and risk overrides are not
+accepted. The output is advisory and must use the existing
+`trading.insight.proposed.v1` contract.
+
+`examples/trading/research-task-v1.synthetic.json` demonstrates the envelope; its
+tenant, workspace and snapshot identifiers do not refer to a real deployment.
+
+## Queue and lease contract
+
+- Gold tasks route only to a dedicated `gold_research` queue/consumer group. Never
+  publish them to the development task queue or allow cross-lane transfers.
+- Resolve the workspace from the authenticated server-side identity binding. Reject
+  caller-supplied tenant/workspace headers and mismatched task scope before enqueue.
+- Enforce idempotency on `(tenant_id, project_id, idempotency_key)`. Repeated identical
+  submissions return the original task; reuse with a different payload is a conflict.
+- A worker claims a task with a time-bounded lease and a unique attempt/run ID. A
+  heartbeat extends only its own unexpired lease. Expired leases may be reclaimed,
+  but every attempt gets a new run ID and monotonic event sequence.
+- Retry only classified transient failures, at most twice, before moving to a
+  non-executing dead-letter state. Expiration, authorization failure, schema failure,
+  and budget exhaustion are terminal. Acknowledgment follows durable task/event
+  persistence so a restart cannot silently erase confirmed activity.
+- Cancel stops future model work and prevents publication. A worker that loses its
+  lease cannot publish a completed insight. Outputs require evidence linking to the
+  original immutable snapshot and remain proposals for human review.
+- Apply per-tenant concurrency, token, runtime, and priority limits. Gold research
+  cannot consume reserved capacity for deterministic Trading Pro market/risk services
+  or the separate development queue.
+
+## Enablement gates
+
+Implementation remains disabled until P2 service identity and workspace mapping are
+reviewed, P3 approved response fixtures and data provenance are available, and a
+separate implementation proposal covers durable schema/migrations, queue technology,
+lease recovery, audit retention, privacy filtering, and operator cancellation. The
+Virtual Office continues to display only persisted validated task events; synthetic
+preview events never enter this queue.

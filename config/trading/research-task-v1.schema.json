@@ -1,0 +1,46 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://no7.local/schemas/trading/research-task-v1.schema.json",
+  "title": "Gold Trading Research Task v1",
+  "description": "Disabled, advisory-only work item for a future isolated Gold research queue.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version", "task_id", "idempotency_key", "lane", "tenant_id",
+    "project_id", "trading_workspace_id", "task_type", "agent_id",
+    "source_snapshot_id", "priority", "created_at", "expires_at",
+    "max_attempts", "max_runtime_seconds", "max_output_tokens", "output_mode"
+  ],
+  "properties": {
+    "schema_version": {"const": 1},
+    "task_id": {"type": "string", "format": "uuid"},
+    "idempotency_key": {"type": "string", "format": "uuid"},
+    "lane": {"const": "gold_research"},
+    "tenant_id": {"type": "string", "minLength": 1, "maxLength": 128},
+    "project_id": {"type": "string", "minLength": 1, "maxLength": 128},
+    "trading_workspace_id": {"type": "string", "minLength": 1, "maxLength": 128},
+    "task_type": {
+      "type": "string",
+      "enum": ["market_review", "indicator_review", "strategy_review"]
+    },
+    "agent_id": {
+      "type": "string",
+      "enum": [
+        "gold_market_analyst", "gold_technical_analyst", "gold_quant_reviewer",
+        "gold_strategy_reviewer", "gold_risk_observer", "gold_team_lead"
+      ]
+    },
+    "source_snapshot_id": {"type": "string", "minLength": 1, "maxLength": 128},
+    "symbol": {"type": "string", "pattern": "^[A-Za-z0-9_.-]{1,32}$"},
+    "timeframe": {"type": "string", "enum": ["M1", "M5", "M15", "M30", "H1", "H4", "D1"]},
+    "priority": {"type": "string", "enum": ["low", "normal", "high"]},
+    "created_at": {"type": "string", "format": "date-time"},
+    "expires_at": {"type": "string", "format": "date-time"},
+    "max_attempts": {"type": "integer", "minimum": 1, "maximum": 2},
+    "max_runtime_seconds": {"type": "integer", "minimum": 1, "maximum": 900},
+    "max_output_tokens": {"type": "integer", "minimum": 1, "maximum": 8000},
+    "output_mode": {"const": "advisory_only"},
+    "network_access": {"const": false},
+    "shell_access": {"const": false}
+  }
+}
