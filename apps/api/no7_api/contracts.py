@@ -48,6 +48,14 @@ def validate_trading_service_identity_policy(policy: dict[str, Any]) -> None:
     Draft202012Validator(schema, format_checker=FormatChecker()).validate(policy)
 
 
+def validate_trading_research_task(task: dict[str, Any]) -> None:
+    """Validate a Gold research task envelope without queuing or executing it."""
+    path = ROOT / "config" / "trading" / "research-task-v1.schema.json"
+    schema = json.loads(path.read_text(encoding="utf-8"))
+    Draft202012Validator.check_schema(schema)
+    Draft202012Validator(schema, format_checker=FormatChecker()).validate(task)
+
+
 def load_team_config(path: Path | None = None) -> dict[str, Any]:
     config_path = path or ROOT / "config" / "team.example.yaml"
     try:

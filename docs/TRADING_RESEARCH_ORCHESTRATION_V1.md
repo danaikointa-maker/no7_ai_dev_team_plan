@@ -7,7 +7,9 @@ different identities, queues, storage permissions, event streams, and quotas.
 
 ## Work item
 
-`config/trading/research-task-v1.schema.json` defines a strict task envelope. A task
+`config/trading/research-task-v1.schema.json` defines a strict task envelope; the
+offline helper `no7_api.contracts.validate_trading_research_task()` validates it
+without queueing or executing work. A task
 names one tenant/project/trading-workspace binding, one approved Gold officer, one
 task type, and one source snapshot ID. Free-form prompts, repository paths, shell
 commands, credentials, broker commands, order fields, and risk overrides are not
