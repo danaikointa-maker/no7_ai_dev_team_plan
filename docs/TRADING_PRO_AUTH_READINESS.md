@@ -4,6 +4,8 @@
 
 > Operator selection: **Keycloak + Vault PKI**, with **default** as the target Trading Pro workspace. The policy remains disabled; the deployment URL/realm, Vault PKI mount/role, certificate rotation owner, and concrete tenant/project/workspace/broker IDs are not configured. The target label `default` is not an authorization binding.
 
+> Cross-repository contract: Ai-Trading-Pro [draft PR #34](https://github.com/danaikointa-maker/Ai-Trading-Pro/pull/34) records the matching exact GET route/scope proposal. It is documentation only; the current API still has no service-token verifier or machine-route enforcement.
+
 ## Current API authentication observed
 
 The current API authenticates **human Trading Pro accounts**, not machine clients:
