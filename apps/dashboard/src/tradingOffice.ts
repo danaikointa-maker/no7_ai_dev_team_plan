@@ -1,4 +1,4 @@
-import syntheticFixture from '../../../examples/trading-office-v1/events.synthetic.json'
+import syntheticFixture from '../../../examples/trading-office-v1/events.synthetic.json' with { type: 'json' }
 
 /**
  * Read-only frontend projection of Gold Agent task events.
