@@ -30,6 +30,7 @@ from pydantic import (
 MAX_RESPONSE_BYTES = 1_048_576
 SYMBOL_PATTERN = re.compile(r"^[A-Za-z0-9_.-]{1,32}$")
 BEARER_TOKEN_PATTERN = re.compile(r"^[A-Za-z0-9._~+/-]+=*$")
+TRADING_IDENTIFIER_PATTERN = re.compile(r"^[A-Za-z0-9._:-]{1,128}$")
 TIMEFRAMES = frozenset({"M1", "M5", "M15", "M30", "H1", "H4", "D1"})
 PUBLIC_HEALTH = "/api/system/health"
 READ_ROUTES = frozenset(
@@ -143,7 +144,7 @@ class CandleSnapshot(BaseModel):
 
     symbol: str
     timeframe: str
-    broker_id: str | None = None
+    broker_id: str | None = Field(default=None, pattern=TRADING_IDENTIFIER_PATTERN.pattern)
     candles: list[Candle] = Field(min_length=1, max_length=2000)
     ticker: Tick
     spec: CandleSymbolSpec | None = None
@@ -176,7 +177,7 @@ class MarketSymbolsSnapshot(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    broker_id: str = Field(min_length=1, max_length=128)
+    broker_id: str = Field(pattern=TRADING_IDENTIFIER_PATTERN.pattern)
     symbols: list[MarketSymbol] = Field(min_length=1, max_length=512)
 
     @model_validator(mode="after")
@@ -303,6 +304,40 @@ class TradingReadOnlyClient:
             raise TradingReadError("trading_contract_mismatch") from exc
         return snapshot.model_dump()
 
+    @staticmethod
+    def _validate_expected_broker_id(expected_broker_id: str) -> None:
+        if not isinstance(expected_broker_id, str) or not TRADING_IDENTIFIER_PATTERN.fullmatch(
+            expected_broker_id
+        ):
+            raise TradingReadError("trading_broker_binding_invalid")
+
+    def _bound_symbol_metadata(
+        self, *, expected_broker_id: str, symbol: str
+    ) -> tuple[MarketSymbolsSnapshot, MarketSymbol]:
+        self._validate_expected_broker_id(expected_broker_id)
+        before = MarketSymbolsSnapshot.model_validate(self.symbols())
+        if before.broker_id != expected_broker_id:
+            raise TradingReadError("trading_broker_mismatch")
+        symbol_spec = next((item for item in before.symbols if item.symbol == symbol), None)
+        if symbol_spec is None:
+            raise TradingReadError("trading_symbol_unavailable")
+        return before, symbol_spec
+
+    def _confirm_bound_symbol_metadata(
+        self,
+        *,
+        expected_broker_id: str,
+        before: MarketSymbolsSnapshot,
+        symbol: str,
+        symbol_spec: MarketSymbol,
+    ) -> None:
+        after = MarketSymbolsSnapshot.model_validate(self.symbols())
+        if after.broker_id != expected_broker_id or after.broker_id != before.broker_id:
+            raise TradingReadError("trading_broker_changed")
+        after_spec = next((item for item in after.symbols if item.symbol == symbol), None)
+        if after_spec != symbol_spec:
+            raise TradingReadError("trading_symbol_spec_changed")
+
     def candles(
         self, symbol: str = "XAUUSD", timeframe: str = "M5", limit: int = 400
     ) -> CandleSnapshot:
@@ -344,14 +379,6 @@ class TradingReadOnlyClient:
         metadata on both sides of the candle request, reject a broker switch,
         and compare the returned candle specification to the same-symbol entry.
         """
-        if (
-            not isinstance(expected_broker_id, str)
-            or not expected_broker_id.strip()
-            or expected_broker_id != expected_broker_id.strip()
-            or len(expected_broker_id) > 128
-            or any(ord(char) < 32 or ord(char) == 127 for char in expected_broker_id)
-        ):
-            raise TradingReadError("trading_broker_binding_invalid")
         if not SYMBOL_PATTERN.fullmatch(symbol):
             raise TradingReadError("trading_symbol_invalid")
         if timeframe not in TIMEFRAMES:
@@ -359,12 +386,9 @@ class TradingReadOnlyClient:
         if isinstance(limit, bool) or not isinstance(limit, int) or not 20 <= limit <= 2000:
             raise TradingReadError("trading_limit_invalid")
 
-        before = MarketSymbolsSnapshot.model_validate(self.symbols())
-        if before.broker_id != expected_broker_id:
-            raise TradingReadError("trading_broker_mismatch")
-        symbol_spec = next((item for item in before.symbols if item.symbol == symbol), None)
-        if symbol_spec is None:
-            raise TradingReadError("trading_symbol_unavailable")
+        before, symbol_spec = self._bound_symbol_metadata(
+            expected_broker_id=expected_broker_id, symbol=symbol
+        )
 
         snapshot = self.candles(symbol=symbol, timeframe=timeframe, limit=limit)
         if snapshot.spec is None:
@@ -387,12 +411,12 @@ class TradingReadOnlyClient:
         ):
             raise TradingReadError("trading_symbol_spec_mismatch")
 
-        after = MarketSymbolsSnapshot.model_validate(self.symbols())
-        if after.broker_id != expected_broker_id or after.broker_id != before.broker_id:
-            raise TradingReadError("trading_broker_changed")
-        after_spec = next((item for item in after.symbols if item.symbol == symbol), None)
-        if after_spec != symbol_spec:
-            raise TradingReadError("trading_symbol_spec_changed")
+        self._confirm_bound_symbol_metadata(
+            expected_broker_id=expected_broker_id,
+            before=before,
+            symbol=symbol,
+            symbol_spec=symbol_spec,
+        )
         return snapshot.model_copy(update={"broker_id": expected_broker_id})
 
     def ticker(self, symbol: str = "XAUUSD") -> TickerSnapshot:
@@ -405,6 +429,24 @@ class TradingReadOnlyClient:
             raise TradingReadError("trading_contract_mismatch") from exc
         if not snapshot.tick.valid_quote():
             raise TradingReadError("trading_quote_invalid")
+        return snapshot
+
+    def bound_ticker(
+        self, *, expected_broker_id: str, symbol: str = "XAUUSD"
+    ) -> TickerSnapshot:
+        """Read a quote bracketed by stable symbol metadata for one broker."""
+        if not SYMBOL_PATTERN.fullmatch(symbol):
+            raise TradingReadError("trading_symbol_invalid")
+        before, symbol_spec = self._bound_symbol_metadata(
+            expected_broker_id=expected_broker_id, symbol=symbol
+        )
+        snapshot = self.ticker(symbol)
+        self._confirm_bound_symbol_metadata(
+            expected_broker_id=expected_broker_id,
+            before=before,
+            symbol=symbol,
+            symbol_spec=symbol_spec,
+        )
         return snapshot
 
     def analysis(self, symbol: str = "XAUUSD") -> dict[str, Any]:
@@ -449,3 +491,28 @@ class TradingReadOnlyClient:
             for field in ANALYSIS_RESPONSE_FIELDS
             if field in payload
         }
+
+    def bound_analysis(
+        self, *, expected_broker_id: str, symbol: str = "XAUUSD"
+    ) -> dict[str, Any]:
+        """Read an analysis result only when it names the bound broker and symbol."""
+        if not SYMBOL_PATTERN.fullmatch(symbol):
+            raise TradingReadError("trading_symbol_invalid")
+        before, symbol_spec = self._bound_symbol_metadata(
+            expected_broker_id=expected_broker_id, symbol=symbol
+        )
+        result = self.analysis(symbol)
+        snapshot = result.get("snapshot")
+        if not isinstance(snapshot, dict) or snapshot.get("symbol") != symbol:
+            raise TradingReadError("trading_contract_mismatch")
+        if snapshot.get("broker_id") != expected_broker_id:
+            raise TradingReadError("trading_broker_mismatch")
+        if snapshot.get("timeframe") not in TIMEFRAMES:
+            raise TradingReadError("trading_contract_mismatch")
+        self._confirm_bound_symbol_metadata(
+            expected_broker_id=expected_broker_id,
+            before=before,
+            symbol=symbol,
+            symbol_spec=symbol_spec,
+        )
+        return result
