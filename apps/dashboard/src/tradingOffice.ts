@@ -16,7 +16,8 @@ export const GOLD_AGENTS = [
 ] as const
 
 export type AgentId = (typeof GOLD_AGENTS)[number]['id']
-export type AgentStatus = 'queued' | 'analyzing' | 'review_required' | 'completed' | 'failed' | 'offline'
+export type TaskEventStatus = 'queued' | 'analyzing' | 'review_required' | 'completed' | 'failed' | 'cancelled'
+export type AgentStatus = TaskEventStatus | 'offline'
 export type OfficeFreshness = 'recent' | 'stale' | 'no_events'
 
 export type OfficeScope = {
@@ -34,7 +35,7 @@ export type TaskStateEvent = OfficeScope & {
   agent_id: AgentId
   seq: number
   occurred_at: string
-  status: AgentStatus
+  status: TaskEventStatus
   symbol?: string
   timeframe?: string
   source_snapshot_id?: string
@@ -51,8 +52,8 @@ export type OfficeCard = {
 }
 
 const agentIds = new Set<string>(GOLD_AGENTS.map((agent) => agent.id))
-const validStatuses = new Set<AgentStatus>([
-  'queued', 'analyzing', 'review_required', 'completed', 'failed', 'offline',
+const validEventStatuses = new Set<TaskEventStatus>([
+  'queued', 'analyzing', 'review_required', 'completed', 'failed', 'cancelled',
 ])
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -82,7 +83,7 @@ function checkedEvent(value: unknown): { event: TaskStateEvent; time: number } {
     typeof value.run_id !== 'string' || !value.run_id || value.run_id.length > 128 ||
     typeof value.agent_id !== 'string' || !agentIds.has(value.agent_id) ||
     typeof value.seq !== 'number' || !Number.isSafeInteger(value.seq) || value.seq < 0 ||
-    typeof value.status !== 'string' || !validStatuses.has(value.status as AgentStatus) ||
+    typeof value.status !== 'string' || !validEventStatuses.has(value.status as TaskEventStatus) ||
     typeof value.occurred_at !== 'string' ||
     !/(Z|[+-]\d{2}:\d{2})$/.test(value.occurred_at)
   ) throw new Error('office_event_invalid')

@@ -35,7 +35,7 @@ class _TaskEvent(BaseModel):
     agent_id: str
     seq: int
     occurred_at: str
-    status: Literal["queued", "analyzing", "review_required", "completed", "failed", "offline"]
+    status: Literal["queued", "analyzing", "review_required", "completed", "failed", "cancelled"]
     symbol: str | None = None
     timeframe: str | None = None
     source_snapshot_id: str | None = None
@@ -46,7 +46,7 @@ class OfficeAgentCard(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     agent_id: str
-    status: Literal["queued", "analyzing", "review_required", "completed", "failed", "offline"]
+    status: Literal["queued", "analyzing", "review_required", "completed", "failed", "cancelled", "offline"]
     freshness: Literal["recent", "stale", "no_events"]
     task_id: str | None = None
     run_id: str | None = None

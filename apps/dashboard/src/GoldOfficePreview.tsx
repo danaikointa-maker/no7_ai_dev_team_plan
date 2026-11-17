@@ -15,6 +15,7 @@ const statusLabels: Record<string, string> = {
   review_required: 'REVIEW',
   completed: 'COMPLETE',
   failed: 'FAILED',
+  cancelled: 'CANCELLED',
   offline: 'OFFLINE',
 }
 

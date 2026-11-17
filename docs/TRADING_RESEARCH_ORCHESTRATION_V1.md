@@ -16,6 +16,11 @@ commands, credentials, broker commands, order fields, and risk overrides are not
 accepted. The output is advisory and must use the existing
 `trading.insight.proposed.v1` contract.
 
+The task-state event contract records `queued`, `analyzing`, `review_required`,
+`completed`, `failed` or `cancelled`. `offline` is a Virtual Office projection for an
+agent with no event; it is not a persisted task state and must never be accepted as an
+event.
+
 `examples/trading/research-task-v1.synthetic.json` demonstrates the envelope; its
 tenant, workspace and snapshot identifiers do not refer to a real deployment.
 

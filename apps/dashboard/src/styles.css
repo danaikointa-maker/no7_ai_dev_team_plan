@@ -120,6 +120,8 @@
 .gold-agent-state.status-review_required i { background:#edc981; }
 .gold-agent-state.status-completed { color:#98dfbc; border-color:rgba(109,205,159,.3); }
 .gold-agent-state.status-completed i { background:#98dfbc; }
+.gold-agent-state.status-cancelled { color:#e7a0a3; border-color:rgba(226,123,133,.32); }
+.gold-agent-state.status-cancelled i { background:#e7a0a3; }
 .gold-agent-details { padding:17px; min-height:450px; }
 .gold-agent-detail-head { display:flex; align-items:center; gap:12px; margin:23px 0 13px; }
 .gold-agent-detail-head div { display:grid; gap:5px; }
