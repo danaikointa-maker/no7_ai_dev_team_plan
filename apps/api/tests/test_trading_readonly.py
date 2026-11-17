@@ -2,6 +2,7 @@
 
 No connection to VM100, MT5, broker, or trading process is made by these tests.
 """
+
 from __future__ import annotations
 
 import urllib.error
@@ -54,8 +55,13 @@ def test_health_is_anonymous_but_protected_reads_require_token():
 
 def test_no_mutating_or_arbitrary_route_exists():
     c, calls = client()
-    for path in ("/api/trading/order", "/api/trading/close", "/api/trading/mode",
-                 "/api/forecast/train", "/api/trading/../../order"):
+    for path in (
+        "/api/trading/order",
+        "/api/trading/close",
+        "/api/trading/mode",
+        "/api/forecast/train",
+        "/api/trading/../../order",
+    ):
         with pytest.raises(TradingReadError, match="trading_route_denied"):
             c._read(path)
     assert not hasattr(c, "order")
@@ -64,20 +70,29 @@ def test_no_mutating_or_arbitrary_route_exists():
 
 
 def test_candles_contract_matches_trading_pro_and_uses_get():
-    c, calls = client(response={"symbol": "XAUUSD", "timeframe": "M15", "candles": [BAR],
-                                "ticker": {"bid": 2451.0}})
+    c, calls = client(
+        response={
+            "symbol": "XAUUSD",
+            "timeframe": "M15",
+            "candles": [BAR],
+            "ticker": {"bid": 2451.0},
+        }
+    )
     snapshot = c.candles("XAUUSD", "M15", 100)
     assert snapshot.candles[0].c == 2451.5
     assert calls[0][0].endswith("/api/market/candles?symbol=XAUUSD&timeframe=M15&limit=100")
     assert calls[0][1]["Authorization"] == "Bearer test-only"
 
 
-@pytest.mark.parametrize("symbol,timeframe,limit", [
-    ("../../api/trading/order", "M5", 20),
-    ("XAUUSD", "BAD", 20),
-    ("XAUUSD", "M5", 2001),
-    ("XAUUSD", "M5", True),
-])
+@pytest.mark.parametrize(
+    "symbol,timeframe,limit",
+    [
+        ("../../api/trading/order", "M5", 20),
+        ("XAUUSD", "BAD", 20),
+        ("XAUUSD", "M5", 2001),
+        ("XAUUSD", "M5", True),
+    ],
+)
 def test_invalid_candle_requests_do_not_hit_transport(symbol, timeframe, limit):
     c, calls = client()
     with pytest.raises(TradingReadError):
@@ -86,25 +101,33 @@ def test_invalid_candle_requests_do_not_hit_transport(symbol, timeframe, limit):
 
 
 def test_reject_candles_with_invalid_shape_or_invalid_prices():
-    for bad_bar in ({"t": 1, "open": 1}, {**BAR, "l": 2500},
-                    {**BAR, "c": float("nan")}, {**BAR, "v": -1}):
-        c, _ = client(response={"symbol": "XAUUSD", "timeframe": "M5",
-                                "candles": [bad_bar], "ticker": {}})
+    for bad_bar in (
+        {"t": 1, "open": 1},
+        {**BAR, "l": 2500},
+        {**BAR, "c": float("nan")},
+        {**BAR, "v": -1},
+    ):
+        c, _ = client(
+            response={"symbol": "XAUUSD", "timeframe": "M5", "candles": [bad_bar], "ticker": {}}
+        )
         with pytest.raises(TradingReadError):
             c.candles()
 
 
 def test_candle_contract_rejects_wrong_symbol_or_missing_candles():
-    for payload in ({"symbol": "EURUSD", "timeframe": "M5", "candles": [BAR], "ticker": {}},
-                    {"symbol": "XAUUSD", "timeframe": "M5", "candles": [], "ticker": {}}):
+    for payload in (
+        {"symbol": "EURUSD", "timeframe": "M5", "candles": [BAR], "ticker": {}},
+        {"symbol": "XAUUSD", "timeframe": "M5", "candles": [], "ticker": {}},
+    ):
         c, _ = client(response=payload)
         with pytest.raises(TradingReadError, match="trading_contract_mismatch"):
             c.candles()
 
 
 def test_typed_analysis_requires_core_fields():
-    c, _ = client(response={"snapshot": {}, "structure_bias": "bullish",
-                            "supports": [], "resistances": []})
+    c, _ = client(
+        response={"snapshot": {}, "structure_bias": "bullish", "supports": [], "resistances": []}
+    )
     assert c.analysis()["structure_bias"] == "bullish"
     c2, _ = client(response={"snapshot": {}})
     with pytest.raises(TradingReadError, match="trading_contract_mismatch"):
@@ -122,8 +145,10 @@ def test_live_requires_live_frame():
 def test_transport_errors_are_non_sensitive():
     def boom(url, headers, timeout):
         raise RuntimeError("secret token=do-not-leak")
-    c = TradingReadOnlyClient(TradingReadConfig("https://trade.example", token="secret"),
-                              transport=boom)
+
+    c = TradingReadOnlyClient(
+        TradingReadConfig("https://trade.example", token="secret"), transport=boom
+    )
     with pytest.raises(TradingReadError, match="^trading_upstream_unavailable$") as err:
         c.live()
     assert "secret" not in str(err.value)
@@ -133,6 +158,7 @@ def test_redirect_is_not_followed():
     class RedirectOpener:
         def open(self, req, timeout):
             raise urllib.error.HTTPError(req.full_url, 302, "redirect", {}, None)
+
     with patch("urllib.request.build_opener", return_value=RedirectOpener()):
         with pytest.raises(TradingReadError, match="trading_upstream_unavailable"):
             _get_json("https://trading.example/api/trading/live", {}, 1)
@@ -142,10 +168,13 @@ def test_response_size_is_bounded():
     class Response:
         status = 200
         headers = {}
+
         def __enter__(self):
             return self
+
         def __exit__(self, *args):
             return None
+
         def read(self, limit):
             assert limit == MAX_RESPONSE_BYTES + 1
             return b"x" * (MAX_RESPONSE_BYTES + 1)
