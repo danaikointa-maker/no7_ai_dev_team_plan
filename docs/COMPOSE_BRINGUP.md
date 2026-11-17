@@ -88,7 +88,10 @@ Run everything from the repository root on the VM. Nothing here belongs on the P
   the dashboard never starts against an API that has not answered readiness yet.
 
 - Addresses inside the network: `api` gets `NO7_REDIS_URL: redis://redis:6379/0`, and `dashboard` gets
-  `VITE_API_PROXY_TARGET: http://api:8000`. `api` reads its team config from
+  `VITE_API_PROXY_TARGET: http://api:8000`. The dashboard also accepts optional
+  `VITE_TRADING_PRO_URL` from `.env`; leave it blank to hide the Trading Floor link, or set only an
+  approved HTTPS origin (localhost HTTP is allowed for local development). The link opens the existing
+  Trading Pro UI in a new tab and carries no token or API credentials. `api` reads its team config from
   `NO7_CONFIG_PATH: /app/config/team.example.yaml` — the example file shipped in the image, never a real
   team file; mounting one is a deliberate change, not a default.
 
