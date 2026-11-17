@@ -7,7 +7,7 @@ from no7_api.trading_chart_view import (
     TradingWorkspaceBinding,
     build_chart_view,
 )
-from no7_api.trading_readonly import CandleSnapshot, TradingReadError
+from no7_api.trading_readonly import CandleSnapshot, Tick, TradingReadError
 
 NOW = 1_700_000_900
 BAR = {"t": NOW - 300, "o": 2450.0, "h": 2455.0, "l": 2447.0, "c": 2452.5, "v": 12.0}
@@ -45,7 +45,9 @@ def test_normalized_bar_uses_real_trading_pro_short_keys():
 
 def test_scope_is_explicit_not_taken_from_upstream_ticker():
     payload = snapshot(BAR)
-    payload.ticker["tenant_id"] = "other-tenant"
+    payload.ticker = Tick.model_validate(
+        {**payload.ticker.model_dump(), "tenant_id": "other-tenant"}
+    )
     view = build_chart_view(payload, binding=binding(), observed_at=NOW)
     assert view.tenant_id == "tenant-a"
     assert view.project_id == "project-a"
