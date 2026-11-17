@@ -90,9 +90,7 @@ def validate_trading_snapshot_fixture(manifest: dict[str, Any]) -> None:
         raise ValueError("synthetic snapshot artifact digest mismatch")
 
 
-def validate_trading_snapshot_reference(
-    record: dict[str, Any], manifest: dict[str, Any]
-) -> None:
+def validate_trading_snapshot_reference(record: dict[str, Any], manifest: dict[str, Any]) -> None:
     """Require a task or insight to identify the exact scoped snapshot artifact."""
     validate_trading_snapshot_fixture(manifest)
     source = manifest["source"]
