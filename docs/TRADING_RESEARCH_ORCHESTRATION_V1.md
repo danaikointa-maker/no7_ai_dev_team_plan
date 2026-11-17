@@ -10,7 +10,8 @@ different identities, queues, storage permissions, event streams, and quotas.
 `config/trading/research-task-v1.schema.json` defines a strict task envelope; the
 offline helper `no7_api.contracts.validate_trading_research_task()` validates it
 without queueing or executing work. `validate_trading_snapshot_fixture()` checks the
-synthetic manifest and hashes the referenced repository artifact, while
+synthetic manifest, hashes the referenced repository artifact, and compares its
+symbol, timeframe, broker, candle count/window and capture time with the pinned data, while
 `validate_trading_snapshot_reference()` requires a task or insight to match the
 manifest ID, digest and scope. A task
 names one tenant/project/trading-workspace binding, one approved Gold officer, one

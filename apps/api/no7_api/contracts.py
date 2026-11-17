@@ -85,9 +85,51 @@ def validate_trading_snapshot_fixture(manifest: dict[str, Any]) -> None:
         raise ValueError("synthetic snapshot artifact must stay under examples") from error
     if not artifact_path.is_file():
         raise ValueError("synthetic snapshot artifact does not exist")
-    actual_digest = hashlib.sha256(artifact_path.read_bytes()).hexdigest()
+    artifact_bytes = artifact_path.read_bytes()
+    actual_digest = hashlib.sha256(artifact_bytes).hexdigest()
     if actual_digest != source["sha256"]:
         raise ValueError("synthetic snapshot artifact digest mismatch")
+
+    try:
+        bundle = json.loads(artifact_bytes)
+    except (UnicodeDecodeError, json.JSONDecodeError) as error:
+        raise ValueError("synthetic snapshot artifact is not valid JSON") from error
+    snapshot_data = bundle.get(fragment or "market_candles") if isinstance(bundle, dict) else None
+    if not isinstance(snapshot_data, dict):
+        raise ValueError("synthetic snapshot response is missing its candle data")
+    if (
+        snapshot_data.get("symbol") != manifest["symbol"]
+        or snapshot_data.get("timeframe") != manifest["timeframe"]
+    ):
+        raise ValueError("synthetic snapshot symbol or timeframe does not match artifact")
+    symbols_data = bundle.get("market_symbols")
+    if not isinstance(symbols_data, dict) or symbols_data.get("broker_id") != manifest["broker_id"]:
+        raise ValueError("synthetic snapshot broker does not match artifact")
+
+    candles = snapshot_data.get("candles")
+    if not isinstance(candles, list) or not candles:
+        raise ValueError("synthetic snapshot artifact has no candles")
+    timestamps = [candle.get("t") for candle in candles if isinstance(candle, dict)]
+    if len(timestamps) != len(candles) or any(
+        isinstance(timestamp, bool) or not isinstance(timestamp, int) for timestamp in timestamps
+    ):
+        raise ValueError("synthetic snapshot candle timestamps are invalid")
+    if timestamps != sorted(set(timestamps)):
+        raise ValueError("synthetic snapshot candle timestamps are not strictly increasing")
+    data_window = manifest["data_window"]
+    if (
+        len(candles) != data_window["candle_count"]
+        or timestamps[0] != data_window["first_candle_epoch_seconds"]
+        or timestamps[-1] != data_window["last_candle_epoch_seconds"]
+    ):
+        raise ValueError("synthetic snapshot data window does not match artifact")
+    ticker = snapshot_data.get("ticker")
+    ticker_time = ticker.get("t") if isinstance(ticker, dict) else None
+    if isinstance(ticker_time, bool) or not isinstance(ticker_time, (int, float)):
+        raise ValueError("synthetic snapshot ticker timestamp is invalid")
+    snapshot_time = datetime.fromisoformat(manifest["captured_at"].replace("Z", "+00:00"))
+    if int(snapshot_time.timestamp()) != int(ticker_time):
+        raise ValueError("synthetic snapshot capture time does not match artifact")
 
 
 def validate_trading_snapshot_reference(record: dict[str, Any], manifest: dict[str, Any]) -> None:
