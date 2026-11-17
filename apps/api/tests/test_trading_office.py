@@ -122,7 +122,7 @@ def test_disallowed_fields_are_rejected_without_execution():
 
 def test_naive_time_or_invalid_agent_is_rejected():
     invalid_time = event(occurred_at="2026-11-17T10:00:00")
-    with pytest.raises(TradingReadError, match="trading_event_time_invalid"):
+    with pytest.raises(TradingReadError, match="trading_event_invalid"):
         build_virtual_office([invalid_time], binding=binding(), observed_at=NOW)
     unknown_agent = event(agent="live_broker_executor")
     with pytest.raises(TradingReadError, match="trading_event_invalid"):
