@@ -2,6 +2,8 @@
 
 > Assessment date: 2026-11-18. Read-only review of the separate local `Ai-Trading-Pro` checkout at `0e30a5724659e54a6b8a8aecae1451ed79c22585`. No files in that checkout were changed by this review.
 
+> Operator selection: **Keycloak + Vault PKI**, with **default** as the target Trading Pro workspace. The policy remains disabled; the deployment URL/realm, Vault PKI mount/role, certificate rotation owner, and concrete tenant/project/workspace/broker IDs are not configured. The target label `default` is not an authorization binding.
+
 ## Current API authentication observed
 
 The current API authenticates **human Trading Pro accounts**, not machine clients:
@@ -19,9 +21,11 @@ The initial Dev Team client had also exposed `/api/trading/live` and `/api/tradi
 
 [`examples/trading-api-v1/README.md`](../examples/trading-api-v1/README.md) documents explicitly synthetic response-shape fixtures. They help exercise offline DTO assumptions but are not recorded from a deployment and do not establish runtime compatibility. Replace or supplement them with sanitized, operator-approved Trading Pro responses before live connectivity.
 
-## Target contract before live requests
+## Selected provider plan and remaining proof
 
-The disabled proposal in `config/trading/service-identity.example.json` is a target contract, not a claim that either runtime supports it. If the operator selects an authorization server that supports OAuth client credentials and RFC 8705, the first integration should use:
+The disabled proposal in `config/trading/service-identity.example.json` records the selected products without inventing deployment URLs or credentials. The [Keycloak 26.7.5 server administration guide](https://www.keycloak.org/docs/26.7.5/server_admin/index.html) documents service-account client credentials, X.509 client authentication, and OAuth mTLS certificate-bound tokens. Its certificate-bound-token section describes authorization-code/hybrid token-request examples; therefore, **client-credentials plus certificate-bound access-token behavior must be proven against the selected Keycloak version** before relying on RFC 8705. Vault's [PKI engine](https://developer.hashicorp.com/vault/docs/secrets/pki) issues dynamic X.509 certificates, supports short-lived certificates, and documents [certificate rotation](https://developer.hashicorp.com/vault/docs/secrets/pki/rotation-primitives).
+
+Subject to that proof, the first integration target is:
 
 1. A dedicated machine principal per trading workspace, authenticated by mTLS and issued a certificate-bound token with audience `ai-trading-pro-read`, a maximum five-minute lifetime, and only `market:read` plus `analysis:read`.
 2. A Trading Pro server-side allowlist binding that principal to exactly one tenant/project/trading workspace and the allowed scopes. Reject missing, inactive, wildcard and ambiguous bindings. Resolve the workspace from the authenticated principal, never from a caller-supplied tenant header.
@@ -42,4 +46,4 @@ P2 stays blocked until both repositories have separate reviewed changes and thes
 - logs, error responses and task events contain no token, private-key material or certificate secret;
 - contract tests use sanitized fixtures; no broker, MT5 or live order is used as an authentication test.
 
-The implementation must stay disabled until the operator confirms the authorization-server product/issuer, token endpoint, certificate provisioning/rotation owner and the first approved trading workspace. Those values are intentionally absent from this repository.
+The implementation must stay disabled until the operator provisions the Keycloak endpoint/realm and Vault PKI mount/role, assigns a certificate rotation owner, proves the client-credentials mTLS/certificate-binding flow, and supplies the concrete default workspace mapping (`tenant_id`, `project_id`, `trading_workspace_id`, `broker_id`). These deployment values and IDs are intentionally absent from this repository.

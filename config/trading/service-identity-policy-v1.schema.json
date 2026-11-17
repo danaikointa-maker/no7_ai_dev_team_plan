@@ -5,7 +5,7 @@
   "description": "Disabled-by-default contract for a future machine identity. Contains no credentials and grants no live access.",
   "type": "object",
   "additionalProperties": false,
-  "required": ["schema_version", "enabled", "oauth", "authorization", "transport"],
+  "required": ["schema_version", "enabled", "oauth", "authorization", "transport", "provider_plan"],
   "properties": {
     "schema_version": {"const": 1},
     "enabled": {"const": false},
@@ -25,10 +25,25 @@
         "token_cache": {"const": "process_memory_only"}
       }
     },
+    "provider_plan": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["identity_provider", "certificate_issuer", "token_binding_verified_for_client_credentials", "deployment_endpoint", "realm", "pki_mount", "pki_role", "certificate_rotation_owner"],
+      "properties": {
+        "identity_provider": {"const": "keycloak"},
+        "certificate_issuer": {"const": "vault_pki"},
+        "token_binding_verified_for_client_credentials": {"type": "boolean"},
+        "deployment_endpoint": {"type": ["string", "null"]},
+        "realm": {"type": ["string", "null"]},
+        "pki_mount": {"type": ["string", "null"]},
+        "pki_role": {"type": ["string", "null"]},
+        "certificate_rotation_owner": {"type": ["string", "null"]}
+      }
+    },
     "authorization": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["requested_scopes", "forbidden_scopes", "route_scopes", "workspace_resolution", "deny_without_binding", "allow_wildcard", "tenant_headers", "workspace_bindings"],
+      "required": ["requested_scopes", "forbidden_scopes", "route_scopes", "workspace_resolution", "target_workspace", "deny_without_binding", "allow_wildcard", "tenant_headers", "workspace_bindings"],
       "properties": {
         "requested_scopes": {
           "type": "array",
@@ -56,6 +71,7 @@
           }
         },
         "workspace_resolution": {"const": "server_side_allowlist"},
+        "target_workspace": {"const": "default"},
         "deny_without_binding": {"const": true},
         "allow_wildcard": {"const": false},
         "tenant_headers": {"const": "forbidden"},

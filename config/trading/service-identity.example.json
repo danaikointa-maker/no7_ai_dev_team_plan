@@ -5,12 +5,22 @@
     "issuer": null,
     "token_endpoint": null,
     "grant_type": "client_credentials",
-    "client_id": "no7-ai-gold-research:workspace-template",
+    "client_id": "no7-ai-gold-research:default",
     "client_auth_method": "tls_client_auth",
     "audience": "ai-trading-pro-read",
     "max_token_lifetime_seconds": 300,
     "certificate_bound_access_token": true,
     "token_cache": "process_memory_only"
+  },
+  "provider_plan": {
+    "identity_provider": "keycloak",
+    "certificate_issuer": "vault_pki",
+    "token_binding_verified_for_client_credentials": false,
+    "deployment_endpoint": null,
+    "realm": null,
+    "pki_mount": null,
+    "pki_role": null,
+    "certificate_rotation_owner": null
   },
   "authorization": {
     "requested_scopes": ["market:read", "analysis:read"],
@@ -23,6 +33,7 @@
       "/api/analysis/{symbol}": "analysis:read"
     },
     "workspace_resolution": "server_side_allowlist",
+    "target_workspace": "default",
     "deny_without_binding": true,
     "allow_wildcard": false,
     "tenant_headers": "forbidden",
