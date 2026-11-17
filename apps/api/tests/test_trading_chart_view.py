@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import pytest
-
 from no7_api.trading_chart_view import (
     TradingWorkspaceBinding,
     build_chart_view,
