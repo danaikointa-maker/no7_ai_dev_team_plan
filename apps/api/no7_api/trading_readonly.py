@@ -40,6 +40,41 @@ READ_ROUTES = frozenset(
         "/api/analysis/{symbol}",
     }
 )
+ANALYSIS_RESPONSE_FIELDS = (
+    "snapshot",
+    "structure_bias",
+    "bias_confidence",
+    "alignment",
+    "alignment_notes",
+    "supports",
+    "resistances",
+)
+ANALYSIS_SNAPSHOT_FIELDS = frozenset(
+    {
+        "symbol",
+        "timeframe",
+        "broker_id",
+        "price",
+        "server_time",
+        "spec",
+        "trend",
+        "structure",
+        "swings",
+        "sr_flips",
+        "fibonacci_band",
+        "stochastic",
+        "zones",
+        "supports",
+        "resistances",
+        "regime",
+        "indicators",
+        "pivots",
+        "session_high",
+        "session_low",
+        "news_lockout",
+        "data_quality",
+    }
+)
 
 
 class TradingReadError(Exception):
@@ -287,4 +322,38 @@ class TradingReadOnlyClient:
         for field in ("snapshot", "structure_bias", "supports", "resistances"):
             if field not in payload:
                 raise TradingReadError("trading_contract_mismatch")
-        return payload
+        snapshot = payload["snapshot"]
+        if not isinstance(snapshot, dict):
+            raise TradingReadError("trading_contract_mismatch")
+        if snapshot.get("symbol", symbol) != symbol or not isinstance(
+            payload["structure_bias"], str
+        ):
+            raise TradingReadError("trading_contract_mismatch")
+        for field in ("supports", "resistances"):
+            if not isinstance(payload[field], list) or len(payload[field]) > 512:
+                raise TradingReadError("trading_contract_mismatch")
+        for field in ("bias_confidence", "alignment"):
+            value = payload.get(field)
+            if field in payload and (
+                isinstance(value, bool)
+                or not isinstance(value, (int, float))
+                or not math.isfinite(value)
+                or not 0 <= value <= 1
+            ):
+                raise TradingReadError("trading_contract_mismatch")
+        notes = payload.get("alignment_notes")
+        if notes is not None and (
+            not isinstance(notes, list)
+            or len(notes) > 64
+            or any(not isinstance(note, str) or len(note) > 500 for note in notes)
+        ):
+            raise TradingReadError("trading_contract_mismatch")
+        return {
+            field: (
+                {key: value for key, value in snapshot.items() if key in ANALYSIS_SNAPSHOT_FIELDS}
+                if field == "snapshot"
+                else payload[field]
+            )
+            for field in ANALYSIS_RESPONSE_FIELDS
+            if field in payload
+        }
