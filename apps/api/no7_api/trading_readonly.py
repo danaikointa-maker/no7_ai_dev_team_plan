@@ -179,7 +179,9 @@ class TradingReadOnlyClient:
             raise TradingReadError("trading_contract_mismatch")
         return payload
 
-    def candles(\n        self, symbol: str = "XAUUSD", timeframe: str = "M5", limit: int = 400\n    ) -> CandleSnapshot:
+    def candles(
+        self, symbol: str = "XAUUSD", timeframe: str = "M5", limit: int = 400
+    ) -> CandleSnapshot:
         if not SYMBOL_PATTERN.fullmatch(symbol):
             raise TradingReadError("trading_symbol_invalid")
         if timeframe not in TIMEFRAMES:
