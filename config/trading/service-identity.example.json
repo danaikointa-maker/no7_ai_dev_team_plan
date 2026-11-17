@@ -1,0 +1,37 @@
+{
+  "schema_version": 1,
+  "enabled": false,
+  "oauth": {
+    "issuer": null,
+    "token_endpoint": null,
+    "grant_type": "client_credentials",
+    "client_id": "no7-ai-gold-research:workspace-template",
+    "client_auth_method": "tls_client_auth",
+    "audience": "ai-trading-pro-read",
+    "max_token_lifetime_seconds": 300,
+    "certificate_bound_access_token": true,
+    "token_cache": "process_memory_only"
+  },
+  "authorization": {
+    "requested_scopes": ["market:read", "analysis:read"],
+    "forbidden_scopes": ["trade:write", "orders:execute", "risk:write", "account:write"],
+    "route_scopes": {
+      "/api/system/health": "public",
+      "/api/market/symbols": "market:read",
+      "/api/market/candles": "market:read",
+      "/api/market/ticker": "market:read",
+      "/api/analysis/{symbol}": "analysis:read"
+    },
+    "workspace_resolution": "server_side_allowlist",
+    "deny_without_binding": true,
+    "allow_wildcard": false,
+    "tenant_headers": "forbidden",
+    "workspace_bindings": []
+  },
+  "transport": {
+    "https_required": true,
+    "resource_mtls_required": true,
+    "credential_source": "secret_mount_not_configured",
+    "live_requests_enabled": false
+  }
+}

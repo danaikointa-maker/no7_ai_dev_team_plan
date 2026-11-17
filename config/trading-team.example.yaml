@@ -9,8 +9,11 @@ integration:
   execution_authority: trading_pro_only
   allowed_read_paths:
     - /api/system/health
+    - /api/market/symbols
     - /api/market/candles
+    - /api/market/ticker
     - /api/analysis/{symbol}
+  future_read_paths_require_new_scope_review:
     - /api/trading/live
     - /api/trading/performance
   forbidden_paths:
@@ -19,7 +22,30 @@ integration:
     - /api/trading/close-all
     - /api/trading/mode
   auth:
-    scheme: service_identity_pending_design
+    # Proposal only; no issuer/client credentials exist in this repo yet.
+    scheme: oauth2_client_credentials_mtls_proposed
+    client_id: no7-ai-gold-research:workspace-specific
+    issuer: pending_provider_selection
+    token_endpoint: pending_provider_selection
+    client_auth_method: tls_client_auth
+    audience: ai-trading-pro-read
+    token_ttl_seconds_max: 300
+    certificate_bound_access_token: true
+    token_cache: process_memory_only
+    requested_scopes: [market:read, analysis:read]
+    forbidden_scopes: [trade:write, orders:execute, risk:write, account:write]
+    route_scopes:
+      /api/system/health: public
+      /api/market/symbols: market:read
+      /api/market/candles: market:read
+      /api/market/ticker: market:read
+      /api/analysis/{symbol}: analysis:read
+    workspace_resolution: server_side_allowlist
+    max_workspaces_per_identity: 1
+    workspace_bindings: []
+    deny_without_binding: true
+    tenant_headers: forbidden
+    allow_wildcard_workspace: false
     cross_tenant_default: deny
   data:
     allow_live_broker_secrets: false
