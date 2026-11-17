@@ -115,6 +115,28 @@ class Tick(BaseModel):
         )
 
 
+class CandleSymbolSpec(BaseModel):
+    """Core contract fields included by Trading Pro's /api/market/candles route."""
+
+    model_config = ConfigDict(extra="allow")
+
+    symbol: str = Field(pattern=r"^[A-Za-z0-9_.-]{1,32}$")
+    digits: StrictInt = Field(ge=0, le=12)
+    point: FiniteFloat = Field(gt=0)
+    tick_size: FiniteFloat = Field(gt=0)
+    contract_size: FiniteFloat = Field(gt=0)
+    min_lot: FiniteFloat = Field(gt=0)
+    max_lot: FiniteFloat = Field(gt=0)
+    lot_step: FiniteFloat = Field(gt=0)
+    spread_typical_points: FiniteFloat = Field(ge=0)
+
+    @model_validator(mode="after")
+    def validate_lot_limits(self) -> CandleSymbolSpec:
+        if self.min_lot > self.max_lot or self.lot_step > self.max_lot:
+            raise ValueError("symbol lot limits are inconsistent")
+        return self
+
+
 class CandleSnapshot(BaseModel):
     model_config = ConfigDict(extra="allow")
 
@@ -122,6 +144,7 @@ class CandleSnapshot(BaseModel):
     timeframe: str
     candles: list[Candle] = Field(min_length=1, max_length=2000)
     ticker: Tick
+    spec: CandleSymbolSpec | None = None
 
 
 class TickerSnapshot(BaseModel):
@@ -296,6 +319,8 @@ class TradingReadOnlyClient:
         except ValidationError as exc:
             raise TradingReadError("trading_contract_mismatch") from exc
         if snapshot.symbol != symbol or snapshot.timeframe != timeframe:
+            raise TradingReadError("trading_contract_mismatch")
+        if snapshot.spec is not None and snapshot.spec.symbol != symbol:
             raise TradingReadError("trading_contract_mismatch")
         if not all(bar.valid_ohlc() for bar in snapshot.candles):
             raise TradingReadError("trading_candle_invalid")
