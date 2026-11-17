@@ -30,8 +30,9 @@ and analysis views. It adds the authenticated binding's tenant/project/workspace
 scope to each response and does not expose arbitrary routes or write operations. Its
 constructor does not authenticate or authorize a caller; only a server-side mapping
 resolved from the future service principal may create it. It validates observation
-timestamps before I/O and rejects quote/analysis timestamps more than 60 seconds in
-the future.
+timestamps from the server clock after I/O and rejects quote/analysis timestamps more
+than 60 seconds in the future. The optional clock injection is for internal
+deterministic composition only; request parameters must never supply `observed_at`.
 
 ## Selected provider plan and remaining proof
 

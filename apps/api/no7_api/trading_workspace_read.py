@@ -7,6 +7,9 @@ constructed from caller-supplied tenant or broker identifiers.
 
 from __future__ import annotations
 
+import math
+import time
+from collections.abc import Callable
 from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, FiniteFloat, StrictInt
@@ -56,19 +59,29 @@ class TradingWorkspaceReadOnlyService:
         client: TradingReadOnlyClient,
         *,
         binding: TradingWorkspaceBinding,
+        clock: Callable[[], float] | None = None,
     ) -> None:
         self.__client = client
         self.__binding = binding
+        self.__clock = clock if clock is not None else time.time
 
-    @staticmethod
-    def _validate_observed_at(observed_at: int) -> None:
-        if type(observed_at) is not int or observed_at <= 0:
+    def _observed_at(self) -> int:
+        now = self.__clock()
+        if (
+            isinstance(now, bool)
+            or not isinstance(now, (int, float))
+            or not math.isfinite(now)
+            or now <= 0
+        ):
             raise TradingReadError("trading_observation_time_invalid")
+        observed_at = int(now)
+        if observed_at <= 0:
+            raise TradingReadError("trading_observation_time_invalid")
+        return observed_at
 
     def chart(
         self,
         *,
-        observed_at: int,
         symbol: str = "XAUUSD",
         timeframe: str = "M5",
         limit: int = 400,
@@ -80,18 +93,19 @@ class TradingWorkspaceReadOnlyService:
             timeframe=timeframe,
             limit=limit,
         )
+        observed_at = self._observed_at()
         return build_bound_chart_view(
             snapshot,
             binding=self.__binding,
             observed_at=observed_at,
         )
 
-    def ticker(self, *, observed_at: int, symbol: str = "XAUUSD") -> ScopedTickerView:
-        self._validate_observed_at(observed_at)
+    def ticker(self, *, symbol: str = "XAUUSD") -> ScopedTickerView:
         quote = self.__client.bound_ticker(
             expected_broker_id=self.__binding.broker_id,
             symbol=symbol,
         )
+        observed_at = self._observed_at()
         if quote.source not in {"broker", "persisted"}:
             raise TradingReadError("trading_contract_mismatch")
         if quote.tick.t > observed_at + 60:
@@ -108,12 +122,12 @@ class TradingWorkspaceReadOnlyService:
             source=quote.source,
         )
 
-    def analysis(self, *, observed_at: int, symbol: str = "XAUUSD") -> ScopedAnalysisView:
-        self._validate_observed_at(observed_at)
+    def analysis(self, *, symbol: str = "XAUUSD") -> ScopedAnalysisView:
         payload = self.__client.bound_analysis(
             expected_broker_id=self.__binding.broker_id,
             symbol=symbol,
         )
+        observed_at = self._observed_at()
         snapshot = payload["snapshot"]
         server_time = snapshot.get("server_time")
         if type(server_time) is not int or server_time <= 0:
