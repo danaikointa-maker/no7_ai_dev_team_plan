@@ -3,8 +3,10 @@
 These fixtures document the response shapes used by the opt-in Dev Team read client.
 Every value is synthetic. The fixtures are **not** captured from a running Trading Pro
 instance and do not verify deployed behavior, authentication, tenant isolation, or MT5.
-Trading Pro source at the revision listed in `docs/TRADING_PRO_AUTH_READINESS.md` was
-used to align field names with its route implementations and shared models.
+The authoritative `TradeAi` source revision listed in
+`docs/TRADING_PRO_AUTH_READINESS.md` was used to align field names with its route
+implementations and shared models. The `Ai-Trading-Pro` mirror was at the same commit
+when this contract was reviewed.
 
 The Trading Desk preview imports the same synthetic candles from this fixture. Updating
 the example bars therefore updates both the offline API shape and dashboard chart; the

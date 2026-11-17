@@ -1,10 +1,10 @@
 # Trading Pro service identity readiness
 
-> Assessment date: 2026-11-18. Read-only review of the separate local `Ai-Trading-Pro` checkout at `0e30a5724659e54a6b8a8aecae1451ed79c22585`. No files in that checkout were changed by this review.
+> Assessment date: 2026-11-18. Read-only review of the authoritative `TradeAi` repository (`main`, `0e30a5724659e54a6b8a8aecae1451ed79c22585`). The separate local `Ai-Trading-Pro` checkout was at the same commit during review. No files in either Trading Pro checkout were changed by this review.
 
 > Operator selection: **Keycloak + Vault PKI**, with **default** as the target Trading Pro workspace. The policy remains disabled; the deployment URL/realm, Vault PKI mount/role, certificate rotation owner, and concrete tenant/project/workspace/broker IDs are not configured. The target label `default` is not an authorization binding.
 
-> Cross-repository contract: Ai-Trading-Pro [draft PR #34](https://github.com/danaikointa-maker/Ai-Trading-Pro/pull/34) records the matching exact GET route/scope proposal. It is documentation only; the current API still has no service-token verifier or machine-route enforcement.
+> Cross-repository contract: the `Ai-Trading-Pro` mirror [draft PR #34](https://github.com/danaikointa-maker/Ai-Trading-Pro/pull/34) records the matching exact GET route/scope proposal. It is documentation only; the authoritative `TradeAi` API still has no service-token verifier or machine-route enforcement.
 
 ## Current API authentication observed
 
