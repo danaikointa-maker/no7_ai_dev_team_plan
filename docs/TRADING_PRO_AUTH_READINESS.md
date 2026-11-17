@@ -13,6 +13,12 @@ The current API authenticates **human Trading Pro accounts**, not machine client
 
 These observations mean the proposed mTLS policy is **not yet implementable against the current Trading Pro API**. The GET-only Dev Team client can attach a bearer token, but it cannot turn a human JWT into a machine identity or make the Trading Pro API enforce service-specific scopes. Do not supply a human password/JWT, place any token in a URL, or enable the live client to work around this gap.
 
+## Additional read-route scope gap found in the Dev Team client
+
+A source review of `apps/api/no7_api/trading_readonly.py` found that the dormant GET-only client also exposes `/api/trading/live` and `/api/trading/performance`. These routes are authenticated with the same current human-user dependency in Trading Pro, but they are **not** in the disabled first-scope policy (`market:read` and `analysis:read`). The live response includes account, risk state, limits and positions; performance returns equity history, metrics and trade aggregates. They therefore need separate authorization decisions and must not be assumed covered by the market/analysis scopes. The client has no configured host or mounted route, so this is not an active connection, but it is a contract mismatch to resolve before live integration.
+
+The first live adapter should expose only the approved market and analysis routes. If portfolio or risk views are later needed, define separate scopes and a server-side route map in both repositories, review what fields may cross the boundary, and add scoped sanitized fixtures before implementing them. Do not treat “GET” alone as permission to expose account or risk data.
+
 ## Target contract before live requests
 
 The disabled proposal in `config/trading/service-identity.example.json` is a target contract, not a claim that either runtime supports it. If the operator selects an authorization server that supports OAuth client credentials and RFC 8705, the first integration should use:
