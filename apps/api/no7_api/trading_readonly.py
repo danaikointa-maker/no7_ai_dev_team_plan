@@ -6,8 +6,8 @@ It must never gain an arbitrary URL/path forwarding method or mutating HTTP verb
 from __future__ import annotations
 
 import ipaddress
-import math
 import json
+import math
 import re
 import urllib.error
 import urllib.parse
@@ -43,13 +43,13 @@ class Candle(BaseModel):
     t: int
     o: float
     h: float
-    l: float
+    low: float = Field(alias="l")
     c: float
     v: float
 
     def valid_ohlc(self) -> bool:
-        return (all(math.isfinite(value) for value in (self.o, self.h, self.l, self.c, self.v))
-                and self.l <= min(self.o, self.c) <= max(self.o, self.c) <= self.h
+        return (all(math.isfinite(value) for value in (self.o, self.h, self.low, self.c, self.v))
+                and self.low <= min(self.o, self.c) <= max(self.o, self.c) <= self.h
                 and self.v >= 0)
 
 
@@ -179,7 +179,7 @@ class TradingReadOnlyClient:
             raise TradingReadError("trading_contract_mismatch")
         return payload
 
-    def candles(self, symbol: str = "XAUUSD", timeframe: str = "M5", limit: int = 400) -> CandleSnapshot:
+    def candles(\n        self, symbol: str = "XAUUSD", timeframe: str = "M5", limit: int = 400\n    ) -> CandleSnapshot:
         if not SYMBOL_PATTERN.fullmatch(symbol):
             raise TradingReadError("trading_symbol_invalid")
         if timeframe not in TIMEFRAMES:
