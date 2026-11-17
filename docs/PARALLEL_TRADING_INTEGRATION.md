@@ -57,7 +57,7 @@ The unified Dashboard may compose these views through versioned APIs, but the se
 
 The initial machine-readable contracts are `config/trading/task-event-v1.schema.json` and `config/trading/insight-proposed-v1.schema.json`; synthetic examples live in `examples/trading-task-event-v1.json` and `examples/trading-insight-proposed-v1.json`. Task events carry a monotonic per-run sequence and an allowlisted office state. Insight proposals require a source snapshot and evidence. Both schemas reject unknown properties, so fields such as order tickets, lot size, execution commands and risk-limit overrides cannot be smuggled into these event shapes. The example snapshots and observations are synthetic and are not market data.
 
-These schemas define payload shape only. They do not imply that an event broker, agent worker, live API connection or dashboard consumer exists. Persisted events must additionally be authorized, tenant-scoped, timestamped by the service, and deduplicated by `event_id` before a future office view may consume them.
+These schemas define payload shape only. `no7_api.contracts.validate_trading_event()` validates an event against the bundled contract allowlist without network or runtime integration. They do not imply that an event broker, agent worker, live API connection or dashboard consumer exists. Persisted events must additionally be authorized, tenant-scoped, timestamped by the service, and deduplicated by `event_id` before a future office view may consume them.
 
 ## Two independent lanes under one future control plane
 
@@ -117,6 +117,8 @@ Ai-Trading-Pro/                               # SEPARATE REPOSITORY; unchanged
 | P5 | Trading research agents + virtual office | Paper/replay evidence, adversarial evaluation, task-state replay |
 | P6 | Dev coding automation via isolated worktrees | Independent CI, PR only, blocked direct-write/credential tests |
 | P7 | Demo evaluation and operational hardening | Real Demo/VM reconciliation, backup restore, risk gates, owner approval |
+
+**Current sequence:** the read-only client and offline chart projection exist as opt-in modules; v1 office/insight schemas and synthetic examples now define the event boundary. Next, implement and verify schema validation and a pure office-state projection from persisted task events. Then build the Trading Desk UI against synthetic fixtures, before any scoped service identity or live connectivity work. The separate Trading Pro auth contract and tenant mapping are prerequisites to P2 and must be reviewed on that repository before any live request is enabled.
 
 **Not in scope:** automated trading from LLM output, direct broker execution, changes to Trading Pro main, VM100 deployment, or unreviewed changes in an active VS Code workspace.
 

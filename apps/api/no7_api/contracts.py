@@ -15,6 +15,27 @@ def validate_event(event: dict[str, Any], schema_path: Path | None = None) -> No
     Draft202012Validator(schema, format_checker=FormatChecker()).validate(event)
 
 
+TRADING_EVENT_SCHEMAS = {
+    "task-state-v1": "task-event-v1.schema.json",
+    "insight-proposed-v1": "insight-proposed-v1.schema.json",
+}
+
+
+def validate_trading_event(event: dict[str, Any], contract: str) -> None:
+    """Validate an advisory trading event against a bundled, versioned contract.
+
+    This helper is offline and opt-in. It does not publish, persist, or execute
+    events, and the allowlist prevents callers from choosing arbitrary schema paths.
+    """
+    filename = TRADING_EVENT_SCHEMAS.get(contract)
+    if filename is None:
+        raise ValueError("unknown trading event contract")
+    path = ROOT / "config" / "trading" / filename
+    schema = json.loads(path.read_text(encoding="utf-8"))
+    Draft202012Validator.check_schema(schema)
+    Draft202012Validator(schema, format_checker=FormatChecker()).validate(event)
+
+
 def load_team_config(path: Path | None = None) -> dict[str, Any]:
     config_path = path or ROOT / "config" / "team.example.yaml"
     try:
