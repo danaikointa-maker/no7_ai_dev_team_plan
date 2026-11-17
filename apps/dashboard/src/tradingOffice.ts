@@ -57,7 +57,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return !!value && typeof value === 'object' && !Array.isArray(value)
 }
 
-function isScope(value: unknown): value is OfficeScope {
+function isScope(value: unknown): value is OfficeScope & Record<string, unknown> {
   if (!isRecord(value)) return false
   return ['tenant_id', 'project_id', 'trading_workspace_id'].every((key) => (
     typeof value[key] === 'string' && value[key].trim().length > 0 && value[key].length <= 128
