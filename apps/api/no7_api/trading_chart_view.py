@@ -88,6 +88,8 @@ def build_chart_view(
         raise TradingReadError("trading_timeframe_invalid")
     if not snapshot.symbol or len(snapshot.symbol) > 32:
         raise TradingReadError("trading_symbol_invalid")
+    if snapshot.broker_id is not None and snapshot.broker_id != binding.broker_id:
+        raise TradingReadError("trading_broker_mismatch")
 
     bars: list[ChartBar] = []
     previous: int | None = None

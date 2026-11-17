@@ -142,6 +142,7 @@ class CandleSnapshot(BaseModel):
 
     symbol: str
     timeframe: str
+    broker_id: str | None = None
     candles: list[Candle] = Field(min_length=1, max_length=2000)
     ticker: Tick
     spec: CandleSymbolSpec | None = None
@@ -327,6 +328,70 @@ class TradingReadOnlyClient:
         if not snapshot.ticker.valid_quote():
             raise TradingReadError("trading_quote_invalid")
         return snapshot
+
+    def market_snapshot(
+        self,
+        *,
+        expected_broker_id: str,
+        symbol: str = "XAUUSD",
+        timeframe: str = "M5",
+        limit: int = 400,
+    ) -> CandleSnapshot:
+        """Read and bind candle data to the broker selected by server-side policy.
+
+        Symbols and candles are separate Trading Pro routes. Read the broker
+        metadata on both sides of the candle request, reject a broker switch,
+        and compare the returned candle specification to the same-symbol entry.
+        """
+        if (
+            not isinstance(expected_broker_id, str)
+            or not expected_broker_id.strip()
+            or len(expected_broker_id) > 128
+            or any(char in expected_broker_id for char in "\r\n")
+        ):
+            raise TradingReadError("trading_broker_binding_invalid")
+        if not SYMBOL_PATTERN.fullmatch(symbol):
+            raise TradingReadError("trading_symbol_invalid")
+        if timeframe not in TIMEFRAMES:
+            raise TradingReadError("trading_timeframe_invalid")
+        if isinstance(limit, bool) or not isinstance(limit, int) or not 20 <= limit <= 2000:
+            raise TradingReadError("trading_limit_invalid")
+
+        before = MarketSymbolsSnapshot.model_validate(self.symbols())
+        if before.broker_id != expected_broker_id:
+            raise TradingReadError("trading_broker_mismatch")
+        symbol_spec = next((item for item in before.symbols if item.symbol == symbol), None)
+        if symbol_spec is None:
+            raise TradingReadError("trading_symbol_unavailable")
+
+        snapshot = self.candles(symbol=symbol, timeframe=timeframe, limit=limit)
+        if snapshot.spec is None:
+            raise TradingReadError("trading_contract_mismatch")
+        if (
+            snapshot.spec.digits != symbol_spec.digits
+            or not math.isclose(snapshot.spec.point, symbol_spec.point, rel_tol=0, abs_tol=1e-12)
+            or not math.isclose(
+                snapshot.spec.contract_size,
+                symbol_spec.contract_size,
+                rel_tol=0,
+                abs_tol=1e-9,
+            )
+            or not math.isclose(
+                snapshot.spec.spread_typical_points,
+                symbol_spec.spread_typical_points,
+                rel_tol=0,
+                abs_tol=1e-9,
+            )
+        ):
+            raise TradingReadError("trading_symbol_spec_mismatch")
+
+        after = MarketSymbolsSnapshot.model_validate(self.symbols())
+        if after.broker_id != expected_broker_id or after.broker_id != before.broker_id:
+            raise TradingReadError("trading_broker_changed")
+        after_spec = next((item for item in after.symbols if item.symbol == symbol), None)
+        if after_spec != symbol_spec:
+            raise TradingReadError("trading_symbol_spec_changed")
+        return snapshot.model_copy(update={"broker_id": expected_broker_id})
 
     def ticker(self, symbol: str = "XAUUSD") -> TickerSnapshot:
         if not SYMBOL_PATTERN.fullmatch(symbol):
