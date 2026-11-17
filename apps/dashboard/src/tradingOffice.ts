@@ -71,6 +71,7 @@ const validEventDetails = new Set<TaskEventDetail>([
   'Analysis failed', 'Analysis cancelled', 'Source snapshot unavailable',
   'Source snapshot invalid', 'Upstream provider unavailable', 'Research budget exhausted',
 ])
+const identifierPattern = /^[A-Za-z0-9._:-]{1,128}$/
 const taskStatusTransitions: Record<TaskEventStatus, readonly TaskEventStatus[]> = {
   queued: ['analyzing', 'failed', 'cancelled'],
   analyzing: ['review_required', 'completed', 'failed', 'cancelled'],
@@ -87,7 +88,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 function isScope(value: unknown): value is OfficeScope & Record<string, unknown> {
   if (!isRecord(value)) return false
   return ['tenant_id', 'project_id', 'trading_workspace_id'].every((key) => (
-    typeof value[key] === 'string' && value[key].trim().length > 0 && value[key].length <= 128
+    typeof value[key] === 'string' && identifierPattern.test(value[key])
   ))
 }
 
@@ -103,8 +104,8 @@ function checkedEvent(value: unknown): { event: TaskStateEvent; time: number } {
     value.event_type !== 'trading.agent_task.state_changed' ||
     value.schema_version !== 1 ||
     typeof value.event_id !== 'string' || !/^[0-9a-f-]{36}$/i.test(value.event_id) ||
-    typeof value.task_id !== 'string' || !value.task_id || value.task_id.length > 128 ||
-    typeof value.run_id !== 'string' || !value.run_id || value.run_id.length > 128 ||
+    typeof value.task_id !== 'string' || !identifierPattern.test(value.task_id) ||
+    typeof value.run_id !== 'string' || !identifierPattern.test(value.run_id) ||
     typeof value.agent_id !== 'string' || !agentIds.has(value.agent_id) ||
     typeof value.seq !== 'number' || !Number.isSafeInteger(value.seq) || value.seq < 0 ||
     typeof value.status !== 'string' || !validEventStatuses.has(value.status as TaskEventStatus) ||
@@ -117,8 +118,7 @@ function checkedEvent(value: unknown): { event: TaskStateEvent; time: number } {
     )) ||
     (value.timeframe !== undefined && !['M1', 'M5', 'M15', 'M30', 'H1', 'H4', 'D1'].includes(String(value.timeframe))) ||
     (value.source_snapshot_id !== undefined && (
-      typeof value.source_snapshot_id !== 'string' || value.source_snapshot_id.length > 128 ||
-      value.source_snapshot_id.length === 0
+      typeof value.source_snapshot_id !== 'string' || !identifierPattern.test(value.source_snapshot_id)
     )) ||
     (value.detail !== undefined && (
       typeof value.detail !== 'string' || !validEventDetails.has(value.detail as TaskEventDetail)

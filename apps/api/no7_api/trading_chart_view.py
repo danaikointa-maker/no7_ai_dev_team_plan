@@ -6,6 +6,7 @@ Consumers must provide an explicit authorized workspace binding.
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 
 from pydantic import BaseModel, Field
@@ -22,6 +23,7 @@ TIMEFRAME_SECONDS = {
     "H4": 14400,
     "D1": 86400,
 }
+WORKSPACE_IDENTIFIER_PATTERN = re.compile(r"^[A-Za-z0-9._:-]{1,128}$")
 
 
 @dataclass(frozen=True)
@@ -36,11 +38,7 @@ class TradingWorkspaceBinding:
     def __post_init__(self) -> None:
         fields = (self.tenant_id, self.project_id, self.trading_workspace_id, self.broker_id)
         if any(
-            not isinstance(value, str)
-            or not value.strip()
-            or value != value.strip()
-            or len(value) > 128
-            or any(ord(char) < 32 or ord(char) == 127 for char in value)
+            not isinstance(value, str) or not WORKSPACE_IDENTIFIER_PATTERN.fullmatch(value)
             for value in fields
         ):
             raise TradingReadError("trading_scope_missing")

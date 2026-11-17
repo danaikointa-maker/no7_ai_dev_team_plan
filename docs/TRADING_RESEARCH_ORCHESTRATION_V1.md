@@ -32,7 +32,9 @@ The task-state event contract records `queued`, `analyzing`, `review_required`,
 agent with no event; it is not a persisted task state and must never be accepted as an
 event. The optional event `detail` is restricted to fixed safe messages; it cannot
 carry free-form model output, credentials, provider responses or operator text into
-the dashboard.
+the dashboard. Tenant, project, workspace, task, run and snapshot identifiers are
+limited to 1–128 ASCII letters, digits, dots, underscores, colons or hyphens before
+they reach the dashboard.
 
 Within one `(agent_id, run_id)`, allowed state changes are `queued → analyzing`,
 `analyzing → review_required|completed`, and `review_required → completed`; any
