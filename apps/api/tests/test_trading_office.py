@@ -2,17 +2,16 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from uuid import uuid4
 
 import pytest
-
 from no7_api.contracts import validate_trading_event
 from no7_api.trading_chart_view import TradingWorkspaceBinding
 from no7_api.trading_office import GOLD_AGENT_IDS, build_virtual_office
 from no7_api.trading_readonly import TradingReadError
 
-NOW = datetime(2026, 11, 17, 10, 0, tzinfo=timezone.utc)
+NOW = datetime(2026, 11, 17, 10, 0, tzinfo=UTC)
 
 
 def binding():
