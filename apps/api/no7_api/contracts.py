@@ -143,14 +143,10 @@ def validate_trading_snapshot_fixture(manifest: dict[str, Any]) -> None:
         raise ValueError("synthetic snapshot data window does not match artifact")
     ticker = snapshot_data.get("ticker")
     ticker_values = (
-        {key: ticker.get(key) for key in ("t", "bid", "ask")}
-        if isinstance(ticker, dict)
-        else {}
+        {key: ticker.get(key) for key in ("t", "bid", "ask")} if isinstance(ticker, dict) else {}
     )
     if any(
-        isinstance(value, bool)
-        or not isinstance(value, (int, float))
-        or not math.isfinite(value)
+        isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value)
         for value in ticker_values.values()
     ):
         raise ValueError("synthetic snapshot ticker timestamp is invalid")
