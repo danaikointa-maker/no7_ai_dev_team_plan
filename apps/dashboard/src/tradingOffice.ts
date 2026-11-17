@@ -1,3 +1,5 @@
+import syntheticFixture from '../../../examples/trading-office-v1/events.synthetic.json'
+
 /**
  * Read-only frontend projection of Gold Agent task events.
  *
@@ -163,61 +165,6 @@ export function projectOffice(
 }
 
 // Synthetic fixtures are explicitly authored and never fetched from Trading Pro.
-export const SYNTHETIC_SCOPE: OfficeScope = {
-  tenant_id: 'synthetic-tenant',
-  project_id: 'synthetic-project',
-  trading_workspace_id: 'synthetic-workspace',
-}
-
-export const SYNTHETIC_OBSERVED_AT = '2026-11-17T08:30:00Z'
-
-export const SYNTHETIC_OFFICE_EVENTS: readonly TaskStateEvent[] = [
-  {
-    ...SYNTHETIC_SCOPE,
-    event_id: '43d84d71-3e85-45cd-83b5-28b18b8d6e58',
-    event_type: 'trading.agent_task.state_changed',
-    schema_version: 1,
-    task_id: 'sample-gold-001',
-    run_id: 'sample-run-001',
-    agent_id: 'gold_market_analyst',
-    seq: 0,
-    occurred_at: '2026-11-17T08:25:00Z',
-    status: 'completed',
-    symbol: 'XAUUSD',
-    timeframe: 'M15',
-    detail: 'Synthetic market review (not a real agent result)',
-    source_snapshot_id: 'synthetic-snapshot-001',
-  },
-  {
-    ...SYNTHETIC_SCOPE,
-    event_id: '53d84d71-3e85-45cd-83b5-28b18b8d6e58',
-    event_type: 'trading.agent_task.state_changed',
-    schema_version: 1,
-    task_id: 'sample-gold-002',
-    run_id: 'sample-run-002',
-    agent_id: 'gold_technical_analyst',
-    seq: 0,
-    occurred_at: '2026-11-17T08:28:00Z',
-    status: 'analyzing',
-    symbol: 'XAUUSD',
-    timeframe: 'M15',
-    detail: 'Synthetic technical analysis in progress',
-    source_snapshot_id: 'synthetic-snapshot-002',
-  },
-  {
-    ...SYNTHETIC_SCOPE,
-    event_id: '63d84d71-3e85-45cd-83b5-28b18b8d6e58',
-    event_type: 'trading.agent_task.state_changed',
-    schema_version: 1,
-    task_id: 'sample-gold-003',
-    run_id: 'sample-run-003',
-    agent_id: 'gold_strategy_reviewer',
-    seq: 0,
-    occurred_at: '2026-11-17T08:29:00Z',
-    status: 'review_required',
-    symbol: 'XAUUSD',
-    timeframe: 'M15',
-    detail: 'Synthetic review awaiting a human (not an actual approval)',
-    source_snapshot_id: 'synthetic-snapshot-003',
-  },
-]
+export const SYNTHETIC_SCOPE = syntheticFixture.scope as OfficeScope
+export const SYNTHETIC_OBSERVED_AT = syntheticFixture.observed_at
+export const SYNTHETIC_OFFICE_EVENTS = syntheticFixture.events as unknown as readonly TaskStateEvent[]
