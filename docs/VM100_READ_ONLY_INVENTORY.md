@@ -78,3 +78,24 @@ No service, container, account, port binding or repository state was changed dur
 this snapshot. Before any authenticated integration, resolve the intended secure
 path to the loopback-only API, identify the listener on port 36613, and obtain the
 remaining P2 service identity/workspace gates.
+
+## Temporary local health-check tunnel
+
+The API is bound to VM100 loopback, so a developer PC cannot call it directly over
+the LAN. For a temporary, operator-started local check, run this in a PowerShell
+window and leave it open:
+
+```powershell
+ssh -N -L 127.0.0.1:18080:127.0.0.1:8000 -o ExitOnForwardFailure=yes -o ServerAliveInterval=30 danai@192.168.1.10
+```
+
+In a second PowerShell window, the current public health route can be checked with:
+
+```powershell
+Invoke-RestMethod -Uri "http://127.0.0.1:18080/api/system/health" -TimeoutSec 5 |
+  Select-Object status, version, env, feed_mode
+```
+
+Stop the tunnel with `Ctrl+C` in the first window. The tunnel is a temporary TCP
+forward over SSH, not the P2 machine identity. Do not enable the No7 adapter, store a
+human JWT in it, or use this development/simulated API as proof of a live market feed.
