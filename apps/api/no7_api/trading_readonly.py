@@ -354,7 +354,14 @@ def _safe_data_quality(value: Any) -> dict[str, Any]:
     if feed is not None:
         if not isinstance(feed, str):
             raise TradingReadError("trading_contract_mismatch")
-        result["feed"] = feed if feed in {"simulated", "replay", "mt5-live"} else "unknown"
+        feed_labels = {
+            "simulate": "simulated",
+            "simulated": "simulated",
+            "mt5": "mt5-live",
+            "mt5-live": "mt5-live",
+            "replay": "replay",
+        }
+        result["feed"] = feed_labels.get(feed, "unknown")
     if value["ok"]:
         result["reason_code"] = "ok"
     elif health not in {"connected", "degraded"}:
