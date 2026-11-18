@@ -114,7 +114,8 @@ function checkedEvent(value: unknown): { event: TaskStateEvent; time: number } {
   if (
     value.event_type !== 'trading.agent_task.state_changed' ||
     value.schema_version !== 1 ||
-    typeof value.event_id !== 'string' || !/^[0-9a-f-]{36}$/i.test(value.event_id) ||
+    typeof value.event_id !== 'string' ||
+    !/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(value.event_id) ||
     typeof value.task_id !== 'string' || !identifierPattern.test(value.task_id) ||
     typeof value.run_id !== 'string' || !identifierPattern.test(value.run_id) ||
     typeof value.agent_id !== 'string' || !agentIds.has(value.agent_id) ||
