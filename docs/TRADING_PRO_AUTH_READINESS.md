@@ -25,6 +25,8 @@ The initial Dev Team client had also exposed `/api/trading/live` and `/api/tradi
 
 The opt-in client exposes `market_snapshot()`, `bound_ticker()` and `bound_analysis()` for broker-bound reads. They compare the requested broker against `/api/market/symbols` before and after the data read; candles also compare the candle symbol specification, while analysis must name the same broker, symbol and a supported timeframe. Any future Trading Pro chart path must pass the resulting candle snapshot to `build_bound_chart_view()`, which refuses missing or mismatched broker provenance. The raw `candles()`, `ticker()` and `analysis()` methods remain contract readers without a workspace binding and must not be used for live workspace-scoped presentation. `build_chart_view()` remains for existing offline fixtures that intentionally have no broker ID. The symbols/data/symbols sequence is a stability check, not an atomic broker snapshot, so the current Trading Pro API must still provide an authenticated server-side workspace-to-broker binding before these paths can be enabled.
 
+The read client validates and bounds analysis zones, projects only instrument-level symbol-spec fields, and strips free-form news-lockout and data-quality reasons before returning the snapshot. News titles/event IDs and upstream exception text are not forwarded; the response keeps fixed reason codes and the bounded fields needed to show the lockout, quote freshness and feed state.
+
 `TradingWorkspaceReadOnlyService` is the future route-facing facade for chart, ticker
 and analysis views. It adds the authenticated binding's tenant/project/workspace/broker
 scope to each response and does not expose arbitrary routes or write operations. Its

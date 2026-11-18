@@ -267,6 +267,121 @@ def _validated_analysis_spec(value: Any, *, symbol: str) -> dict[str, Any]:
     return result
 
 
+def _safe_news_event(value: Any) -> dict[str, Any] | None:
+    if value is None:
+        return None
+    if not isinstance(value, dict):
+        raise TradingReadError("trading_contract_mismatch")
+    timestamp = value.get("t")
+    currency = value.get("currency")
+    impact = value.get("impact")
+    if (
+        isinstance(timestamp, bool)
+        or not isinstance(timestamp, int)
+        or timestamp <= 0
+        or not isinstance(currency, str)
+        or not re.fullmatch(r"[A-Z]{3,8}", currency)
+        or not isinstance(impact, str)
+        or impact not in {"high", "medium", "low"}
+    ):
+        raise TradingReadError("trading_contract_mismatch")
+    return {"t": timestamp, "currency": currency, "impact": impact}
+
+
+def _safe_news_lockout(value: Any) -> dict[str, Any]:
+    if not isinstance(value, dict) or type(value.get("active")) is not bool:
+        raise TradingReadError("trading_contract_mismatch")
+    if value["active"] and "event" not in value:
+        raise TradingReadError("trading_contract_mismatch")
+    result: dict[str, Any] = {
+        "active": value["active"],
+        "reason_code": "high_impact_news" if value["active"] else "none",
+    }
+    for key in ("event", "next_event"):
+        if key in value:
+            result[key] = _safe_news_event(value[key])
+    minutes = value.get("minutes_to_event")
+    if minutes is not None:
+        if (
+            isinstance(minutes, bool)
+            or not isinstance(minutes, (int, float))
+            or not math.isfinite(minutes)
+        ):
+            raise TradingReadError("trading_contract_mismatch")
+        result["minutes_to_event"] = minutes
+    window = value.get("window")
+    if window is not None:
+        if (
+            not isinstance(window, list)
+            or len(window) != 2
+            or any(type(timestamp) is not int or timestamp <= 0 for timestamp in window)
+            or window[0] > window[1]
+        ):
+            raise TradingReadError("trading_contract_mismatch")
+        result["window"] = window
+    return result
+
+
+def _safe_data_quality(value: Any) -> dict[str, Any]:
+    if not isinstance(value, dict) or type(value.get("ok")) is not bool:
+        raise TradingReadError("trading_contract_mismatch")
+    health = value.get("health")
+    if not isinstance(health, str) or health not in {
+        "connected", "degraded", "disconnected", "stale"
+    }:
+        raise TradingReadError("trading_contract_mismatch")
+    if value["ok"] and health not in {"connected", "degraded"}:
+        raise TradingReadError("trading_contract_mismatch")
+    result: dict[str, Any] = {"ok": value["ok"], "health": health}
+    for key in ("staleness_seconds", "spread_points"):
+        number = value.get(key)
+        if number is not None:
+            if (
+                isinstance(number, bool)
+                or not isinstance(number, (int, float))
+                or not math.isfinite(number)
+            ):
+                raise TradingReadError("trading_contract_mismatch")
+            if number < 0:
+                raise TradingReadError("trading_contract_mismatch")
+            result[key] = number
+    gaps = value.get("gaps_last_10")
+    if gaps is not None:
+        if type(gaps) is not int or gaps < 0:
+            raise TradingReadError("trading_contract_mismatch")
+        result["gaps_last_10"] = gaps
+    feed = value.get("feed")
+    if feed is not None:
+        if not isinstance(feed, str):
+            raise TradingReadError("trading_contract_mismatch")
+        result["feed"] = feed if feed in {"simulated", "replay", "mt5-live"} else "unknown"
+    if value["ok"]:
+        result["reason_code"] = "ok"
+    elif health not in {"connected", "degraded"}:
+        result["reason_code"] = "broker_unavailable"
+    else:
+        result["reason_code"] = "market_data_issue"
+    return result
+
+
+def _safe_analysis_snapshot(snapshot: dict[str, Any], *, symbol: str) -> dict[str, Any]:
+    projected: dict[str, Any] = {}
+    for key, value in snapshot.items():
+        if key not in ANALYSIS_SNAPSHOT_FIELDS:
+            continue
+        if key in {"zones", "supports", "resistances"}:
+            projected[key] = [zone.model_dump() for zone in _validated_analysis_zones(value)]
+        elif key == "spec":
+            projected[key] = _validated_analysis_spec(value, symbol=symbol)
+        elif key == "news_lockout":
+            projected[key] = _safe_news_lockout(value)
+        elif key == "data_quality":
+            projected[key] = _safe_data_quality(value)
+        else:
+            projected[key] = value
+    return projected
+
+
 class MarketSymbol(BaseModel):
     """The bounded symbol metadata exposed by Trading Pro's /api/market/symbols."""
 
@@ -574,13 +689,7 @@ class TradingReadOnlyClient:
             raise TradingReadError("trading_contract_mismatch")
         for field in ("supports", "resistances"):
             _validated_analysis_zones(payload[field])
-        if "zones" in snapshot:
-            _validated_analysis_zones(snapshot["zones"])
-        for field in ("supports", "resistances"):
-            if field in snapshot:
-                _validated_analysis_zones(snapshot[field])
-        if "spec" in snapshot:
-            _validated_analysis_spec(snapshot["spec"], symbol=symbol)
+        safe_snapshot = _safe_analysis_snapshot(snapshot, symbol=symbol)
         for field in ("bias_confidence", "alignment"):
             value = payload.get(field)
             if field in payload and (
@@ -597,29 +706,17 @@ class TradingReadOnlyClient:
             or any(not isinstance(note, str) or len(note) > 500 for note in notes)
         ):
             raise TradingReadError("trading_contract_mismatch")
-        return {
-            field: (
-                {
-                    key: (
-                        [zone.model_dump() for zone in _validated_analysis_zones(value)]
-                        if key in {"zones", "supports", "resistances"}
-                        else _validated_analysis_spec(value, symbol=symbol)
-                        if key == "spec"
-                        else value
-                    )
-                    for key, value in snapshot.items()
-                    if key in ANALYSIS_SNAPSHOT_FIELDS
-                }
-                if field == "snapshot"
-                else (
-                    [zone.model_dump() for zone in _validated_analysis_zones(payload[field])]
-                    if field in {"supports", "resistances"}
-                    else payload[field]
-                )
-            )
-            for field in ANALYSIS_RESPONSE_FIELDS
-            if field in payload
-        }
+        result: dict[str, Any] = {"snapshot": safe_snapshot}
+        for field in ANALYSIS_RESPONSE_FIELDS:
+            if field == "snapshot" or field not in payload:
+                continue
+            if field in {"supports", "resistances"}:
+                result[field] = [
+                    zone.model_dump() for zone in _validated_analysis_zones(payload[field])
+                ]
+            else:
+                result[field] = payload[field]
+        return result
 
     def bound_analysis(
         self, *, expected_broker_id: str, symbol: str = "XAUUSD"
