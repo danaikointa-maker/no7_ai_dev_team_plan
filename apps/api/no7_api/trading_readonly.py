@@ -14,7 +14,8 @@ import urllib.error
 import urllib.parse
 import urllib.request
 from collections.abc import Callable
-from dataclasses import dataclass, field
+from dataclasses import dataclass
+from dataclasses import field as dataclass_field
 from typing import Any, Literal
 
 from pydantic import (
@@ -422,7 +423,7 @@ class MarketSymbolsSnapshot(BaseModel):
 @dataclass(frozen=True)
 class TradingReadConfig:
     base_url: str
-    token: str | None = field(default=None, repr=False)
+    token: str | None = dataclass_field(default=None, repr=False)
     timeout_seconds: float = 3.0
 
     def __post_init__(self) -> None:
