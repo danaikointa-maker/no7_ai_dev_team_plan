@@ -1,0 +1,117 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://no7.local/schemas/trading/service-identity-policy-v1.schema.json",
+  "title": "Trading Pro Read Service Identity Policy v1",
+  "description": "Disabled-by-default contract for a future machine identity. Contains no credentials and grants no live access.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "enabled", "oauth", "authorization", "transport", "provider_plan"],
+  "properties": {
+    "schema_version": {"const": 1},
+    "enabled": {"const": false},
+    "oauth": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["issuer", "token_endpoint", "grant_type", "client_id", "client_auth_method", "audience", "max_token_lifetime_seconds", "certificate_bound_access_token", "token_cache"],
+      "properties": {
+        "issuer": {"type": ["string", "null"], "format": "uri", "pattern": "^https://"},
+        "token_endpoint": {"type": ["string", "null"], "format": "uri", "pattern": "^https://"},
+        "grant_type": {"const": "client_credentials"},
+        "client_id": {"type": "string", "pattern": "^no7-ai-gold-research:[A-Za-z0-9_-]{1,64}$", "maxLength": 128},
+        "client_auth_method": {"const": "tls_client_auth"},
+        "audience": {"const": "ai-trading-pro-read"},
+        "max_token_lifetime_seconds": {"type": "integer", "minimum": 60, "maximum": 300},
+        "certificate_bound_access_token": {"const": true},
+        "token_cache": {"const": "process_memory_only"}
+      }
+    },
+    "provider_plan": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["identity_provider", "certificate_issuer", "token_binding_verified_for_client_credentials", "deployment_endpoint", "realm", "pki_mount", "pki_role", "certificate_rotation_owner"],
+      "properties": {
+        "identity_provider": {"const": "keycloak"},
+        "certificate_issuer": {"const": "vault_pki"},
+        "token_binding_verified_for_client_credentials": {"type": "boolean"},
+        "deployment_endpoint": {
+          "type": ["string", "null"],
+          "format": "uri",
+          "pattern": "^https://"
+        },
+        "realm": {"type": ["string", "null"]},
+        "pki_mount": {"type": ["string", "null"]},
+        "pki_role": {"type": ["string", "null"]},
+        "certificate_rotation_owner": {"type": ["string", "null"]}
+      }
+    },
+    "authorization": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["requested_scopes", "forbidden_scopes", "route_scopes", "workspace_resolution", "target_workspace", "deny_without_binding", "allow_wildcard", "tenant_headers", "workspace_bindings"],
+      "properties": {
+        "requested_scopes": {
+          "type": "array",
+          "minItems": 2,
+          "uniqueItems": true,
+          "items": {"type": "string", "enum": ["market:read", "analysis:read"]}
+        },
+        "forbidden_scopes": {
+          "type": "array",
+          "minItems": 4,
+          "maxItems": 4,
+          "uniqueItems": true,
+          "items": {"type": "string", "enum": ["trade:write", "orders:execute", "risk:write", "account:write"]}
+        },
+        "route_scopes": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["/api/system/health", "/api/market/symbols", "/api/market/candles", "/api/market/ticker", "/api/analysis/{symbol}"],
+          "properties": {
+            "/api/system/health": {"const": "public"},
+            "/api/market/symbols": {"const": "market:read"},
+            "/api/market/candles": {"const": "market:read"},
+            "/api/market/ticker": {"const": "market:read"},
+            "/api/analysis/{symbol}": {"const": "analysis:read"}
+          }
+        },
+        "workspace_resolution": {"const": "server_side_allowlist"},
+        "target_workspace": {"const": "default"},
+        "deny_without_binding": {"const": true},
+        "allow_wildcard": {"const": false},
+        "tenant_headers": {"const": "forbidden"},
+        "workspace_bindings": {
+          "type": "array",
+          "maxItems": 1,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["tenant_id", "project_id", "trading_workspace_id", "broker_id", "scopes"],
+            "properties": {
+              "tenant_id": {"type": "string", "pattern": "^[A-Za-z0-9._:-]{1,128}$"},
+              "project_id": {"type": "string", "pattern": "^[A-Za-z0-9._:-]{1,128}$"},
+              "trading_workspace_id": {"type": "string", "pattern": "^[A-Za-z0-9._:-]{1,128}$"},
+              "broker_id": {"type": "string", "pattern": "^[A-Za-z0-9._:-]{1,128}$"},
+              "scopes": {
+                "type": "array",
+                "minItems": 1,
+                "uniqueItems": true,
+                "items": {"type": "string", "enum": ["market:read", "analysis:read"]}
+              }
+            }
+          }
+        }
+      }
+    },
+    "transport": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["https_required", "resource_mtls_required", "credential_source", "live_requests_enabled"],
+      "properties": {
+        "https_required": {"const": true},
+        "resource_mtls_required": {"const": true},
+        "credential_source": {"const": "secret_mount_not_configured"},
+        "live_requests_enabled": {"const": false}
+      }
+    }
+  }
+}

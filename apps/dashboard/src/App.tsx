@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import TradingDeskPreview from './TradingDeskPreview'
+import GoldOfficePreview from './GoldOfficePreview'
 
 import { pageStep } from './paging.ts'
 import {
@@ -105,13 +107,15 @@ type MetricsState = 'idle' | 'ok' | 'disabled' | 'unavailable'
 
 const navigation = [
   { icon: '◫', label: 'Overview', active: true },
+  { icon: '◇', label: 'Gold Trading Desk', active: false },
   { icon: '▤', label: 'Projects', active: false },
   { icon: '⌘', label: 'Task board', active: false },
-  { icon: '◉', label: 'Virtual office', active: false },
+  { icon: '◉', label: 'Gold Virtual Office', active: false },
   { icon: '⌁', label: 'Activity & logs', active: false },
 ]
 
 export default function App() {
+  const [activePage, setActivePage] = useState<'overview' | 'trading-desk' | 'gold-office'>('overview')
   const [connection, setConnection] = useState<Connection>('connecting')
   const [runtime, setRuntime] = useState<RuntimeStatus | null>(null)
   const [readiness, setReadiness] = useState<ReadinessSnapshot>(EMPTY_READINESS)
@@ -400,7 +404,29 @@ export default function App() {
         </button>
         <nav className="nav-list" aria-label="Main navigation">
           {navigation.map((item) => (
-            <button className={`nav-item ${item.active ? 'active' : ''}`} key={item.label} type="button" aria-current={item.active ? 'page' : undefined}>
+            <button
+              className={`nav-item ${
+                (item.label === 'Overview' && activePage === 'overview') ||
+                (item.label === 'Gold Trading Desk' && activePage === 'trading-desk') ||
+                (item.label === 'Gold Virtual Office' && activePage === 'gold-office')
+                  ? 'active'
+                  : ''
+              }`}
+              key={item.label}
+              type="button"
+              aria-current={
+                (item.label === 'Overview' && activePage === 'overview') ||
+                (item.label === 'Gold Trading Desk' && activePage === 'trading-desk') ||
+                (item.label === 'Gold Virtual Office' && activePage === 'gold-office')
+                  ? 'page'
+                  : undefined
+              }
+              onClick={() => {
+                if (item.label === 'Overview') setActivePage('overview')
+                if (item.label === 'Gold Trading Desk') setActivePage('trading-desk')
+                if (item.label === 'Gold Virtual Office') setActivePage('gold-office')
+              }}
+            >
               <span className="nav-icon" aria-hidden="true">{item.icon}</span>{item.label}
               {item.label === 'Task board' && <span className="nav-soon">PHASE 3+</span>}
             </button>
@@ -416,14 +442,15 @@ export default function App() {
 
       <main className="main-content" id="overview">
         <header className="topbar">
-          <div className="breadcrumbs"><span>Workspace</span><b>/</b><strong>Overview</strong></div>
+          <div className="breadcrumbs"><span>Workspace</span><b>/</b><strong>{activePage === 'overview' ? 'Overview' : activePage === 'gold-office' ? 'Gold Virtual Office' : 'Gold Trading Desk'}</strong></div>
           <div className="topbar-actions">
-            <span className={`connection ${connection}`}><i />{connection === 'connected' ? 'API connected' : connection === 'connecting' ? 'Connecting…' : 'API unavailable'}</span>
+            <span className={`connection ${connection}`}><i />{connection === 'connected' ? 'DEV API connected' : connection === 'connecting' ? 'DEV API connecting…' : 'DEV API unavailable'}</span>
             <button className="icon-button" type="button" onClick={() => void refresh()} aria-label="Refresh status" title="Refresh status">↻</button>
             <button className="avatar-button" type="button" aria-label="Operator profile">7</button>
           </div>
         </header>
 
+        {activePage === 'trading-desk' ? <TradingDeskPreview /> : activePage === 'gold-office' ? <GoldOfficePreview /> : <>
         <section className="page-heading">
           <div>
             <div className="eyebrow"><span className="eyebrow-line" /> OPERATIONS CONSOLE</div>
@@ -965,6 +992,7 @@ export default function App() {
           </article>
         </section>
         <footer className="footer"><span>NO7 AI DEV TEAM <b>V2</b></span><span>Phase 1 foundation · Status is sourced from backend</span></footer>
+        </>}
       </main>
     </div>
   )

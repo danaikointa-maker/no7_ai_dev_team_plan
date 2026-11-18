@@ -1,0 +1,73 @@
+{
+  "fixture_status": "synthetic_not_recorded",
+  "market_symbols": {
+    "broker_id": "fixture-broker",
+    "symbols": [
+      {
+        "symbol": "XAUUSD",
+        "description": "Synthetic gold fixture",
+        "digits": 2,
+        "point": 0.01,
+        "contract_size": 100.0,
+        "spread_typical_points": 25.0,
+        "value_per_point_per_lot": 1.0
+      }
+    ]
+  },
+  "market_candles": {
+    "symbol": "XAUUSD",
+    "timeframe": "M15",
+    "spec": {
+      "symbol": "XAUUSD",
+      "description": "Synthetic gold fixture",
+      "digits": 2,
+      "point": 0.01,
+      "tick_size": 0.01,
+      "contract_size": 100.0,
+      "min_lot": 0.01,
+      "max_lot": 50.0,
+      "lot_step": 0.01,
+      "spread_typical_points": 25.0
+    },
+    "candles": [
+      {"t": 1794900000, "o": 2402.0, "h": 2410.0, "l": 2396.0, "c": 2407.0, "v": 12.0},
+      {"t": 1794900900, "o": 2407.0, "h": 2412.0, "l": 2401.0, "c": 2404.0, "v": 10.0},
+      {"t": 1794901800, "o": 2404.0, "h": 2418.0, "l": 2402.0, "c": 2415.0, "v": 15.0},
+      {"t": 1794902700, "o": 2415.0, "h": 2421.0, "l": 2408.0, "c": 2410.0, "v": 13.0},
+      {"t": 1794903600, "o": 2410.0, "h": 2414.0, "l": 2398.0, "c": 2401.0, "v": 18.0},
+      {"t": 1794904500, "o": 2401.0, "h": 2408.0, "l": 2394.0, "c": 2406.0, "v": 11.0},
+      {"t": 1794905400, "o": 2406.0, "h": 2426.0, "l": 2403.0, "c": 2422.0, "v": 22.0},
+      {"t": 1794906300, "o": 2422.0, "h": 2430.0, "l": 2416.0, "c": 2419.0, "v": 14.0},
+      {"t": 1794907200, "o": 2419.0, "h": 2424.0, "l": 2409.0, "c": 2412.0, "v": 16.0},
+      {"t": 1794908100, "o": 2412.0, "h": 2420.0, "l": 2407.0, "c": 2418.0, "v": 12.0},
+      {"t": 1794909000, "o": 2418.0, "h": 2438.0, "l": 2415.0, "c": 2434.0, "v": 24.0},
+      {"t": 1794909900, "o": 2434.0, "h": 2440.0, "l": 2424.0, "c": 2428.0, "v": 19.0},
+      {"t": 1794910800, "o": 2428.0, "h": 2432.0, "l": 2418.0, "c": 2421.0, "v": 17.0},
+      {"t": 1794911700, "o": 2421.0, "h": 2430.0, "l": 2417.0, "c": 2427.0, "v": 15.0},
+      {"t": 1794912600, "o": 2427.0, "h": 2444.0, "l": 2422.0, "c": 2439.0, "v": 21.0}
+    ],
+    "ticker": {"t": 1794912601.0, "bid": 2438.9, "ask": 2439.1, "spread_points": 20.0, "last": 2439.0}
+  },
+  "market_ticker": {
+    "tick": {"t": 1794912601.0, "bid": 2438.9, "ask": 2439.1, "spread_points": 20.0, "last": 2439.0},
+    "stale": false,
+    "source": "synthetic-fixture"
+  },
+  "analysis": {
+    "snapshot": {
+      "symbol": "XAUUSD",
+      "timeframe": "M15",
+      "broker_id": "fixture-broker",
+      "price": 2439.0,
+      "server_time": 1794912601,
+      "supports": [],
+      "resistances": []
+    },
+    "structure_bias": "sideways",
+    "bias_confidence": 0.5,
+    "alignment": 0.5,
+    "alignment_notes": [],
+    "supports": [],
+    "resistances": []
+  }
+}

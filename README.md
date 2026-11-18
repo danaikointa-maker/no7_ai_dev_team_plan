@@ -48,8 +48,8 @@ PYTHONPATH=apps/api .venv/bin/python scripts/smoke_check.py \
   --check-dashboard --dashboard-url http://127.0.0.1:5173
 
 # 4) ทดสอบ
-.venv/bin/python -m pytest -q                    # 363 tests, 6 skipped without Redis/PostgreSQL
-npm run dashboard:test                           # 51 tests
+.venv/bin/python -m pytest -q                    # 402 tests, 6 skipped without Redis/PostgreSQL
+npm run dashboard:test                           # 62 tests
 ```
 
 ยังไม่มีฐานข้อมูลในโหมดนี้: `/health/ready` จะ `503` และเส้นทางที่ต้องยืนยันตัวตนจะตอบ `503 database_not_configured`
@@ -60,7 +60,7 @@ npm run dashboard:test                           # 51 tests
 | คำถาม | คำตอบสั้น ๆ |
 | --- | --- |
 | นี่คืออะไร | ฐานราก (foundation) ของแพลตฟอร์มจัดการหลายโปรเจกต์ + ทีม AI: identity, tenant/workspace, project registry, สิทธิ์, audit, dashboard, limiter, metrics และเครื่องมือ operator |
-| สถานะ | Phase 1 foundation เสร็จ + Phase 2 ส่วน registry/RBAC/OIDC/audit เสร็จและทดสอบในเครื่อง (363 tests) |
+| สถานะ | Phase 1 foundation เสร็จ + Phase 2 ส่วน registry/RBAC/OIDC/audit เสร็จและทดสอบในเครื่อง (402 tests) |
 | ยังไม่มีอะไร | worker/orchestration, หน้า login/session, Compose ที่ยืนยันแล้วบน Proxmox, TLS/reverse proxy, metrics backend, log shipping, RLS, retention |
 | รันที่ไหนได้ | Linux VM (แนะนำ); ทุกพอร์ตผูกกับ loopback เท่านั้น — **ห้ามเปิดสู่อินเทอร์เน็ต** |
 | ใครใช้ไฟล์นี้ | operator ที่ต้องดูแล stack, developer ที่จะทำ Phase ถัดไป, และเจ้าของระบบที่ต้องอนุมัติ ADR |
@@ -213,7 +213,7 @@ apps/api/                 FastAPI service
 apps/dashboard/           React + Vite
   src/App.tsx               สามแผง: readiness, operator registry, projects
   src/operator.ts           helper บริสุทธิ์ที่ทดสอบได้ (header, error code, query, request id, identity)
-  src/operator.test.ts      node --test (51 tests: operator, metrics, audit, paging)
+  src/operator.test.ts      node --test (62 tests: operator, metrics, audit, paging)
 infra/compose.yaml        dev topology: postgres, redis, migrate, api, dashboard (loopback เท่านั้น)
 infra/migrations/         Alembic (head 20261110_06_optional_audit_actor)
 config/team.example.yaml  ตัวอย่าง team config (validator ทดสอบได้, ยังไม่ใช่ runtime config จริง)
@@ -720,17 +720,17 @@ curl -fsS -H "Authorization: Bearer $TOKEN" "http://127.0.0.1:8000/api/v1/platfo
 python3 -m venv .venv && .venv/bin/pip install -r requirements-dev.lock
 .venv/bin/python -m ruff check apps/api scripts
 .venv/bin/python -m ruff format --check apps/api scripts
-.venv/bin/python -m pytest -q          # 363 tests, 6 skipped without Redis/PostgreSQL
+.venv/bin/python -m pytest -q          # 402 tests, 6 skipped without Redis/PostgreSQL
 .venv/bin/python -m pip check
 
 # dashboard (dependency อยู่ที่ root เพราะเป็น npm workspace)
 npm ci
-npm run dashboard:test                 # 51 tests (node --test)
+npm run dashboard:test                 # 62 tests (node --test)
 npm run dashboard:build                # tsc -b && vite build
 npm audit --audit-level=moderate
 ```
 
-> ตัวเลข `363 tests` ในหัวข้อ 2/12/13 ไม่ได้พิมพ์ค้างไว้เฉย ๆ — `test_readme_diagrams.py` เทียบกับจำนวนที่ pytest
+> ตัวเลข `402 tests` ในหัวข้อ 2/12/13 ไม่ได้พิมพ์ค้างไว้เฉย ๆ — `test_readme_diagrams.py` เทียบกับจำนวนที่ pytest
 > เก็บได้จริงในรอบนั้น (นับครั้งเดียวใน `conftest.py`) ดังนั้นคนที่เพิ่มหรือลบ test ต้องอัปเดตตัวเลขให้ตรง
 > ไม่งั้น CI จะ fail พร้อมบอกทั้งสองค่า; ถ้ารันแบบบางส่วน (`pytest -k`, ไฟล์เดียว) การเทียบนี้จะถูก skip
 
@@ -802,7 +802,7 @@ flowchart LR
 | --- | --- | --- |
 | lint | `ruff check apps/api scripts` | import/รูปแบบ/ชื่อที่ผิด (รวม E501 100 คอลัมน์ ซึ่งเข้มกับข้อความไทยผสมอังกฤษ) |
 | format | `ruff format --check apps/api scripts` | ไฟล์ที่ไม่ได้ format (บังคับให้ diff ไม่ปนเรื่องจัดหน้า) |
-| unit + integration | `pytest -q` | 363 tests (6 skipped ในเครื่องที่ไม่มี Redis/PostgreSQL; CI มี service ทั้งคู่และเปิด `NO7_TEST_REDIS=1` ให้ชุดเทสต์ที่ต้องใช้ Redis จริงรัน) — รวม migrations บน PostgreSQL 16 จริงใน CI; ตัวเลขในเอกสารถูกตรวจโดย `test_readme_diagrams.py` |
+| unit + integration | `pytest -q` | 402 tests (6 skipped ในเครื่องที่ไม่มี Redis/PostgreSQL; CI มี service ทั้งคู่และเปิด `NO7_TEST_REDIS=1` ให้ชุดเทสต์ที่ต้องใช้ Redis จริงรัน) — รวม migrations บน PostgreSQL 16 จริงใน CI; ตัวเลขในเอกสารถูกตรวจโดย `test_readme_diagrams.py` |
 | surface | `test_route_surface.py` | route ใหม่/หาย หรือ route ที่เผื่อเปิดโดยไม่ต้องยืนยันตัวตน |
 | dependency hygiene | `pip check`, `npm audit --audit-level=moderate` | dependency ขัดกัน/CVE ระดับ moderate ขึ้นไป |
 | dashboard | `npm ci` → `npm run dashboard:test` → `npm run dashboard:build` | ตรรกะที่แตะ token/error code (`node --test`) + type check + bundle |
@@ -981,6 +981,21 @@ p95/p99, metrics backend หรือ alerting ไม่ใช่ช่องโ
 | `docs/COMPOSE_BRINGUP.md` | ลำดับ bring-up บนเครื่องเป้าหมาย + **ไดอะแกรมที่ทุกทาง "ไม่ผ่าน" ต้องย้อนกลับไปด่านนั้น** + หลักฐานที่ต้องเก็บ (เขียนไว้ ยังไม่รัน) |
 | `docs/DEV_DATABASE_BACKUP.md` | backup/verify/restore สำหรับ development เท่านั้น พร้อม safety gate |
 | `docs/PROJECT_ONBOARDING.md` | ขอบเขตของ onboarding ที่มีอยู่ (read-only) |
+| `docs/PARALLEL_TRADING_INTEGRATION.md` | แผนเชื่อม AI Dev Team กับ Ai-Trading-Pro แบบสองเลน, read-only bridge และ VS Code isolated worktrees (ยังไม่ได้เปิดใช้งาน) |
+| `docs/TRADING_PRO_AUTH_READINESS.md` | สถานะ auth จาก source, เป้าหมาย Keycloak + Vault PKI และเกณฑ์ P2 |
+| `docs/TRADING_SERVICE_IDENTITY_PROVISIONING.md` | Runbook เตรียม Keycloak + Vault PKI พร้อมเกณฑ์ acceptance; มี offline policy preflight แต่ไม่ provision หรือเปิด live access |
+| `examples/trading-api-v1/README.md` | วิธีใช้ synthetic Trading Pro response fixtures และ offline preflight สำหรับ response ที่ sanitize/อนุมัติแล้ว |
+| `docs/TRADING_INTEGRATION_PHASE_TRACKER.md` | สถานะและงานคงเหลือ P0–P7 พร้อมแผนส่งมอบเป็น batch ละ 5 เฟส |
+| `docs/TRADING_RESEARCH_EVALUATION_V1.md` | แผนประเมิน P5 แบบ staged: offline, historical, shadow และ demo พร้อม evidence gates |
+| `docs/VM100_READ_ONLY_INVENTORY.md` | คำสั่ง PowerShell/SSH เก็บ P0 inventory แบบอ่านอย่างเดียว โดยไม่เปิดเผย secrets |
+| `docs/DEV_TRADING_LANE_SEPARATION.md` | Policy/schema และ offline preflight แยก Dev กับ Gold lane แบบปิดไว้; ยังไม่มี worker runtime |
+| `docs/TRADING_DEMO_HARDENING_CHECKLIST.md` | Checklist ก่อน demo/forward evaluation; ยังไม่มีการอนุมัติหรือทดลองบน MT5 |
+| `docs/TRADING_RESEARCH_ORCHESTRATION_V1.md` | สัญญางาน research queue แบบ disabled สำหรับ P4; ยังไม่มี scheduler/worker/queue runtime |
+| `docs/TRADING_RESEARCH_RUNTIME_PROPOSAL_V1.md` | ข้อเสนอ durable queue, lease, outbox และ operations แบบยังไม่อนุมัติ; ไม่มี runtime implementation |
+| `config/trading/market-snapshot-v1.schema.json` + `examples/trading/market-snapshot-v1.synthetic.json` | Manifest สำหรับ snapshot ที่ผูก scope, data window และ SHA-256 ของ artifact; ตัวอย่างเป็น synthetic |
+| `examples/trading-office-v1/` | Event fixture สังเคราะห์ที่ Gold Virtual Office ใช้ในโหมด Replay เท่านั้น |
+| `config/trading/office-fixture-v1.schema.json` | Schema ของ fixture wrapper สำหรับ Virtual Office; event ภายในตรวจซ้ำด้วย task-state contract |
+| `examples/trading-insight-proposed-v1.json` | Insight fixture สังเคราะห์ที่ Trading Desk เปิดดูได้โดยไม่รัน agent |
 
 ## 18. สถานะ ADR
 

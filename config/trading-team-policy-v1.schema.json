@@ -1,0 +1,153 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://no7.local/schemas/trading-team-policy-v1.schema.json",
+  "title": "Disabled Trading Team Lane Policy v1",
+  "description": "Documentation-only lane policy; both lanes and execution remain disabled.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["version", "integration", "lanes", "agents"],
+  "properties": {
+    "version": {"const": 1},
+    "integration": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "repository", "mode", "enabled", "execution_authority", "allowed_read_paths", "future_read_paths_require_new_scope_review", "forbidden_paths", "auth", "data", "deployment"],
+      "properties": {
+        "id": {"const": "ai-trading-pro"},
+        "repository": {"const": "danaikointa-maker/Ai-Trading-Pro"},
+        "mode": {"const": "read_only"},
+        "enabled": {"const": false},
+        "execution_authority": {"const": "trading_pro_only"},
+        "allowed_read_paths": {
+          "const": ["/api/system/health", "/api/market/symbols", "/api/market/candles", "/api/market/ticker", "/api/analysis/{symbol}"]
+        },
+        "future_read_paths_require_new_scope_review": {
+          "const": ["/api/trading/live", "/api/trading/performance"]
+        },
+        "forbidden_paths": {
+          "const": ["/api/trading/order", "/api/trading/close", "/api/trading/close-all", "/api/trading/mode"]
+        },
+        "auth": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["scheme", "client_id", "issuer", "token_endpoint", "certificate_issuer", "client_auth_method", "audience", "token_ttl_seconds_max", "certificate_bound_access_token", "token_cache", "requested_scopes", "forbidden_scopes", "route_scopes", "workspace_resolution", "max_workspaces_per_identity", "workspace_bindings", "deny_without_binding", "tenant_headers", "allow_wildcard_workspace", "cross_tenant_default"],
+          "properties": {
+            "scheme": {"const": "oauth2_client_credentials_mtls_proposed"},
+            "client_id": {"const": "no7-ai-gold-research:default"},
+            "issuer": {"const": "pending_keycloak_deployment"},
+            "token_endpoint": {"const": "pending_keycloak_deployment"},
+            "certificate_issuer": {"const": "vault_pki"},
+            "client_auth_method": {"const": "tls_client_auth"},
+            "audience": {"const": "ai-trading-pro-read"},
+            "token_ttl_seconds_max": {"const": 300},
+            "certificate_bound_access_token": {"const": true},
+            "token_cache": {"const": "process_memory_only"},
+            "requested_scopes": {"const": ["market:read", "analysis:read"]},
+            "forbidden_scopes": {"const": ["trade:write", "orders:execute", "risk:write", "account:write"]},
+            "route_scopes": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["/api/system/health", "/api/market/symbols", "/api/market/candles", "/api/market/ticker", "/api/analysis/{symbol}"],
+              "properties": {
+                "/api/system/health": {"const": "public"},
+                "/api/market/symbols": {"const": "market:read"},
+                "/api/market/candles": {"const": "market:read"},
+                "/api/market/ticker": {"const": "market:read"},
+                "/api/analysis/{symbol}": {"const": "analysis:read"}
+              }
+            },
+            "workspace_resolution": {"const": "server_side_allowlist"},
+            "max_workspaces_per_identity": {"const": 1},
+            "workspace_bindings": {"const": []},
+            "deny_without_binding": {"const": true},
+            "tenant_headers": {"const": "forbidden"},
+            "allow_wildcard_workspace": {"const": false},
+            "cross_tenant_default": {"const": "deny"}
+          }
+        },
+        "data": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["allow_live_broker_secrets", "require_provenance", "reject_stale"],
+          "properties": {
+            "allow_live_broker_secrets": {"const": false},
+            "require_provenance": {"const": true},
+            "reject_stale": {"const": true}
+          }
+        },
+        "deployment": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["auto_start", "auto_deploy", "share_trading_database"],
+          "properties": {
+            "auto_start": {"const": false},
+            "auto_deploy": {"const": false},
+            "share_trading_database": {"const": false}
+          }
+        }
+      }
+    },
+    "lanes": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["development", "gold_research"],
+      "properties": {
+        "development": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["enabled", "repository_write_mode", "protect_existing_vscode_workspace", "direct_main_push", "production_deploy"],
+          "properties": {
+            "enabled": {"const": false},
+            "repository_write_mode": {"const": "isolated_worktree_pr_only"},
+            "protect_existing_vscode_workspace": {"const": true},
+            "direct_main_push": {"const": "deny"},
+            "production_deploy": {"const": "deny"}
+          }
+        },
+        "gold_research": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["enabled", "trade_execution", "model_output_is_advisory", "risk_engine_override"],
+          "properties": {
+            "enabled": {"const": false},
+            "trade_execution": {"const": "deny"},
+            "model_output_is_advisory": {"const": true},
+            "risk_engine_override": {"const": "deny"}
+          }
+        }
+      }
+    },
+    "agents": {
+      "type": "array",
+      "minItems": 6,
+      "maxItems": 6,
+      "uniqueItems": true,
+      "items": {
+        "oneOf": [
+          {"$ref": "#/$defs/marketAnalyst"},
+          {"$ref": "#/$defs/technicalAnalyst"},
+          {"$ref": "#/$defs/quantReviewer"},
+          {"$ref": "#/$defs/strategyReviewer"},
+          {"$ref": "#/$defs/riskObserver"},
+          {"$ref": "#/$defs/teamLead"}
+        ]
+      },
+      "allOf": [
+        {"contains": {"properties": {"id": {"const": "gold_market_analyst"}}, "required": ["id"]}, "minContains": 1, "maxContains": 1},
+        {"contains": {"properties": {"id": {"const": "gold_technical_analyst"}}, "required": ["id"]}, "minContains": 1, "maxContains": 1},
+        {"contains": {"properties": {"id": {"const": "gold_quant_reviewer"}}, "required": ["id"]}, "minContains": 1, "maxContains": 1},
+        {"contains": {"properties": {"id": {"const": "gold_strategy_reviewer"}}, "required": ["id"]}, "minContains": 1, "maxContains": 1},
+        {"contains": {"properties": {"id": {"const": "gold_risk_observer"}}, "required": ["id"]}, "minContains": 1, "maxContains": 1},
+        {"contains": {"properties": {"id": {"const": "gold_team_lead"}}, "required": ["id"]}, "minContains": 1, "maxContains": 1}
+      ]
+    }
+  },
+  "$defs": {
+    "marketAnalyst": {"type": "object", "additionalProperties": false, "required": ["id", "role", "permissions"], "properties": {"id": {"const": "gold_market_analyst"}, "role": {"const": "market-analysis"}, "permissions": {"const": ["read_market"]}}},
+    "technicalAnalyst": {"type": "object", "additionalProperties": false, "required": ["id", "role", "permissions"], "properties": {"id": {"const": "gold_technical_analyst"}, "role": {"const": "technical-analysis"}, "permissions": {"const": ["read_market"]}}},
+    "quantReviewer": {"type": "object", "additionalProperties": false, "required": ["id", "role", "permissions"], "properties": {"id": {"const": "gold_quant_reviewer"}, "role": {"const": "quant-review"}, "permissions": {"const": ["read_market", "read_backtest"]}}},
+    "strategyReviewer": {"type": "object", "additionalProperties": false, "required": ["id", "role", "permissions"], "properties": {"id": {"const": "gold_strategy_reviewer"}, "role": {"const": "strategy-review"}, "permissions": {"const": ["read_market"]}}},
+    "riskObserver": {"type": "object", "additionalProperties": false, "required": ["id", "role", "permissions"], "properties": {"id": {"const": "gold_risk_observer"}, "role": {"const": "risk-observer"}, "permissions": {"const": ["read_risk_status"]}}},
+    "teamLead": {"type": "object", "additionalProperties": false, "required": ["id", "role", "permissions"], "properties": {"id": {"const": "gold_team_lead"}, "role": {"const": "insights-synthesis"}, "permissions": {"const": ["read_insights"]}}}
+  }
+}

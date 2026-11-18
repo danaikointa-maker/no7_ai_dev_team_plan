@@ -29,3 +29,118 @@
   font-size: 0.85rem;
   color: var(--text-muted, #9fb0c9);
 }
+
+.trading-preview { padding-bottom: 10px; }
+.trading-heading { align-items: center; }
+.synthetic-badge { display: inline-flex; align-items: center; gap: 8px; padding: 8px 10px; border: 1px solid rgba(231,178,86,.32); border-radius: 6px; background: rgba(125,83,22,.13); color: #f0c477; font: 9px var(--mono); letter-spacing: .5px; white-space: nowrap; }
+.synthetic-badge i { width: 6px; height: 6px; border-radius: 50%; background: #e9b456; }
+.trading-notice { display: flex; align-items: center; gap: 12px; margin: 0 0 15px; padding: 13px 15px; border: 1px solid rgba(231,178,86,.25); border-radius: 8px; background: linear-gradient(100deg,rgba(118,78,23,.16),rgba(18,27,41,.96)); }
+.trading-notice-mark { display: grid; place-items: center; flex: 0 0 25px; height: 25px; border: 1px solid rgba(231,178,86,.3); border-radius: 50%; color: #efc77e; font: 12px var(--mono); }
+.trading-notice strong { color: #f1d69e; font-size: 10px; }
+.trading-notice p { margin: 4px 0 0; color: #9a8d74; font-size: 9px; line-height: 1.5; }
+.source-state { margin-left: auto; color: #a58a5b; font: 8px var(--mono); letter-spacing: .4px; white-space: nowrap; }
+.trading-metrics { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 11px; margin-bottom: 14px; }
+.trading-metric { display: grid; gap: 7px; min-height: 92px; padding: 13px 14px; border: 1px solid var(--line); border-radius: 8px; background: linear-gradient(145deg,rgba(18,27,41,.96),rgba(13,19,30,.96)); }
+.trading-metric span { color: #7f8da1; font: 8px var(--mono); letter-spacing: .8px; }
+.trading-metric strong { color: #e3eaf2; font: 500 17px var(--mono); }
+.trading-metric small { color: #68778b; font-size: 9px; }
+.trading-main-grid { display: grid; grid-template-columns: minmax(0,1.65fr) minmax(270px,1fr); gap: 13px; }
+.trading-chart-panel,.trading-analysis-panel { min-height: 350px; padding: 16px; }
+.trading-panel-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.trading-panel-heading h2 { margin: 0 0 4px; color: #e2e7ef; font-size: 13px; font-weight: 600; }
+.trading-panel-heading p { margin: 0; color: #8290a3; font-size: 9px; }
+.trading-chart-wrap { margin-top: 16px; padding: 10px 4px 4px; border: 1px solid rgba(39,53,70,.65); border-radius: 7px; background: #0d1520; }
+.trading-chart { display: block; width: 100%; height: auto; overflow: visible; }
+.chart-gridline { stroke: #263343; stroke-width: 1; stroke-dasharray: 3 5; }
+.chart-axis-label { fill: #718096; font: 9px var(--mono); }
+.chart-candle line { stroke-width: 1.5; }
+.chart-candle rect { stroke-width: 1; }
+.chart-candle.rising line,.chart-candle.rising rect { stroke: #58c8ae; }
+.chart-candle.rising rect { fill: rgba(69,183,153,.7); }
+.chart-candle.falling line,.chart-candle.falling rect { stroke: #df7e83; }
+.chart-candle.falling rect { fill: rgba(196,92,101,.68); }
+.chart-last-line { stroke: #dbb35e; stroke-width: 1; stroke-dasharray: 4 4; opacity: .8; }
+.chart-last-label { fill: #e5c575; font: 7px var(--mono); }
+.trading-chart-legend { display: flex; flex-wrap: wrap; gap: 15px; padding: 11px 2px 0; color: #79879a; font: 8px var(--mono); }
+.trading-chart-legend span { display: inline-flex; align-items: center; gap: 5px; }
+.trading-chart-legend i { width: 7px; height: 7px; border-radius: 2px; }
+.legend-up { background: #58c8ae; }
+.legend-down { background: #df7e83; }
+.analysis-empty { display: flex; min-height: 205px; flex-direction: column; align-items: center; justify-content: center; padding: 15px 12px; text-align: center; }
+.analysis-empty strong { color: #d6dfeb; font-size: 10px; }
+.analysis-empty p { max-width: 300px; margin: 8px 0 0; color: #8190a3; font-size: 9px; line-height: 1.7; }
+.analysis-empty .empty-orbit { flex: 0 0 auto; }
+.analysis-boundary { display: grid; gap: 5px; padding: 12px; border: 1px solid rgba(88,219,208,.16); border-radius: 6px; background: rgba(45,150,143,.06); }
+.analysis-boundary span { color: #6f9e9b; font: 8px var(--mono); letter-spacing: .7px; }
+.analysis-boundary strong { color: #8bd6cc; font-size: 10px; }
+.analysis-boundary small { color: #728a91; font-size: 8px; }
+.analysis-insight-toggle { width: 100%; margin: 0 0 12px; }
+.analysis-insight-preview { display:grid; gap:10px; margin:0 0 12px; padding:12px; border:1px solid rgba(225,189,120,.3); border-radius:7px; background:rgba(115,83,37,.1); }
+.analysis-insight-preview > strong { color:#d9e1ec; font-size:10px; line-height:1.7; }
+.analysis-insight-preview dl { display:grid; gap:6px; margin:0; }
+.analysis-insight-preview dl div { display:grid; grid-template-columns:92px minmax(0,1fr); gap:8px; }
+.analysis-insight-preview dt,.analysis-insight-evidence span { color:#8e9daf; font:8px var(--mono); }
+.analysis-insight-preview dd { margin:0; color:#b8c5d5; font-size:9px; overflow-wrap:anywhere; }
+.analysis-insight-evidence { padding:9px; border-left:2px solid rgba(225,189,120,.45); background:rgba(12,19,29,.5); }
+.analysis-insight-evidence p { margin:5px 0 0; color:#aebbd0; font-size:9px; line-height:1.6; }
+.trading-preview-footer { margin-top: 18px; }
+@media(max-width:900px) { .trading-metrics { grid-template-columns: 1fr 1fr; } .trading-main-grid { grid-template-columns: 1fr; } }
+@media(max-width:760px) { .trading-heading { align-items: flex-start; } .trading-notice { align-items: flex-start; flex-wrap: wrap; } .source-state { margin-left: 37px; } .trading-metrics { grid-template-columns: 1fr 1fr; } .trading-metric { min-height: 84px; padding: 11px; } .trading-metric strong { font-size: 14px; } .trading-chart-panel,.trading-analysis-panel { min-height: 0; padding: 13px; } .trading-chart-legend { gap: 8px; } }
+
+
+/* Read-only Gold Virtual Office: every state is sourced from an explicit event or no-event. */
+.gold-office { padding-bottom: 10px; }
+.gold-office-toolbar { display:flex; align-items:center; justify-content:space-between; gap:16px; margin: 0 0 15px; padding:13px 15px; border:1px solid var(--line); border-radius:8px; background:var(--panel); }
+.gold-office-toolbar strong { color:#c5e8e5; font:11px var(--mono); letter-spacing:.4px; }
+.gold-office-toolbar p { margin:6px 0 0; color:#8492a5; font-size:10px; }
+.gold-office-layout { display:grid; grid-template-columns:minmax(0,1.7fr) minmax(270px,.9fr); align-items:stretch; gap:14px; }
+.gold-office-floor { border:1px solid rgba(59,107,123,.33); border-radius:12px; padding:18px; background:radial-gradient(ellipse at 50% 10%,rgba(47,116,125,.15),transparent 68%),repeating-linear-gradient(90deg,transparent,transparent 46px,rgba(73,103,120,.045) 47px),#0d1420; }
+.gold-office-floor-heading,.gold-office-floor-foot { display:flex; justify-content:space-between; gap:10px; color:#7ea6ad; font:9px var(--mono); letter-spacing:.6px; }
+.gold-office-floor-foot { margin-top:20px; font-size:9px; color:#718497; line-height:1.6; }
+.gold-office-grid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:14px; margin-top:22px; }
+.gold-agent-seat { display:flex; min-width:0; flex-direction:column; align-items:center; gap:7px; padding:14px 8px 12px; min-height:167px; border:1px solid rgba(99,121,145,.2); border-bottom:4px solid rgba(63,99,113,.55); border-radius:9px; background:linear-gradient(145deg,#172234,#0f1927); color:#cbd9e7; cursor:pointer; text-align:center; transition: border-color .2s,transform .2s,background .2s; }
+.gold-agent-seat:hover { border-color:rgba(96,220,207,.6); transform:translateY(-2px); }
+.gold-agent-seat.selected { border-color:rgba(95,223,207,.8); background:linear-gradient(145deg,#1a3440,#10202d); }
+.gold-seat-tag { align-self:flex-start; color:#63798f; font:8px var(--mono); }
+.gold-agent-avatar { display:grid; place-items:center; flex:0 0 auto; width:46px; height:46px; border:1px solid #56788b; border-radius:15px; background:linear-gradient(150deg,#294353,#1a2c3a); color:#c3e5ec; font:700 13px var(--mono); box-shadow:0 6px 18px #050b15b0; }
+.gold-agent-avatar.status-analyzing { border-color:#64cfc1; box-shadow:0 0 22px rgba(88,219,208,.12); }
+.gold-agent-avatar.status-review_required { border-color:#e1bd78; }
+.gold-agent-avatar.status-completed { border-color:#75cda2; }
+.gold-agent-portrait { display:block; padding:0; border:0; border-radius:50%; background:transparent; box-shadow:none; }
+.portrait-halo { fill:#263447; stroke:#384a60; stroke-width:1; }
+.portrait-face { fill:#d7ad8e; }
+.portrait-neck { fill:#bd9073; }
+.portrait-hair { fill:#283341; }
+.portrait-eye { fill:#3a2d2a; }
+.portrait-mouth { fill:none; stroke:#8e5e52; stroke-width:1; stroke-linecap:round; }
+.portrait-shirt { fill:#397f7e; }
+.tone-blue .portrait-shirt { fill:#466e9a; }
+.tone-violet .portrait-shirt { fill:#71638e; }
+.tone-amber .portrait-shirt { fill:#9a7850; }
+.tone-rose .portrait-shirt { fill:#925e6d; }
+.tone-green .portrait-shirt { fill:#507a65; }
+.gold-agent-seat strong { font-size:11px; font-weight:600; }
+.gold-agent-seat > span:nth-last-child(2) { font-size:9px; color:#8495aa; }
+.gold-agent-state { display:inline-flex; align-items:center; gap:5px; margin-top:auto; border:1px solid rgba(117,136,160,.24); border-radius:20px; padding:5px 8px; color:#9baabc; font:8px var(--mono); }
+.gold-agent-state i { width:6px; height:6px; border-radius:50%; background:#8190a1; }
+.gold-agent-state.status-analyzing { color:#70d7c9; border-color:rgba(96,220,207,.3); }
+.gold-agent-state.status-analyzing i { background:#65d2b7; }
+.gold-agent-state.status-review_required { color:#edc981; border-color:rgba(231,185,104,.3); }
+.gold-agent-state.status-review_required i { background:#edc981; }
+.gold-agent-state.status-completed { color:#98dfbc; border-color:rgba(109,205,159,.3); }
+.gold-agent-state.status-completed i { background:#98dfbc; }
+.gold-agent-state.status-cancelled { color:#e7a0a3; border-color:rgba(226,123,133,.32); }
+.gold-agent-state.status-cancelled i { background:#e7a0a3; }
+.gold-agent-details { padding:17px; min-height:450px; }
+.gold-agent-detail-head { display:flex; align-items:center; gap:12px; margin:23px 0 13px; }
+.gold-agent-detail-head div { display:grid; gap:5px; }
+.gold-agent-detail-head strong { color:#e5edf6; font-size:14px; }
+.gold-agent-detail-head div span { color:#8595a8; font-size:10px; }
+.gold-agent-facts { display:grid; gap:0; margin:0 0 16px; }
+.gold-agent-facts div { display:grid; grid-template-columns:104px minmax(0,1fr); gap:8px; padding:10px 0; border-bottom:1px solid var(--line); }
+.gold-agent-facts dt { color:#7d8b9e; font:9px var(--mono); }
+.gold-agent-facts dd { min-width:0; overflow-wrap:anywhere; margin:0; color:#c7d7e4; font:10px var(--mono); }
+.gold-agent-detail-note { color:#d2d9e4; font-size:10px; line-height:1.6; padding:12px; margin-bottom:15px; border:1px solid var(--line); background:#101b29; border-radius:7px; }
+@media(max-width:1100px) { .gold-office-layout { grid-template-columns:1fr; } }
+@media(max-width:740px) { .gold-office-toolbar { flex-direction:column; align-items:stretch; } .gold-office-grid { grid-template-columns:repeat(2,minmax(0,1fr)); } .gold-office-floor { padding:12px; } .gold-agent-details { min-height:0; } }
+@media(max-width:420px) { .gold-office-grid { gap:8px; } .gold-agent-seat { padding:12px 5px; } .gold-office-floor-heading { font-size:7px; } }

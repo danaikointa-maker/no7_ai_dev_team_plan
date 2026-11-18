@@ -1,0 +1,23 @@
+{
+  "schema_version": 1,
+  "snapshot_id": "synthetic-snapshot-20261117-xauusd-m15-001",
+  "status": "synthetic_only",
+  "tenant_id": "synthetic-tenant",
+  "project_id": "synthetic-project",
+  "trading_workspace_id": "synthetic-trading-workspace",
+  "broker_id": "fixture-broker",
+  "symbol": "XAUUSD",
+  "timeframe": "M15",
+  "captured_at": "2026-11-17T10:50:01Z",
+  "data_window": {
+    "first_candle_epoch_seconds": 1794900000,
+    "last_candle_epoch_seconds": 1794912600,
+    "candle_count": 15
+  },
+  "source": {
+    "kind": "synthetic_fixture",
+    "routes": ["/api/market/candles", "/api/market/symbols"],
+    "artifact_ref": "synthetic-fixture:examples/trading-api-v1/responses.synthetic.json#market_candles",
+    "sha256": "a29285ecbda60a779195b8b9e11e4005a7674dbc01f8a609618428f479a95ff0"
+  }
+}

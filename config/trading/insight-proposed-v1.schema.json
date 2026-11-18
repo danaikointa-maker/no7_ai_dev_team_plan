@@ -1,0 +1,40 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://no7.local/schemas/trading/insight-proposed-v1.schema.json",
+  "title": "Advisory Trading Insight Proposed v1",
+  "description": "Evidence-backed research output for human review. It cannot express an executable order or risk override.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["event_id", "event_type", "schema_version", "tenant_id", "project_id", "trading_workspace_id", "run_id", "agent_id", "symbol", "timeframe", "source_snapshot_id", "source_snapshot_sha256", "occurred_at", "model_version", "summary", "evidence"],
+  "properties": {
+    "event_id": {"type": "string", "format": "uuid"},
+    "event_type": {"const": "trading.insight.proposed.v1"},
+    "schema_version": {"const": 1},
+    "tenant_id": {"type": "string", "pattern": "^[A-Za-z0-9._:-]{1,128}$"},
+    "project_id": {"type": "string", "pattern": "^[A-Za-z0-9._:-]{1,128}$"},
+    "trading_workspace_id": {"type": "string", "pattern": "^[A-Za-z0-9._:-]{1,128}$"},
+    "run_id": {"type": "string", "pattern": "^[A-Za-z0-9._:-]{1,128}$"},
+    "agent_id": {"type": "string", "enum": ["gold_market_analyst", "gold_technical_analyst", "gold_quant_reviewer", "gold_strategy_reviewer", "gold_risk_observer", "gold_team_lead"]},
+    "symbol": {"type": "string", "pattern": "^[A-Za-z0-9_.-]{1,32}$"},
+    "timeframe": {"type": "string", "enum": ["M1", "M5", "M15", "M30", "H1", "H4", "D1"]},
+    "source_snapshot_id": {"type": "string", "pattern": "^[A-Za-z0-9._:-]{1,128}$"},
+    "source_snapshot_sha256": {"type": "string", "pattern": "^[a-f0-9]{64}$"},
+    "occurred_at": {"type": "string", "format": "date-time"},
+    "model_version": {"type": "string", "minLength": 1, "maxLength": 128},
+    "summary": {"type": "string", "minLength": 1, "maxLength": 2000},
+    "evidence": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 20,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["source", "observation"],
+        "properties": {
+          "source": {"type": "string", "minLength": 1, "maxLength": 256},
+          "observation": {"type": "string", "minLength": 1, "maxLength": 1000}
+        }
+      }
+    }
+  }
+}

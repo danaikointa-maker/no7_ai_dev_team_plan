@@ -166,6 +166,11 @@ jobs:
           node-version: '22'
           cache: npm
       - run: npm ci
-      - run: npm audit --audit-level=moderate
-      - run: npm run dashboard:test
-      - run: npm run dashboard:build
+      - name: Audit dashboard dependencies
+        run: npm audit --audit-level=moderate
+      - name: Run dashboard tests
+        if: ${{ !cancelled() }}
+        run: npm run dashboard:test
+      - name: Build dashboard
+        if: ${{ !cancelled() }}
+        run: npm run dashboard:build

@@ -81,6 +81,7 @@ services:
       dockerfile: apps/dashboard/Dockerfile
     environment:
       VITE_API_PROXY_TARGET: http://api:8000
+      VITE_TRADING_PRO_URL: ${VITE_TRADING_PRO_URL:-}
     depends_on:
       api: {condition: service_healthy}
     ports:

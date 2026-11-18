@@ -1,0 +1,23 @@
+{
+  "event_id": "c0fc1a62-4b56-4bf1-a6e1-401b5fb847c8",
+  "event_type": "trading.insight.proposed.v1",
+  "schema_version": 1,
+  "tenant_id": "synthetic-tenant",
+  "project_id": "synthetic-project",
+  "trading_workspace_id": "synthetic-trading-workspace",
+  "run_id": "sample-gold-run-001",
+  "agent_id": "gold_technical_analyst",
+  "symbol": "XAUUSD",
+  "timeframe": "M15",
+  "source_snapshot_id": "synthetic-snapshot-20261117-xauusd-m15-001",
+  "source_snapshot_sha256": "a29285ecbda60a779195b8b9e11e4005a7674dbc01f8a609618428f479a95ff0",
+  "occurred_at": "2026-11-17T10:50:02Z",
+  "model_version": "synthetic-example-v1",
+  "summary": "Synthetic example only: sample closes move both up and down within this fixture; this sample alone does not establish a directional view.",
+  "evidence": [
+    {
+      "source": "synthetic-snapshot-20261117-xauusd-m15-001",
+      "observation": "The referenced synthetic artifact contains 15 M15 candles and a 2439.00 sample last price; it is not broker or live-market data."
+    }
+  ]
+}
