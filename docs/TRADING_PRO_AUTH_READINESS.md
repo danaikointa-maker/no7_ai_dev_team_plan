@@ -2,6 +2,8 @@
 
 Operator preparation and deployment acceptance steps are tracked in [`TRADING_SERVICE_IDENTITY_PROVISIONING.md`](TRADING_SERVICE_IDENTITY_PROVISIONING.md). This runbook does not enable the client or authorize VM100 changes.
 
+Run `PYTHONPATH=apps/api .venv/bin/python scripts/trading_identity_preflight.py` from the repository root for an offline schema check of the committed disabled policy. A successful check is not evidence of Keycloak/Vault provisioning or runtime readiness.
+
 > Assessment date: 2026-11-18. Read-only review of the authoritative `TradeAi` repository (`main`, `0e30a5724659e54a6b8a8aecae1451ed79c22585`). The separate local `Ai-Trading-Pro` checkout was at the same commit during review. No files in either Trading Pro checkout were changed by this review.
 
 > Operator selection: **Keycloak + Vault PKI**, with **default** as the target Trading Pro workspace. The policy remains disabled; the deployment URL/realm, Vault PKI mount/role, certificate rotation owner, and concrete tenant/project/workspace/broker IDs are not configured. The target label `default` is not an authorization binding.

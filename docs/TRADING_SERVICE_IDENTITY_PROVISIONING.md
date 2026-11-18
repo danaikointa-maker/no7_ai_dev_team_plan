@@ -10,6 +10,14 @@ Keycloak documents client-credentials tokens from a confidential client with ser
 
 Record these non-secret values from the intended deployment. Do not put client secrets, access tokens, private keys, or Vault tokens in this document, Git, issue comments, or chat.
 
+Before provisioning, run the offline policy check from the repository root:
+
+```bash
+PYTHONPATH=apps/api .venv/bin/python scripts/trading_identity_preflight.py
+```
+
+On Windows PowerShell, use `$env:PYTHONPATH="apps/api"; .venv\Scripts\python.exe scripts\trading_identity_preflight.py`. A successful result means only that the checked-in policy is schema-valid and disabled; `runtime_readiness` remains `not_verified`. The command makes no network requests and prints no configured endpoint values or credentials.
+
 | Value | Required evidence |
 | --- | --- |
 | Keycloak version and HTTPS origin | Deployed version and verified TLS endpoint |
