@@ -111,7 +111,9 @@ class Candle(BaseModel):
 
 
 class Tick(BaseModel):
-    model_config = ConfigDict(extra="allow")
+    # Tick is nested in the scoped Trading Desk response. Reject unexpected
+    # upstream fields instead of allowing them to flow through serialization.
+    model_config = ConfigDict(extra="forbid")
 
     t: FiniteFloat
     bid: FiniteFloat
@@ -167,7 +169,7 @@ class CandleSnapshot(BaseModel):
 
 
 class TickerSnapshot(BaseModel):
-    model_config = ConfigDict(extra="allow")
+    model_config = ConfigDict(extra="forbid")
 
     tick: Tick
     stale: StrictBool
