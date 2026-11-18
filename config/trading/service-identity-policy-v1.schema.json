@@ -33,7 +33,11 @@
         "identity_provider": {"const": "keycloak"},
         "certificate_issuer": {"const": "vault_pki"},
         "token_binding_verified_for_client_credentials": {"type": "boolean"},
-        "deployment_endpoint": {"type": ["string", "null"]},
+        "deployment_endpoint": {
+          "type": ["string", "null"],
+          "format": "uri",
+          "pattern": "^https://"
+        },
         "realm": {"type": ["string", "null"]},
         "pki_mount": {"type": ["string", "null"]},
         "pki_role": {"type": ["string", "null"]},
