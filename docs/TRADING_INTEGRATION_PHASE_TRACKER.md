@@ -52,3 +52,11 @@ The No7 adapter remains opt-in and disabled. No VM100 state, MT5 account, broker
 connection, live request, order path, production credential or Trading Pro source was
 changed by this tracker. Existing user modifications in the active Trading Desk and
 parallel integration plan are not part of this tracker change.
+
+## Latest access-path check — 2026-11-18
+
+The operator-started SSH tunnel forwarded local `127.0.0.1:18080` to VM100's
+`127.0.0.1:8000`. Through it, health returned `200 OK` with `development/simulate`,
+and an unauthenticated `GET /api/market/symbols` returned `401`. No token was sent.
+This proves the tunnel and current human-auth boundary only. It is not machine identity,
+workspace-isolation evidence or a real market/MT5 feed acceptance.

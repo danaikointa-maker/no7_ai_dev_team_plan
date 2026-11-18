@@ -99,3 +99,9 @@ Invoke-RestMethod -Uri "http://127.0.0.1:18080/api/system/health" -TimeoutSec 5 
 Stop the tunnel with `Ctrl+C` in the first window. The tunnel is a temporary TCP
 forward over SSH, not the P2 machine identity. Do not enable the No7 adapter, store a
 human JWT in it, or use this development/simulated API as proof of a live market feed.
+
+**Observed through the operator-started tunnel:** `GET /api/system/health` returned
+HTTP 200 with `env=development` and `feed_mode=simulate`. An unauthenticated
+`GET /api/market/symbols` returned HTTP 401. This confirms the local forward and the
+current route's authentication requirement only; it does not validate machine
+identity, workspace isolation, actual market data, or MT5.
