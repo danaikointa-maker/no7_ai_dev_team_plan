@@ -48,3 +48,33 @@ authorization or MT5 connectivity. MT5/Demo acceptance is a separate gate in
 [`TRADING_INTEGRATION_PHASE_TRACKER.md`](TRADING_INTEGRATION_PHASE_TRACKER.md).
 
 Do not restart, install, enable, disable or configure a service during this P0 audit.
+
+## Latest observed snapshot
+
+Collected read-only on **2026-11-18 06:02 UTC** from `danai@192.168.1.10`:
+
+- Host `ai-server`; kernel `Linux 5.15.0-202-generic`.
+- `systemd` reports Docker, Redis and SSH services running. Listening TCP ports include
+  `0.0.0.0:22`, `127.0.0.1:8000`, `127.0.0.1:6379`, `127.0.0.1:6380`, and an
+  unidentified `127.0.0.1:36613`. API and Redis are bound to loopback; they are not
+  directly reachable from another LAN host.
+- Host health: 15 GiB RAM, about 13 GiB available; root filesystem 98 GiB total with
+  about 80 GiB available; 4 GiB swap unused.
+- The API health endpoint returned HTTP 200, `env=development`, `feed_mode=simulate`,
+  `model=baseline`, DB/feed `ok`, runtime `running`. The broker health payload reported
+  demo labels `connext-demo` and `broker-b-demo` connected, while `connext-live`,
+  `generic-mt5` and `mt5-bridge-demo` were disconnected. These are API-reported health
+  fields, not independent proof of a live/demo terminal connection.
+- API PID metadata showed a `python` process owned by `danai` under a `tmux` server;
+  there is no corresponding system-level or user-level application service listed.
+  Do not assume it will restart after reboot.
+- Repository `/home/danai/no7-ai-trading-pro-dev` is clean on `main` at
+  `0e30a5724659e54a6b8a8aecae1451ed79c22585`, with one worktree.
+- Docker service is active, but `docker ps` returned permission denied for `danai`;
+  the account is not in the `docker` group. No elevated command was used, so container
+  inventory remains incomplete.
+
+No service, container, account, port binding or repository state was changed during
+this snapshot. Before any authenticated integration, resolve the intended secure
+path to the loopback-only API, identify the listener on port 36613, and obtain the
+remaining P2 service identity/workspace gates.
