@@ -80,6 +80,17 @@ const taskStatusTransitions: Record<TaskEventStatus, readonly TaskEventStatus[]>
   failed: [],
   cancelled: [],
 }
+const taskStatusDetails: Record<TaskEventStatus, ReadonlySet<TaskEventDetail>> = {
+  queued: new Set(['Task queued']),
+  analyzing: new Set(['Analysis is in progress']),
+  review_required: new Set(['Review is required']),
+  completed: new Set(['Analysis completed']),
+  failed: new Set([
+    'Analysis failed', 'Source snapshot unavailable', 'Source snapshot invalid',
+    'Upstream provider unavailable', 'Research budget exhausted',
+  ]),
+  cancelled: new Set(['Analysis cancelled']),
+}
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return !!value && typeof value === 'object' && !Array.isArray(value)
@@ -124,6 +135,10 @@ function checkedEvent(value: unknown): { event: TaskStateEvent; time: number } {
       typeof value.detail !== 'string' || !validEventDetails.has(value.detail as TaskEventDetail)
     ))
   ) throw new Error('office_event_invalid')
+  if (
+    value.detail !== undefined &&
+    !taskStatusDetails[value.status as TaskEventStatus].has(value.detail as TaskEventDetail)
+  ) throw new Error('office_event_detail_mismatch')
   const time = Date.parse(value.occurred_at)
   if (!Number.isFinite(time)) throw new Error('office_event_invalid')
   return { event: value as TaskStateEvent, time }
@@ -145,6 +160,7 @@ export function projectOffice(
 
   const latest = new Map<AgentId, { event: TaskStateEvent; time: number }>()
   const seen = new Map<string, string>()
+  const runIdentity = new Map<string, string>()
   const sequences = new Map<string, Array<{ seq: number; time: number; status: TaskEventStatus }>>()
   for (const raw of rawEvents) {
     const { event, time } = checkedEvent(raw)
@@ -152,7 +168,7 @@ export function projectOffice(
       event.tenant_id !== scope.tenant_id || event.project_id !== scope.project_id ||
       event.trading_workspace_id !== scope.trading_workspace_id
     ) throw new Error('office_scope_mismatch')
-    const serialized = JSON.stringify(event)
+    const serialized = JSON.stringify(event, Object.keys(event).sort())
     const prior = seen.get(event.event_id)
     if (prior !== undefined) {
       if (prior !== serialized) throw new Error('office_event_conflict')
@@ -160,12 +176,27 @@ export function projectOffice(
     }
     seen.set(event.event_id, serialized)
     if (time > observedTime) throw new Error('office_event_from_future')
-    const key = JSON.stringify([event.agent_id, event.run_id])
+    const identity = JSON.stringify([
+      event.tenant_id, event.project_id, event.trading_workspace_id,
+      event.task_id, event.agent_id,
+    ])
+    const priorIdentity = runIdentity.get(event.run_id)
+    if (priorIdentity !== undefined && priorIdentity !== identity) {
+      throw new Error('office_run_identity_conflict')
+    }
+    runIdentity.set(event.run_id, identity)
+    const key = event.run_id
     const sequence = sequences.get(key) ?? []
     sequence.push({ seq: event.seq, time, status: event.status })
     sequences.set(key, sequence)
     const prev = latest.get(event.agent_id)
-    if (!prev || time > prev.time || (time === prev.time && event.seq > prev.event.seq)) {
+    if (
+      !prev || time > prev.time ||
+      (time === prev.time && (
+        event.seq > prev.event.seq ||
+        (event.seq === prev.event.seq && event.event_id > prev.event.event_id)
+      ))
+    ) {
       latest.set(event.agent_id, { event, time })
     }
   }
