@@ -41,6 +41,23 @@ TASK_STATUS_TRANSITIONS = {
     "failed": frozenset(),
     "cancelled": frozenset(),
 }
+TASK_STATUS_DETAILS = {
+    "queued": frozenset({None, "Task queued"}),
+    "analyzing": frozenset({None, "Analysis is in progress"}),
+    "review_required": frozenset({None, "Review is required"}),
+    "completed": frozenset({None, "Analysis completed"}),
+    "failed": frozenset(
+        {
+            None,
+            "Analysis failed",
+            "Source snapshot unavailable",
+            "Source snapshot invalid",
+            "Upstream provider unavailable",
+            "Research budget exhausted",
+        }
+    ),
+    "cancelled": frozenset({None, "Analysis cancelled"}),
+}
 
 
 class _TaskEvent(BaseModel):
@@ -134,6 +151,8 @@ def build_virtual_office(
             event = _TaskEvent.model_validate(raw_event)
         except Exception as exc:
             raise TradingReadError("trading_event_invalid") from exc
+        if event.detail not in TASK_STATUS_DETAILS[event.status]:
+            raise TradingReadError("trading_event_detail_mismatch")
         if (
             event.tenant_id != binding.tenant_id
             or event.project_id != binding.project_id
