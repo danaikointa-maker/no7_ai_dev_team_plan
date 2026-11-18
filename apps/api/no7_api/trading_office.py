@@ -126,7 +126,8 @@ def build_virtual_office(
 
     latest: dict[str, tuple[datetime, _TaskEvent]] = {}
     seen: dict[str, dict[str, Any]] = {}
-    run_sequence: dict[tuple[str, str], list[tuple[int, datetime, str]]] = {}
+    run_identity: dict[str, tuple[str, str, str, str, str]] = {}
+    run_sequence: dict[str, list[tuple[int, datetime, str]]] = {}
     for raw_event in events:
         try:
             validate_trading_event(raw_event, "task-state-v1")
@@ -148,9 +149,17 @@ def build_virtual_office(
         occurred = _event_time(event.occurred_at)
         if occurred > observed_at:
             raise TradingReadError("trading_event_from_future")
-        run_sequence.setdefault((event.agent_id, event.run_id), []).append(
-            (event.seq, occurred, event.status)
+        identity = (
+            event.tenant_id,
+            event.project_id,
+            event.trading_workspace_id,
+            event.task_id,
+            event.agent_id,
         )
+        previous_identity = run_identity.setdefault(event.run_id, identity)
+        if previous_identity != identity:
+            raise TradingReadError("trading_run_identity_conflict")
+        run_sequence.setdefault(event.run_id, []).append((event.seq, occurred, event.status))
         current = latest.get(event.agent_id)
         candidate_key = (occurred, event.seq, event.event_id)
         if current is None or candidate_key > (current[0], current[1].seq, current[1].event_id):
