@@ -19,7 +19,12 @@ from no7_api.trading_chart_view import (
     TradingWorkspaceBinding,
     build_bound_chart_view,
 )
-from no7_api.trading_readonly import Tick, TradingReadError, TradingReadOnlyClient
+from no7_api.trading_readonly import (
+    AnalysisZone,
+    Tick,
+    TradingReadError,
+    TradingReadOnlyClient,
+)
 
 
 class _ScopedView(BaseModel):
@@ -47,8 +52,8 @@ class ScopedAnalysisView(_ScopedView):
     bias_confidence: FiniteFloat | None = Field(default=None, ge=0, le=1)
     alignment: FiniteFloat | None = Field(default=None, ge=0, le=1)
     alignment_notes: list[str] = Field(default_factory=list, max_length=64)
-    supports: list[dict[str, Any]] = Field(max_length=512)
-    resistances: list[dict[str, Any]] = Field(max_length=512)
+    supports: list[AnalysisZone] = Field(max_length=512)
+    resistances: list[AnalysisZone] = Field(max_length=512)
 
 
 class TradingWorkspaceReadOnlyService:

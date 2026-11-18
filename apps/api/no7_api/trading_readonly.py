@@ -15,7 +15,7 @@ import urllib.parse
 import urllib.request
 from collections.abc import Callable
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import (
     BaseModel,
@@ -24,6 +24,7 @@ from pydantic import (
     FiniteFloat,
     StrictBool,
     StrictInt,
+    StrictStr,
     ValidationError,
     field_validator,
     model_validator,
@@ -174,6 +175,69 @@ class TickerSnapshot(BaseModel):
     tick: Tick
     stale: StrictBool
     source: str
+
+
+class AnalysisZoneEvidence(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    family: StrictStr = Field(min_length=1, max_length=64)
+    label: StrictStr = Field(max_length=128)
+    weight: FiniteFloat = Field(ge=0, le=1)
+    detail: StrictStr = Field(max_length=512)
+
+    @field_validator("weight", mode="before")
+    @classmethod
+    def reject_boolean_weight(cls, value: Any) -> Any:
+        if isinstance(value, bool) or not isinstance(value, (int, float)):
+            raise ValueError("zone evidence weight must be a JSON number")
+        return value
+
+
+class AnalysisZone(BaseModel):
+    """Bounded allowlist for support/resistance records forwarded to the UI."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    id: StrictStr = Field(min_length=1, max_length=128)
+    kind: Literal["support", "resistance"]
+    low: FiniteFloat
+    high: FiniteFloat
+    mid: FiniteFloat
+    strength: FiniteFloat = Field(ge=0, le=1)
+    quality: Literal["high", "medium", "low"]
+    status: Literal["confirmed", "candidate"]
+    families: list[StrictStr] = Field(max_length=64)
+    evidence: list[AnalysisZoneEvidence] = Field(max_length=128)
+    touches: StrictInt = Field(ge=0)
+    distance_points: FiniteFloat = Field(ge=0)
+    distance_atr: FiniteFloat = Field(ge=0)
+    created_t: StrictInt = Field(ge=0)
+    last_tested_t: StrictInt | None = Field(default=None, ge=0)
+    note: StrictStr = Field(max_length=512)
+
+    @field_validator(
+        "low", "high", "mid", "strength", "distance_points", "distance_atr", mode="before"
+    )
+    @classmethod
+    def reject_boolean_zone_values(cls, value: Any) -> Any:
+        if isinstance(value, bool) or not isinstance(value, (int, float)):
+            raise ValueError("zone values must be JSON numbers")
+        return value
+
+    @model_validator(mode="after")
+    def validate_price_range(self) -> AnalysisZone:
+        if self.low > self.mid or self.mid > self.high:
+            raise ValueError("zone price range is inconsistent")
+        return self
+
+
+def _validated_analysis_zones(value: Any) -> list[AnalysisZone]:
+    if not isinstance(value, list) or len(value) > 512:
+        raise TradingReadError("trading_contract_mismatch")
+    try:
+        return [AnalysisZone.model_validate(item) for item in value]
+    except ValidationError as exc:
+        raise TradingReadError("trading_contract_mismatch") from exc
 
 
 class MarketSymbol(BaseModel):
@@ -482,8 +546,12 @@ class TradingReadOnlyClient:
         ):
             raise TradingReadError("trading_contract_mismatch")
         for field in ("supports", "resistances"):
-            if not isinstance(payload[field], list) or len(payload[field]) > 512:
-                raise TradingReadError("trading_contract_mismatch")
+            _validated_analysis_zones(payload[field])
+        if "zones" in snapshot:
+            _validated_analysis_zones(snapshot["zones"])
+        for field in ("supports", "resistances"):
+            if field in snapshot:
+                _validated_analysis_zones(snapshot[field])
         for field in ("bias_confidence", "alignment"):
             value = payload.get(field)
             if field in payload and (
@@ -502,9 +570,21 @@ class TradingReadOnlyClient:
             raise TradingReadError("trading_contract_mismatch")
         return {
             field: (
-                {key: value for key, value in snapshot.items() if key in ANALYSIS_SNAPSHOT_FIELDS}
+                {
+                    key: (
+                        [zone.model_dump() for zone in _validated_analysis_zones(value)]
+                        if key in {"zones", "supports", "resistances"}
+                        else value
+                    )
+                    for key, value in snapshot.items()
+                    if key in ANALYSIS_SNAPSHOT_FIELDS
+                }
                 if field == "snapshot"
-                else payload[field]
+                else (
+                    [zone.model_dump() for zone in _validated_analysis_zones(payload[field])]
+                    if field in {"supports", "resistances"}
+                    else payload[field]
+                )
             )
             for field in ANALYSIS_RESPONSE_FIELDS
             if field in payload
