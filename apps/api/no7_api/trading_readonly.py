@@ -240,6 +240,33 @@ def _validated_analysis_zones(value: Any) -> list[AnalysisZone]:
         raise TradingReadError("trading_contract_mismatch") from exc
 
 
+def _validated_analysis_spec(value: Any, *, symbol: str) -> dict[str, Any]:
+    if not isinstance(value, dict):
+        raise TradingReadError("trading_contract_mismatch")
+    if not isinstance(value.get("symbol"), str):
+        raise TradingReadError("trading_contract_mismatch")
+    fields = CandleSymbolSpec.model_fields
+    selected = {key: value[key] for key in fields if key in value}
+    for key in fields.keys() - {"symbol", "digits"}:
+        if key in selected and (
+            isinstance(selected[key], bool) or not isinstance(selected[key], (int, float))
+        ):
+            raise TradingReadError("trading_contract_mismatch")
+    try:
+        spec = CandleSymbolSpec.model_validate(selected)
+    except ValidationError as exc:
+        raise TradingReadError("trading_contract_mismatch") from exc
+    if spec.symbol != symbol:
+        raise TradingReadError("trading_contract_mismatch")
+    result = spec.model_dump()
+    description = value.get("description")
+    if description is not None:
+        if not isinstance(description, str) or len(description) > 256:
+            raise TradingReadError("trading_contract_mismatch")
+        result["description"] = description
+    return result
+
+
 class MarketSymbol(BaseModel):
     """The bounded symbol metadata exposed by Trading Pro's /api/market/symbols."""
 
@@ -552,6 +579,8 @@ class TradingReadOnlyClient:
         for field in ("supports", "resistances"):
             if field in snapshot:
                 _validated_analysis_zones(snapshot[field])
+        if "spec" in snapshot:
+            _validated_analysis_spec(snapshot["spec"], symbol=symbol)
         for field in ("bias_confidence", "alignment"):
             value = payload.get(field)
             if field in payload and (
@@ -574,6 +603,8 @@ class TradingReadOnlyClient:
                     key: (
                         [zone.model_dump() for zone in _validated_analysis_zones(value)]
                         if key in {"zones", "supports", "resistances"}
+                        else _validated_analysis_spec(value, symbol=symbol)
+                        if key == "spec"
                         else value
                     )
                     for key, value in snapshot.items()
