@@ -19,6 +19,26 @@ decision open. Review it against `docs/01_MASTER_BLUEPRINT.md` before implementa
 the master blueprint's Redis Streams processor flow is not silently replaced by this
 proposal.
 
+### ADR-002 reconciliation required
+
+The proposal narrows the task-lane flow to **PostgreSQL commit/outbox first, then
+Redis Streams delivery**. PostgreSQL owns accepted task state, leases, ordered event
+history and idempotency; a stream message is a retryable notification and fan-out
+transport, never permission to execute or proof that an event was durably accepted.
+This makes task acceptance atomic with its first `queued` event and lets a worker
+recover from duplicate, delayed, or missing stream notifications by querying durable
+PostgreSQL state.
+
+The master blueprint currently draws a more general
+`Collector → Redis Streams → processor → PostgreSQL event history` flow, while
+ADR-002 permits Redis Streams as queue/fan-out transport. These diagrams do not yet
+settle which event classes may be buffered before persistence, how consumer
+acknowledgment relates to the database transaction, or the recovery behavior after a
+processor crash. Before implementation, the owner must either approve this
+PostgreSQL-first task-lane exception and update the blueprint/ADR, or revise this
+proposal to match a reviewed Redis-first ingestion contract with an equivalent
+durable replay guarantee. Until then, neither flow is an accepted architecture.
+
 ## Transaction and worker flow
 
 1. The API verifies the machine identity, exact route/scope policy, active workspace
