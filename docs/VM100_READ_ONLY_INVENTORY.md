@@ -7,17 +7,20 @@ VM100 after confirming the host is `192.168.1.10` and the SSH user is `danai`.
 
 ## Unlock the existing SSH identity
 
-From Windows PowerShell, enter the passphrase for the private key at the prompt; never
-paste the passphrase into chat or a command line:
+From Windows PowerShell, enter the **private-key passphrase** at the prompt. This is
+the passphrase used when the key was created; it is not the Linux `danai` account
+password. Never paste either value into chat or a command line:
 
 ```powershell
 ssh-add -t 1h "$env:USERPROFILE\.ssh\id_ed25519_vm100"
 ssh-add -l
 ```
 
-The agent should list the key fingerprint. If `ssh-add` reports that the agent refused
+The agent should list the key fingerprint. The last SSH attempt reached VM100 and the
+server recognized the offered public key, but the client could not complete the
+signature while no identity was loaded. If `ssh-add` reports that the agent refused
 the identity, stop and resolve the local Windows OpenSSH agent/key issue. Do not fall
-back to passwords supplied in chat or generate/replace keys during this audit.
+back to guessing passwords or generate/replace keys during this audit.
 
 ## Collect host and runtime evidence
 
