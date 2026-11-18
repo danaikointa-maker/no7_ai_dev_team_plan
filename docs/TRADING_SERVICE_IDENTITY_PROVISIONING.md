@@ -44,6 +44,8 @@ On Windows PowerShell, use `$env:PYTHONPATH="apps/api"; .venv\Scripts\python.exe
 7. **Exercise renewal and incident response.** Demonstrate certificate renewal, atomic replacement/reload, expiry alerting, old-certificate rejection/revocation, and the documented owner/on-call procedure. Vault's rotation guidance distinguishes end-entity replacement from CA/intermediate rotation; follow the deployed hierarchy's runbook: [Vault rotation primitives](https://developer.hashicorp.com/vault/docs/secrets/pki/rotation-primitives).
 8. **Enable only after review.** Attach sanitized request/response evidence and the exact deployed versions to both repository change reviews. Keep `enabled: false` and `live_requests_enabled: false` until the Trading Pro implementation, route/scope policy, workspace binding, and the proof above are independently reviewed and approved.
 
+For offline response-shape and broker/symbol binding checks on a sanitized bundle, see [`examples/trading-api-v1/README.md`](../examples/trading-api-v1/README.md). That preflight is not a live integration test or proof of fixture origin/approval.
+
 ## Acceptance record (fill only with non-secret values)
 
 | Check | Result / evidence reference |
