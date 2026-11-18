@@ -31,5 +31,43 @@
         "Upstream provider unavailable", "Research budget exhausted"
       ]
     }
-  }
+  },
+  "allOf": [
+    {
+      "if": {"properties": {"status": {"const": "queued"}}, "required": ["status"]},
+      "then": {"properties": {"detail": {"const": "Task queued"}}}
+    },
+    {
+      "if": {"properties": {"status": {"const": "analyzing"}}, "required": ["status"]},
+      "then": {"properties": {"detail": {"const": "Analysis is in progress"}}}
+    },
+    {
+      "if": {"properties": {"status": {"const": "review_required"}}, "required": ["status"]},
+      "then": {"properties": {"detail": {"const": "Review is required"}}}
+    },
+    {
+      "if": {"properties": {"status": {"const": "completed"}}, "required": ["status"]},
+      "then": {"properties": {"detail": {"const": "Analysis completed"}}}
+    },
+    {
+      "if": {"properties": {"status": {"const": "failed"}}, "required": ["status"]},
+      "then": {
+        "properties": {
+          "detail": {
+            "enum": [
+              "Analysis failed",
+              "Source snapshot unavailable",
+              "Source snapshot invalid",
+              "Upstream provider unavailable",
+              "Research budget exhausted"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "if": {"properties": {"status": {"const": "cancelled"}}, "required": ["status"]},
+      "then": {"properties": {"detail": {"const": "Analysis cancelled"}}}
+    }
+  ]
 }
