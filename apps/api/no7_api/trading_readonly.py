@@ -22,8 +22,10 @@ from pydantic import (
     ConfigDict,
     Field,
     FiniteFloat,
+    StrictBool,
     StrictInt,
     ValidationError,
+    field_validator,
     model_validator,
 )
 
@@ -86,12 +88,19 @@ class TradingReadError(Exception):
 class Candle(BaseModel):
     model_config = ConfigDict(extra="allow")
 
-    t: int
-    o: float
-    h: float
-    low: float = Field(alias="l")
-    c: float
-    v: float
+    t: StrictInt
+    o: FiniteFloat
+    h: FiniteFloat
+    low: FiniteFloat = Field(alias="l")
+    c: FiniteFloat
+    v: FiniteFloat
+
+    @field_validator("o", "h", "low", "c", "v", mode="before")
+    @classmethod
+    def reject_boolean_prices(cls, value: Any) -> Any:
+        if isinstance(value, bool) or not isinstance(value, (int, float)):
+            raise ValueError("candle values must be JSON numbers")
+        return value
 
     def valid_ohlc(self) -> bool:
         return (
@@ -104,11 +113,18 @@ class Candle(BaseModel):
 class Tick(BaseModel):
     model_config = ConfigDict(extra="allow")
 
-    t: float
-    bid: float
-    ask: float
-    spread_points: float
-    last: float
+    t: FiniteFloat
+    bid: FiniteFloat
+    ask: FiniteFloat
+    spread_points: FiniteFloat
+    last: FiniteFloat
+
+    @field_validator("t", "bid", "ask", "spread_points", "last", mode="before")
+    @classmethod
+    def reject_boolean_quotes(cls, value: Any) -> Any:
+        if isinstance(value, bool) or not isinstance(value, (int, float)):
+            raise ValueError("quote values must be JSON numbers")
+        return value
 
     def valid_quote(self) -> bool:
         values = (self.t, self.bid, self.ask, self.spread_points, self.last)
@@ -154,7 +170,7 @@ class TickerSnapshot(BaseModel):
     model_config = ConfigDict(extra="allow")
 
     tick: Tick
-    stale: bool
+    stale: StrictBool
     source: str
 
 
