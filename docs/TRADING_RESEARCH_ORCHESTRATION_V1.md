@@ -36,11 +36,14 @@ the dashboard. Tenant, project, workspace, task, run and snapshot identifiers ar
 limited to 1–128 ASCII letters, digits, dots, underscores, colons or hyphens before
 they reach the dashboard.
 
-Within one `(agent_id, run_id)`, allowed state changes are `queued → analyzing`,
+Each `run_id` is globally unique and stays bound to one tenant/project/workspace,
+task and agent. Within that run, allowed state changes are `queued → analyzing`,
 `analyzing → review_required|completed`, and `review_required → completed`; any
 non-terminal state may instead end as `failed` or `cancelled`. `completed`, `failed`
-and `cancelled` are terminal for that run. Retries use a new run ID and start a new
-sequence.
+and `cancelled` are terminal for that run. When present, `detail` must match its
+status (for example, `Analysis completed` is only valid with `completed`); failed
+events use one of the fixed failure reasons in the schema. Retries use a new run ID
+and start a new sequence.
 
 `config/trading/market-snapshot-v1.schema.json` and
 `examples/trading/market-snapshot-v1.synthetic.json` define the bounded snapshot
