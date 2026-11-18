@@ -987,6 +987,9 @@ p95/p99, metrics backend หรือ alerting ไม่ใช่ช่องโ
 | `examples/trading-api-v1/README.md` | วิธีใช้ synthetic Trading Pro response fixtures และ offline preflight สำหรับ response ที่ sanitize/อนุมัติแล้ว |
 | `docs/TRADING_INTEGRATION_PHASE_TRACKER.md` | สถานะและงานคงเหลือ P0–P7 พร้อมแผนส่งมอบเป็น batch ละ 5 เฟส |
 | `docs/TRADING_RESEARCH_EVALUATION_V1.md` | แผนประเมิน P5 แบบ staged: offline, historical, shadow และ demo พร้อม evidence gates |
+| `docs/VM100_READ_ONLY_INVENTORY.md` | คำสั่ง PowerShell/SSH เก็บ P0 inventory แบบอ่านอย่างเดียว โดยไม่เปิดเผย secrets |
+| `docs/DEV_TRADING_LANE_SEPARATION.md` | Policy/schema และ offline preflight แยก Dev กับ Gold lane แบบปิดไว้; ยังไม่มี worker runtime |
+| `docs/TRADING_DEMO_HARDENING_CHECKLIST.md` | Checklist ก่อน demo/forward evaluation; ยังไม่มีการอนุมัติหรือทดลองบน MT5 |
 | `docs/TRADING_RESEARCH_ORCHESTRATION_V1.md` | สัญญางาน research queue แบบ disabled สำหรับ P4; ยังไม่มี scheduler/worker/queue runtime |
 | `docs/TRADING_RESEARCH_RUNTIME_PROPOSAL_V1.md` | ข้อเสนอ durable queue, lease, outbox และ operations แบบยังไม่อนุมัติ; ไม่มี runtime implementation |
 | `config/trading/market-snapshot-v1.schema.json` + `examples/trading/market-snapshot-v1.synthetic.json` | Manifest สำหรับ snapshot ที่ผูก scope, data window และ SHA-256 ของ artifact; ตัวอย่างเป็น synthetic |
