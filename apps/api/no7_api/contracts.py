@@ -8,6 +8,8 @@ from typing import Any
 import yaml
 from jsonschema import Draft202012Validator, FormatChecker
 
+from no7_api.trading_readonly import PUBLIC_HEALTH, READ_ROUTES
+
 ROOT = Path(__file__).resolve().parents[3]
 
 
@@ -49,6 +51,19 @@ def validate_trading_service_identity_policy(policy: dict[str, Any]) -> None:
     schema = json.loads(path.read_text(encoding="utf-8"))
     Draft202012Validator.check_schema(schema)
     Draft202012Validator(schema, format_checker=FormatChecker()).validate(policy)
+    expected_route_scopes = {
+        PUBLIC_HEALTH: "public",
+        "/api/market/symbols": "market:read",
+        "/api/market/candles": "market:read",
+        "/api/market/ticker": "market:read",
+        "/api/analysis/{symbol}": "analysis:read",
+    }
+    if set(READ_ROUTES) != set(expected_route_scopes):
+        raise ValueError("trading_read_route_allowlist_mismatch")
+    if policy["authorization"]["route_scopes"] != expected_route_scopes:
+        raise ValueError("trading_identity_route_scope_mismatch")
+    if set(policy["authorization"]["requested_scopes"]) != {"market:read", "analysis:read"}:
+        raise ValueError("trading_identity_scope_set_mismatch")
 
 
 def validate_trading_research_task(task: dict[str, Any]) -> None:
