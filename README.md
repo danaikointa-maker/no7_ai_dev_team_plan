@@ -985,6 +985,7 @@ p95/p99, metrics backend หรือ alerting ไม่ใช่ช่องโ
 | `docs/TRADING_PRO_AUTH_READINESS.md` | สถานะ auth จาก source, เป้าหมาย Keycloak + Vault PKI และเกณฑ์ P2 |
 | `docs/TRADING_SERVICE_IDENTITY_PROVISIONING.md` | Runbook เตรียม Keycloak + Vault PKI พร้อมเกณฑ์ acceptance; มี offline policy preflight แต่ไม่ provision หรือเปิด live access |
 | `examples/trading-api-v1/README.md` | วิธีใช้ synthetic Trading Pro response fixtures และ offline preflight สำหรับ response ที่ sanitize/อนุมัติแล้ว |
+| `docs/TRADING_INTEGRATION_PHASE_TRACKER.md` | สถานะและงานคงเหลือ P0–P7 พร้อมแผนส่งมอบเป็น batch ละ 5 เฟส |
 | `docs/TRADING_RESEARCH_ORCHESTRATION_V1.md` | สัญญางาน research queue แบบ disabled สำหรับ P4; ยังไม่มี scheduler/worker/queue runtime |
 | `docs/TRADING_RESEARCH_RUNTIME_PROPOSAL_V1.md` | ข้อเสนอ durable queue, lease, outbox และ operations แบบยังไม่อนุมัติ; ไม่มี runtime implementation |
 | `config/trading/market-snapshot-v1.schema.json` + `examples/trading/market-snapshot-v1.synthetic.json` | Manifest สำหรับ snapshot ที่ผูก scope, data window และ SHA-256 ของ artifact; ตัวอย่างเป็น synthetic |

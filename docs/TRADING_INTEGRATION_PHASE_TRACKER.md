@@ -1,0 +1,54 @@
+# AI Trading Pro integration phase tracker
+
+Updated: 2026-11-18. This tracker maps the integration gates in
+[`PARALLEL_TRADING_INTEGRATION.md`](PARALLEL_TRADING_INTEGRATION.md) to verified
+repository state. “Prepared” means offline work exists; it does not mean deployed,
+accepted, or safe for live requests.
+
+## Current state
+
+| Phase | State | Evidence available | Work still required to close |
+| --- | --- | --- | --- |
+| P0 — VM100 and trading-process inventory | **Blocked: SSH identity unavailable in this session** | Prior operator report identifies `ai-server`, Linux and `192.168.1.10`. A current read-only SSH attempt was rejected (`Permission denied (publickey,password)`); the local SSH agent reports no identities. No service/port/resource/worktree inventory is claimed. | Unlock/load the intended key into the SSH agent on the PC, then collect a read-only inventory: running services, bind addresses/ports, resource headroom, repository revisions/worktrees and MT5 bridge state. Redact secrets. Do not restart, install, or change firewall/services as part of inventory. |
+| P1 — Contracts and offline read-only client | **Prepared; current CI unverified** | Typed GET-only client, strict route/scope allowlist, advisory schemas, chart projection, office projection and synthetic fixtures are in this branch. Offline preflight commands pass locally. | Restore GitHub Actions runner availability and obtain green Python/dashboard CI for the current head. Then review/accept the integration PR; do not merge automatically. |
+| P2 — Service identity and workspace authorization | **Blocked on provisioning and Trading Pro implementation** | Keycloak + Vault PKI selected; disabled policy and operator runbook exist. | Provision Keycloak realm/client and Vault PKI role; record non-secret issuer/realm/token endpoint/mount/role and rotation owner. Obtain exact tenant/project/workspace/broker IDs. Implement a separate service verifier, scopes, mTLS certificate binding and server-side identity-to-workspace mapping in Trading Pro under its own reviewed change. Prove client-credentials + certificate-bound token on the deployed versions. |
+| P3 — Trading Desk and real data feed | **Offline preparation complete; deployment acceptance pending** | Synthetic chart and Gold office remain explicitly offline. `trading_api_fixture_preflight.py` validates sanitized bundle shape and broker/symbol binding without network access. | Obtain operator-approved sanitized responses from the intended Trading Pro deployment; review provenance and privacy; run the fixture preflight; replace or supplement synthetic fixtures without mixing the labels. Complete authenticated UI feed, stale/disconnect/reconnect behavior and route/data approval after P2. |
+| P4 — Task orchestration | **Contract/proposal only** | Strict Gold task/event/snapshot contracts and offline transition validation exist. PostgreSQL task-store/lease plus Redis Streams reconciliation is documented as a proposal. | Owner resolves ADR-002 transport/commit boundary and ADR-006 retention. After P2/P3 gates, implement reviewed migrations, idempotent submissions, durable leases/fencing, cancellation, retries, outbox/replay, separate queues/quotas and recovery evidence. No model worker is enabled yet. |
+| P5 — Research agents and Gold Virtual Office | **Synthetic presentation only** | Officer roles, event projection and synthetic replay exist; the office defaults to no events. | After P4, implement advisory-only research workers, evidence/snapshot binding, bounded model/provider access, human review and replay/evaluation using approved market data. Show only persisted validated events in live office mode. |
+| P6 — Development coding automation | **Separate lane; integration runtime not implemented** | Architecture requires isolated worktrees/containers, separate identity/queue and PR-only writes. | Implement worker sandbox, allowed-path/tool policy, cancellation/resource budgets, independent CI and audit. Prove it cannot cross into Trading Pro credentials, queues, MT5 or execution permissions. |
+| P7 — Demo evaluation and operational hardening | **Not started** | No live or broker-connected acceptance is claimed. | After prior phases pass, run separately approved demo/forward evaluation, reconcile VM100 and MT5 state, verify backup/restore, alerts, rollback and operator sign-off. Never use LLM output as a direct order path. |
+
+## Five-phase work batches
+
+The integration plan has eight numbered phases, P0–P7. To keep continuation work
+reviewable, track delivery in five-phase batches while respecting dependencies:
+
+1. **Batch A — P0–P4:** P0 inventory, P1 contracts, P2 identity, P3 market view and
+   P4 orchestration. Current branch has substantial P1 groundwork and offline P3/P4
+   preparation; P0 and runtime acceptance remain open, while P2 is a hard dependency
+   for live P3/P4.
+2. **Batch B — P5–P7 plus carry-over:** Gold research/office, isolated dev automation,
+   demo/hardening, and any unfinished P0–P4 gates. This batch cannot be declared done
+   until its dependencies have passed; offline mockups do not count as runtime
+   acceptance.
+
+## Immediate next actions
+
+1. Repository owner restores GitHub Actions execution; latest checks failed with no
+   runner assigned and no steps started. This is not a code-level test result.
+2. Unlock/load the VM100 SSH key into the local agent, then complete the read-only
+   inventory. Provision Keycloak/Vault only after the inventory and deployment plan;
+   share only non-secret endpoints/IDs and never send tokens, passwords, or keys.
+3. Trading Pro maintainer implements and reviews the service verifier and exact
+   workspace mapping in the Trading Pro repository.
+4. Operator supplies sanitized, approved response fixtures and the ADR owner records
+   the ADR-002/ADR-006 decisions.
+5. Resume P3 authenticated read-only UI, then P4 durable orchestration, followed by
+   P5, P6 and P7 in dependency order.
+
+## Safety status
+
+The No7 adapter remains opt-in and disabled. No VM100 state, MT5 account, broker
+connection, live request, order path, production credential or Trading Pro source was
+changed by this tracker. Existing user modifications in the active Trading Desk and
+parallel integration plan are not part of this tracker change.
