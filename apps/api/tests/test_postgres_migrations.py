@@ -340,6 +340,14 @@ async def verify_postgres_office_claim_fencing(tenant_id, super_admin_id) -> Non
                 url, json=payload, headers={"Idempotency-Key": "postgres-claim-task-001"}
             )
             assert submitted.status_code == 201
+            dependent_payload = {**payload, "depends_on": [submitted.json()["id"]]}
+            dependent = await client.post(
+                url,
+                json=dependent_payload,
+                headers={"Idempotency-Key": "postgres-dependent-task-01"},
+            )
+            assert dependent.status_code == 201
+            assert dependent.json()["state"] == "blocked"
             issued = await client.post(url + "/worker-credentials", json={"name": "pg-worker"})
             assert issued.status_code == 201
             headers = {"X-No7-Office-Worker": issued.json()["token"]}
@@ -348,12 +356,20 @@ async def verify_postgres_office_claim_fencing(tenant_id, super_admin_id) -> Non
                 client.post(url + "/claim", json={}, headers=headers),
             )
             assert sorted(response.status_code for response in claims) == [200, 204]
+            lease = next(response.json() for response in claims if response.status_code == 200)
+            completed = await client.post(
+                f"{url}/{lease['id']}/complete",
+                json={"lease_generation": lease["lease_generation"]},
+                headers=headers,
+            )
+            assert completed.status_code == 200
+            assert completed.json()["state"] == "completed"
+            ready = await client.get(url + "?state=queued")
+            assert [row["id"] for row in ready.json()] == [dependent.json()["id"]]
             async with factory() as session:
-                task = await session.get(OfficeTask, UUID(submitted.json()["id"]))
+                task = await session.get(OfficeTask, UUID(dependent.json()["id"]))
                 assert task is not None
-                assert task.state == "leased"
-                assert task.lease_generation == 1
-                assert task.leased_by_credential_id == UUID(issued.json()["credential_id"])
+                assert task.state == "queued"
     finally:
         if project_id is not None:
             async with engine.begin() as connection:
@@ -465,6 +481,10 @@ def test_postgres_migration_backfills_tenant_scope() -> None:
                 await connection.fetchval("SELECT to_regclass('public.office_worker_credentials')")
                 == "office_worker_credentials"
             )
+            assert (
+                await connection.fetchval("SELECT to_regclass('public.office_task_dependencies')")
+                == "office_task_dependencies"
+            )
             lease_columns = {
                 row["column_name"]
                 for row in await connection.fetch(
@@ -476,6 +496,7 @@ def test_postgres_migration_backfills_tenant_scope() -> None:
                 "lease_generation",
                 "leased_by_credential_id",
                 "lease_expires_at",
+                "completed_at",
             } <= lease_columns
 
             audit_indexes = {
@@ -617,6 +638,12 @@ def test_postgres_migration_backfills_tenant_scope() -> None:
             await connection.close()
 
     asyncio.run(insert_and_remove_task())
+    asyncio.run(set_task_state("completed"))
+    with pytest.raises(
+        RuntimeError, match="refusing to remove Office task completion/dependency history"
+    ):
+        command.downgrade(config, "20261128_11")
+    asyncio.run(set_task_state("queued"))
     asyncio.run(set_task_state("leased"))
     with pytest.raises(RuntimeError, match="refusing to remove active Office task leases"):
         command.downgrade(config, "20261128_10")

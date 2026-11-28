@@ -4,7 +4,7 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from uuid import UUID
 
-from no7_api.models import AuditLog, OfficeTask, OfficeWorkerCredential
+from no7_api.models import AuditLog, OfficeTask, OfficeTaskDependency, OfficeWorkerCredential
 from sqlalchemy import func, select
 from test_projects import project_test_app
 
@@ -188,6 +188,74 @@ def test_office_task_dependencies_are_same_project_and_blocked() -> None:
                 headers={"Idempotency-Key": "request-cross-project"},
             )
             assert bad_dependency.status_code == 422
+
+    asyncio.run(scenario())
+
+
+def test_fenced_completion_unblocks_only_after_all_dependencies_report_complete() -> None:
+    async def scenario():
+        async with project_test_app() as (client, _active, _user_a, _user_b, factory, tenant_id):
+            project = await client.post(
+                "/api/v1/projects", json={"tenant_id": str(tenant_id), "name": "Task DAG"}
+            )
+            project_id = project.json()["id"]
+            url = f"/api/v1/projects/{project_id}/office-tasks"
+            first = await client.post(
+                url,
+                json=task_request(project_id),
+                headers={"Idempotency-Key": "dag-parent-first-0001"},
+            )
+            second = await client.post(
+                url,
+                json=task_request(project_id),
+                headers={"Idempotency-Key": "dag-parent-second-01"},
+            )
+            dependent = await client.post(
+                url,
+                json=task_request(project_id, depends_on=[first.json()["id"], second.json()["id"]]),
+                headers={"Idempotency-Key": "dag-dependent-task-01"},
+            )
+            assert dependent.json()["state"] == "blocked"
+            async with factory() as session:
+                assert (
+                    await session.scalar(select(func.count()).select_from(OfficeTaskDependency))
+                    == 2
+                )
+
+            issued = await client.post(url + "/worker-credentials", json={"name": "dag-worker"})
+            worker_headers = {"X-No7-Office-Worker": issued.json()["token"]}
+            first_lease = await client.post(url + "/claim", json={}, headers=worker_headers)
+            first_done = await client.post(
+                f"{url}/{first_lease.json()['id']}/complete",
+                json={"lease_generation": first_lease.json()["lease_generation"]},
+                headers=worker_headers,
+            )
+            assert first_done.status_code == 200
+            assert first_done.json()["state"] == "completed"
+            assert first_done.json()["completed_at"] is not None
+            assert (await client.get(url + "?state=blocked")).json()[0]["id"] == dependent.json()[
+                "id"
+            ]
+
+            stale = await client.post(
+                f"{url}/{first_lease.json()['id']}/complete",
+                json={"lease_generation": first_lease.json()["lease_generation"]},
+                headers=worker_headers,
+            )
+            assert stale.status_code == 409
+            second_lease = await client.post(url + "/claim", json={}, headers=worker_headers)
+            second_done = await client.post(
+                f"{url}/{second_lease.json()['id']}/complete",
+                json={"lease_generation": second_lease.json()["lease_generation"]},
+                headers=worker_headers,
+            )
+            assert second_done.status_code == 200
+            ready = await client.get(url + "?state=queued")
+            assert [entry["id"] for entry in ready.json()] == [dependent.json()["id"]]
+            async with factory() as session:
+                actions = set(await session.scalars(select(AuditLog.action)))
+                assert "office.task_completion_reported" in actions
+                assert "office.task_unblocked" in actions
 
     asyncio.run(scenario())
 

@@ -13,6 +13,7 @@ from sqlalchemy import (
     ForeignKeyConstraint,
     Index,
     Integer,
+    PrimaryKeyConstraint,
     String,
     Text,
     UniqueConstraint,
@@ -191,7 +192,7 @@ class OfficeTask(Base):
             name="ck_office_tasks_type",
         ),
         CheckConstraint(
-            "state IN ('queued', 'blocked', 'leased', 'cancelled')",
+            "state IN ('queued', 'blocked', 'leased', 'completed', 'cancelled')",
             name="ck_office_tasks_state",
         ),
         Index("ix_office_tasks_project_state_created", "project_id", "state", "created_at", "id"),
@@ -232,6 +233,47 @@ class OfficeTask(Base):
     lease_expires_at: Mapped[datetime | None] = mapped_column(
         DateTime(timezone=True), nullable=True
     )
+    completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class OfficeTaskDependency(Base):
+    """Project-scoped DAG edges between durable Office task records."""
+
+    __tablename__ = "office_task_dependencies"
+    __table_args__ = (
+        PrimaryKeyConstraint(
+            "tenant_id",
+            "project_id",
+            "task_id",
+            "depends_on_id",
+            name="pk_office_task_dependencies",
+        ),
+        ForeignKeyConstraint(
+            ["tenant_id", "project_id", "task_id"],
+            ["office_tasks.tenant_id", "office_tasks.project_id", "office_tasks.id"],
+            ondelete="CASCADE",
+            name="fk_office_task_dependencies_task",
+        ),
+        ForeignKeyConstraint(
+            ["tenant_id", "project_id", "depends_on_id"],
+            ["office_tasks.tenant_id", "office_tasks.project_id", "office_tasks.id"],
+            ondelete="CASCADE",
+            name="fk_office_task_dependencies_parent",
+        ),
+        CheckConstraint("task_id <> depends_on_id", name="ck_office_task_dependencies_not_self"),
+        Index(
+            "ix_office_task_dependencies_parent",
+            "tenant_id",
+            "project_id",
+            "depends_on_id",
+            "task_id",
+        ),
+    )
+
+    tenant_id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
+    project_id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
+    task_id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
+    depends_on_id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
 
 
 class OfficeWorkerCredential(Base):

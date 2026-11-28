@@ -310,6 +310,7 @@ class OfficeTaskRead(BaseModel):
     created_at: datetime
     expires_at: datetime
     cancelled_at: datetime | None
+    completed_at: datetime | None
 
 
 class OfficeTaskClaimRequest(BaseModel):
@@ -345,6 +346,12 @@ class OfficeTaskReleaseRequest(BaseModel):
 
     lease_generation: int = Field(ge=1)
     reason: str = Field(default="worker_released", min_length=1, max_length=120)
+
+
+class OfficeTaskCompleteRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    lease_generation: int = Field(ge=1)
 
 
 class OfficeWorkerCredentialCreate(BaseModel):

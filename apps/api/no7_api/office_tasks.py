@@ -24,6 +24,7 @@ from no7_api.database import get_db_session
 from no7_api.models import (
     AuditLog,
     OfficeTask,
+    OfficeTaskDependency,
     OfficeWorkerCredential,
     Project,
     Tenant,
@@ -35,6 +36,7 @@ from no7_api.policy import project_role
 from no7_api.redaction import attach_request_id, sanitize_audit_details
 from no7_api.schemas import (
     OfficeTaskClaimRequest,
+    OfficeTaskCompleteRequest,
     OfficeTaskHeartbeatRead,
     OfficeTaskHeartbeatRequest,
     OfficeTaskLeaseRead,
@@ -442,6 +444,122 @@ async def release_office_task_lease(
     return _read(task)
 
 
+@router.post("/{task_id}/complete", response_model=OfficeTaskRead)
+async def complete_office_task(
+    project_id: UUID,
+    task_id: UUID,
+    payload: OfficeTaskCompleteRequest,
+    session: Annotated[AsyncSession, Depends(get_db_session)],
+    worker: Annotated[OfficeWorkerCredential, Depends(require_office_worker)],
+) -> OfficeTaskRead:
+    """Record a fenced worker completion report; this endpoint does not execute or verify code."""
+    worker = await _lock_active_worker(session, project_id, worker.id)
+    task = await session.scalar(
+        select(OfficeTask)
+        .where(
+            OfficeTask.tenant_id == worker.tenant_id,
+            OfficeTask.project_id == project_id,
+            OfficeTask.id == task_id,
+        )
+        .with_for_update()
+    )
+    now = utc_now()
+    if (
+        task is None
+        or task.state != "leased"
+        or task.leased_by_credential_id != worker.id
+        or task.lease_generation != payload.lease_generation
+        or task.lease_expires_at is None
+        or _as_utc(task.lease_expires_at) <= now
+        or _as_utc(task.expires_at) <= now
+    ):
+        raise HTTPException(status_code=409, detail="office_task_lease_lost")
+
+    task.state = "completed"
+    task.completed_at = now
+    task.lease_generation += 1
+    task.leased_by_credential_id = None
+    task.lease_expires_at = None
+    session.add(
+        AuditLog(
+            actor_user_id=None,
+            tenant_id=worker.tenant_id,
+            project_id=project_id,
+            action="office.task_completion_reported",
+            resource_type="office_task",
+            resource_id=str(task.id),
+            details=sanitize_audit_details(
+                attach_request_id(
+                    {
+                        "task_id": str(task.id),
+                        "worker_credential_id": str(worker.id),
+                        "accepted_lease_generation": payload.lease_generation,
+                    }
+                )
+            ),
+        )
+    )
+
+    dependent_ids = await session.scalars(
+        select(OfficeTaskDependency.task_id)
+        .where(
+            OfficeTaskDependency.tenant_id == worker.tenant_id,
+            OfficeTaskDependency.project_id == project_id,
+            OfficeTaskDependency.depends_on_id == task.id,
+        )
+        .order_by(OfficeTaskDependency.task_id)
+    )
+    for dependent_id in dependent_ids.all():
+        dependent = await session.scalar(
+            select(OfficeTask)
+            .where(
+                OfficeTask.tenant_id == worker.tenant_id,
+                OfficeTask.project_id == project_id,
+                OfficeTask.id == dependent_id,
+                OfficeTask.state == "blocked",
+            )
+            .with_for_update()
+        )
+        if dependent is None or _as_utc(dependent.expires_at) <= now:
+            continue
+        prerequisites_result = await session.scalars(
+            select(OfficeTask.state)
+            .join(
+                OfficeTaskDependency,
+                (OfficeTaskDependency.tenant_id == OfficeTask.tenant_id)
+                & (OfficeTaskDependency.project_id == OfficeTask.project_id)
+                & (OfficeTaskDependency.depends_on_id == OfficeTask.id),
+            )
+            .where(
+                OfficeTaskDependency.tenant_id == worker.tenant_id,
+                OfficeTaskDependency.project_id == project_id,
+                OfficeTaskDependency.task_id == dependent.id,
+            )
+        )
+        prerequisite_states = prerequisites_result.all()
+        if not prerequisite_states or any(state != "completed" for state in prerequisite_states):
+            continue
+        dependent.state = "queued"
+        session.add(
+            AuditLog(
+                actor_user_id=None,
+                tenant_id=worker.tenant_id,
+                project_id=project_id,
+                action="office.task_unblocked",
+                resource_type="office_task",
+                resource_id=str(dependent.id),
+                details=sanitize_audit_details(
+                    attach_request_id(
+                        {"task_id": str(dependent.id), "dependency_task_id": str(task.id)}
+                    )
+                ),
+            )
+        )
+    await session.commit()
+    await session.refresh(task)
+    return _read(task)
+
+
 @router.post("", response_model=OfficeTaskRead, status_code=status.HTTP_201_CREATED)
 async def submit_office_task(
     project_id: UUID,
@@ -518,16 +636,26 @@ async def submit_office_task(
         task_contract=contract,
         expires_at=expires_at,
     )
-    session.add(task)
-    session.add(
-        _audit(
-            user,
-            project,
-            "office.task_queued",
-            {"task_id": str(task_id), "task_type": payload.task_type, "state": task.state},
-        )
-    )
     try:
+        session.add(task)
+        await session.flush()
+        session.add_all(
+            OfficeTaskDependency(
+                tenant_id=project.tenant_id,
+                project_id=project_id,
+                task_id=task_id,
+                depends_on_id=dependency,
+            )
+            for dependency in dependencies
+        )
+        session.add(
+            _audit(
+                user,
+                project,
+                "office.task_queued",
+                {"task_id": str(task_id), "task_type": task.task_type, "state": task.state},
+            )
+        )
         await session.commit()
     except IntegrityError as exc:
         await session.rollback()
@@ -555,7 +683,7 @@ async def list_office_tasks(
     session: Annotated[AsyncSession, Depends(get_db_session)],
     user: Annotated[User, Depends(get_current_user)],
     state_filter: Annotated[
-        Literal["queued", "blocked", "leased", "cancelled"] | None,
+        Literal["queued", "blocked", "leased", "completed", "cancelled"] | None,
         Query(alias="state", description="Filter tasks by their inert backlog state."),
     ] = None,
     limit: PageLimit = DEFAULT_PAGE_SIZE,
