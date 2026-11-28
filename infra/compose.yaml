@@ -56,11 +56,14 @@ services:
       NO7_DATABASE_USER: no7
       NO7_DATABASE_PASSWORD: ${NO7_POSTGRES_PASSWORD:?Set NO7_POSTGRES_PASSWORD in .env}
       NO7_DATABASE_NAME: no7
+      NO7_ARTIFACT_ROOT: /var/lib/no7/artifacts
       NO7_REDIS_URL: redis://redis:6379/0
       NO7_OIDC_ISSUER: ${NO7_OIDC_ISSUER:-}
       NO7_OIDC_AUDIENCE: ${NO7_OIDC_AUDIENCE:-}
       NO7_OIDC_JWKS_URL: ${NO7_OIDC_JWKS_URL:-}
       NO7_CONFIG_PATH: /app/config/team.example.yaml
+    volumes:
+      - no7-artifact-data:/var/lib/no7/artifacts
     depends_on:
       migrate: {condition: service_completed_successfully}
       postgres: {condition: service_healthy}
@@ -95,3 +98,4 @@ networks:
 volumes:
   no7-postgres-data:
   no7-redis-data:
+  no7-artifact-data:

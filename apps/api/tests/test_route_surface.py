@@ -18,6 +18,7 @@ EXPECTED_SURFACE = [
     ("GET", "/api/v1/projects"),
     ("GET", "/api/v1/projects/{project_id}"),
     ("GET", "/api/v1/projects/{project_id}/approvals"),
+    ("GET", "/api/v1/projects/{project_id}/approvals/{approval_id}/artifacts/{kind}"),
     ("GET", "/api/v1/projects/{project_id}/audit"),
     ("GET", "/api/v1/projects/{project_id}/members"),
     ("GET", "/api/v1/status"),
@@ -43,6 +44,7 @@ EXPECTED_SURFACE = [
     ("POST", "/api/v1/tenants"),
     ("POST", "/api/v1/tenants/{tenant_id}/members"),
     ("POST", "/api/v1/tenants/{tenant_id}/transfer-owner"),
+    ("PUT", "/api/v1/projects/{project_id}/approvals/{approval_id}/artifacts/{kind}"),
 ]
 
 # These are the only endpoints that may answer without a credential.

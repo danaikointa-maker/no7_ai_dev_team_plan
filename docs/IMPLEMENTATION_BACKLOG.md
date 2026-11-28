@@ -502,7 +502,7 @@ Batch 6 needs an owner input or the target machine, in this order:
 
 P3 slice 2 (2026-11-28): bounded metadata review worker, lease/fencing/checkpoint, polling client and reviewer UI action implemented in source; see [scope and evidence](OFFICE_REVIEW_WORKER_P3.md). No artifact-content verification, coding/operational dispatch or target rollout; PostgreSQL/CI acceptance pending.
 
-P3 artifact foundation (2026-11-28): offline content-addressed UTF-8 artifact storage primitive and tests added under ADR-007. API authorization/binding, DB metadata, approval hash enforcement and diff viewer remain NOT IMPLEMENTED; CI/PostgreSQL acceptance pending.
+P3 artifact slice (2026-11-28): content-addressed UTF-8 storage primitive plus project-scoped upload/read routes bound to the manifest hashes; development Compose mounts a persistent named volume; Approval dialog shows escaped plain-text preview. Separate metadata table, approval completeness gate, syntax-aware diff viewer, backup/restore drill, retention and production storage acceptance remain NOT IMPLEMENTED; CI/PostgreSQL acceptance pending.
 
 P3 slice 1 (2026-11-28): approval inbox + durable queued intents + Dashboard decision dialog implemented in source; see [test evidence and rollback](OFFICE_APPROVALS_P3.md). Worker claim/leases/dispatch and target rollout remain NOT IMPLEMENTED/NOT TESTED.
 

@@ -2,6 +2,7 @@
 
 import hashlib
 import os
+import re
 import stat
 from dataclasses import dataclass
 from pathlib import Path
@@ -9,6 +10,12 @@ from uuid import UUID
 
 MAX_ARTIFACT_BYTES = 64 * 1024
 ARTIFACT_KINDS = frozenset({"patch", "evidence", "rollback"})
+SECRET_MARKERS = (
+    re.compile(rb"-----BEGIN (?:RSA |OPENSSH |EC )?PRIVATE KEY-----"),
+    re.compile(rb"\bgh[pousr]_[A-Za-z0-9]{20,}\b"),
+    re.compile(rb"\bgithub_pat_[A-Za-z0-9_]{20,}\b"),
+    re.compile(rb"\bAKIA[0-9A-Z]{16}\b"),
+)
 
 
 class ArtifactStoreError(ValueError):
@@ -53,6 +60,13 @@ class ImmutableArtifactStore:
             / reference.sha256
         )
 
+    def _reject_symlink_components(self, target: Path) -> None:
+        current = self.root
+        for part in target.relative_to(self.root).parts:
+            current = current / part
+            if current.is_symlink():
+                raise ArtifactStoreError("artifact_path_unsafe")
+
     def put(
         self,
         *,
@@ -71,6 +85,8 @@ class ImmutableArtifactStore:
             raise ArtifactStoreError("artifact_must_be_text") from exc
         if "\x00" in text:
             raise ArtifactStoreError("artifact_must_be_text")
+        if any(marker.search(content) for marker in SECRET_MARKERS):
+            raise ArtifactStoreError("artifact_content_sensitive")
         digest = hashlib.sha256(content).hexdigest()
         if not isinstance(expected_sha256, str) or digest != expected_sha256:
             raise ArtifactStoreError("artifact_digest_mismatch")
@@ -112,9 +128,31 @@ class ImmutableArtifactStore:
             or not 1 <= reference.size_bytes <= MAX_ARTIFACT_BYTES
         ):
             raise ArtifactStoreError("invalid_artifact_reference")
+        stored_reference, content = self.read_digest(
+            project_id=reference.project_id,
+            approval_id=reference.approval_id,
+            kind=reference.kind,
+            expected_sha256=reference.sha256,
+        )
+        if stored_reference.size_bytes != reference.size_bytes:
+            raise ArtifactStoreError("artifact_size_changed")
+        return content
+
+    def read_digest(
+        self, *, project_id: UUID, approval_id: UUID, kind: str, expected_sha256: str
+    ) -> tuple[ArtifactReference, bytes]:
+        self._validate(project_id, approval_id, kind)
+        if (
+            not isinstance(expected_sha256, str)
+            or len(expected_sha256) != 64
+            or any(char not in "0123456789abcdef" for char in expected_sha256)
+        ):
+            raise ArtifactStoreError("invalid_artifact_reference")
+        reference = ArtifactReference(project_id, approval_id, kind, expected_sha256, 1)
         target = self._path(reference)
         try:
-            if target.is_symlink() or not target.resolve(strict=True).is_relative_to(self.root):
+            self._reject_symlink_components(target)
+            if not target.resolve(strict=True).is_relative_to(self.root):
                 raise ArtifactStoreError("artifact_path_unsafe")
             flags = os.O_RDONLY | getattr(os, "O_BINARY", 0) | getattr(os, "O_NOFOLLOW", 0)
             descriptor = os.open(target, flags)
@@ -126,13 +164,18 @@ class ImmutableArtifactStore:
             raise ArtifactStoreError("artifact_not_found") from exc
         except OSError as exc:
             raise ArtifactStoreError("artifact_unavailable") from exc
-        if len(content) != reference.size_bytes or len(content) > MAX_ARTIFACT_BYTES:
+        if len(content) > MAX_ARTIFACT_BYTES:
             raise ArtifactStoreError("artifact_size_changed")
         try:
-            if "\x00" in content.decode("utf-8", errors="strict"):
+            text = content.decode("utf-8", errors="strict")
+            if "\x00" in text:
                 raise ArtifactStoreError("artifact_must_be_text")
         except UnicodeDecodeError as exc:
             raise ArtifactStoreError("artifact_must_be_text") from exc
+        if any(marker.search(content) for marker in SECRET_MARKERS):
+            raise ArtifactStoreError("artifact_content_sensitive")
         if hashlib.sha256(content).hexdigest() != reference.sha256:
             raise ArtifactStoreError("artifact_digest_changed")
-        return content
+        return ArtifactReference(
+            project_id, approval_id, kind, expected_sha256, len(content)
+        ), content

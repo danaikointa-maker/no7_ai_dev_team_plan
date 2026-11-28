@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import { bearerHeaders, detailFrom } from './operator.ts'
-import { reviewApprovalManifest, submitApprovalDecision, type ManifestReviewReport } from './approvals.ts'
+import {
+  readApprovalArtifact, reviewApprovalManifest, submitApprovalDecision, type ManifestReviewReport,
+} from './approvals.ts'
 
 type Approval = {
   id: string; project_id: string; requested_by: string; state: string
@@ -19,11 +21,12 @@ export default function ApprovalInbox({ projectId, token }: { projectId: string;
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const [confirmed, setConfirmed] = useState(false)
+  const [artifactPreview, setArtifactPreview] = useState<{ kind: string; text: string } | null>(null)
   const dialog = useRef<HTMLDialogElement>(null)
   const generation = useRef(0)
   useEffect(() => {
     generation.current += 1
-    setRows(null); setSelected(null); setError(''); setBusy(false)
+    setRows(null); setSelected(null); setError(''); setBusy(false); setArtifactPreview(null)
     dialog.current?.close()
     return () => { generation.current += 1 }
   }, [token, projectId])
@@ -45,7 +48,7 @@ export default function ApprovalInbox({ projectId, token }: { projectId: string;
     } finally { if (current === generation.current) setBusy(false) }
   }
   function open(row: Approval) {
-    setSelected(row); setConfirmed(false); setError(''); dialog.current?.showModal()
+    setSelected(row); setConfirmed(false); setError(''); setArtifactPreview(null); dialog.current?.showModal()
   }
   async function decide(decision: 'approve' | 'reject') {
     if (!selected || busy || (decision === 'approve' && !confirmed)) return
@@ -77,6 +80,19 @@ export default function ApprovalInbox({ projectId, token }: { projectId: string;
       if (current === generation.current) setError(err instanceof Error ? err.message : 'review_failed')
     } finally { if (current === generation.current) setBusy(false) }
   }
+  async function previewArtifact(kind: 'patch' | 'evidence' | 'rollback') {
+    if (!selected || busy) return
+    const digestField = `${kind}_sha256` as const
+    const digest = selected.manifest.manifest[digestField]
+    const current = generation.current
+    setBusy(true); setError(''); setArtifactPreview(null)
+    try {
+      const text = await readApprovalArtifact(projectId, selected.id, kind, digest, token)
+      if (current === generation.current) setArtifactPreview({ kind, text })
+    } catch (err) {
+      if (current === generation.current) setError(err instanceof Error ? err.message : 'artifact_read_failed')
+    } finally { if (current === generation.current) setBusy(false) }
+  }
   const manifest = selected?.manifest.manifest
   return <div>
     <button className="registry-button ghost" disabled={busy} onClick={() => void load()}>
@@ -103,6 +119,18 @@ export default function ApprovalInbox({ projectId, token }: { projectId: string;
         <dt>ไฟล์ที่ได้รับสิทธิ์</dt><dd>{manifest.paths.join(', ')}</dd>
         <dt>หมดอายุ</dt><dd>{selected?.expires_at}</dd>
       </dl>}
+      {manifest && <section aria-label="ตรวจดู artifact">
+        <p>ไฟล์จะแสดงเป็นข้อความเท่านั้น และ API ตรวจ SHA256 เทียบกับ manifest ก่อนส่ง</p>
+        <div className="registry-actions">
+          <button disabled={busy} onClick={() => void previewArtifact('patch')}>ดู patch</button>
+          <button disabled={busy} onClick={() => void previewArtifact('evidence')}>ดู evidence</button>
+          <button disabled={busy} onClick={() => void previewArtifact('rollback')}>ดู rollback</button>
+        </div>
+        {artifactPreview && <div className="artifact-preview" aria-label={`${artifactPreview.kind} preview`}>
+          <strong>{artifactPreview.kind} · SHA256 ตรวจตรงกับ manifest แล้ว</strong>
+          <pre>{artifactPreview.text}</pre>
+        </div>}
+      </section>}
       {selected?.state === 'queued' && <section aria-label="ผลตรวจ manifest">
         <p>ตรวจเฉพาะ metadata ของ manifest; ไม่ได้เปิดอ่านไฟล์ ไม่ได้ยืนยัน hash ของเนื้อหา และไม่ได้รันโค้ด</p>
         {selected.review_report && <p role="status">

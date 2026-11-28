@@ -84,8 +84,17 @@ def emitted_codes() -> set[str]:
             # The review adapter centralizes HTTPException creation in refusal(code).
             if name == "refusal" and node.args and isinstance(node.args[0], ast.Constant):
                 values.append(node.args[0].value)
+            # ArtifactStoreError codes are translated into HTTP refusal details by the routes.
+            if (
+                name == "ArtifactStoreError"
+                and node.args
+                and isinstance(node.args[0], ast.Constant)
+            ):
+                values.append(node.args[0].value)
             codes |= {value for value in values if isinstance(value, str)}
-    return codes
+    # These helper-only refusals cannot leave the API: configured-root validation and route UUIDs
+    # map them to different bounded responses before any raw helper error is returned.
+    return codes - {"artifact_root_must_be_absolute", "invalid_artifact_scope"}
 
 
 def test_the_documented_endpoints_are_exactly_the_route_surface() -> None:

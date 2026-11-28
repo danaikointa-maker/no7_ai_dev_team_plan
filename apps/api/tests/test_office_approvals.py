@@ -1,5 +1,6 @@
 import asyncio
 from datetime import timedelta
+from hashlib import sha256
 from uuid import UUID, uuid4
 
 import pytest
@@ -81,6 +82,91 @@ def test_request_approve_queue_replay_and_persistence():
                 actions = (await session.scalars(select(AuditLog.action))).all()
                 assert actions.count("office.approval.queued") == 1
             assert (await client.get(path)).json()[0]["state"] == "queued"
+
+    asyncio.run(scenario())
+
+
+def test_artifact_upload_and_read_are_manifest_bound_and_project_scoped(tmp_path, monkeypatch):
+    async def scenario():
+        async with project_test_app() as (client, active, owner, dev, factory, tenant_id):
+            path = await setup(client, factory, dev, tenant_id)
+            content = b"diff --git a/docs/guide.md b/docs/guide.md\n+safe change\n"
+            body = payload()
+            body["manifest"]["patch_sha256"] = sha256(content).hexdigest()
+            active["id"] = dev.id
+            created = await client.post(path, json=body)
+            assert created.status_code == 201, created.text
+            row = created.json()
+            monkeypatch.setattr(
+                approvals,
+                "get_settings",
+                lambda: type("Settings", (), {"artifact_root": str(tmp_path)})(),
+            )
+            artifact_path = f"{path}/{row['id']}/artifacts/patch"
+            headers = {
+                "X-Artifact-SHA256": body["manifest"]["patch_sha256"],
+                "Content-Type": "application/octet-stream",
+            }
+            mismatch = await client.put(artifact_path, content=b"tampered", headers=headers)
+            assert mismatch.status_code == 422
+            wrong_header = await client.put(
+                artifact_path,
+                content=content,
+                headers={
+                    "X-Artifact-SHA256": "0" * 64,
+                    "Content-Type": "application/octet-stream",
+                },
+            )
+            assert wrong_header.status_code == 409
+            wrong_type = await client.put(
+                artifact_path,
+                content=content,
+                headers={**headers, "Content-Type": "text/plain"},
+            )
+            assert wrong_type.status_code == 415
+            stored = await client.put(artifact_path, content=content, headers=headers)
+            assert stored.status_code == 200, stored.text
+            assert stored.json()["immutable"] is True
+            assert stored.json()["sha256"] == headers["X-Artifact-SHA256"]
+            repeated = await client.put(artifact_path, content=content, headers=headers)
+            assert repeated.status_code == 200
+
+            loaded = await client.get(artifact_path)
+            assert loaded.status_code == 200
+            assert loaded.content == content
+            assert loaded.headers["x-artifact-sha256"] == headers["X-Artifact-SHA256"]
+            assert loaded.headers["x-content-type-options"] == "nosniff"
+            assert (await client.get(f"{path}/{row['id']}/artifacts/evidence")).status_code == 404
+            assert (await client.get(f"{path}/{uuid4()}/artifacts/patch")).status_code == 404
+            async with factory() as session:
+                actions = (await session.scalars(select(AuditLog.action))).all()
+                assert actions.count("office.artifact.stored") == 2
+
+    asyncio.run(scenario())
+
+
+def test_artifact_storage_fails_closed_when_not_configured(tmp_path, monkeypatch):
+    async def scenario():
+        async with project_test_app() as (client, active, owner, dev, factory, tenant_id):
+            path = await setup(client, factory, dev, tenant_id)
+            content = b"patch"
+            body = payload()
+            body["manifest"]["patch_sha256"] = sha256(content).hexdigest()
+            active["id"] = dev.id
+            row = (await client.post(path, json=body)).json()
+            monkeypatch.setattr(
+                approvals, "get_settings", lambda: type("Settings", (), {"artifact_root": None})()
+            )
+            response = await client.put(
+                f"{path}/{row['id']}/artifacts/patch",
+                content=content,
+                headers={
+                    "X-Artifact-SHA256": body["manifest"]["patch_sha256"],
+                    "Content-Type": "application/octet-stream",
+                },
+            )
+            assert response.status_code == 503
+            assert response.json()["detail"] == "artifact_storage_not_configured"
 
     asyncio.run(scenario())
 

@@ -56,7 +56,8 @@ Run everything from the repository root on the VM. Nothing here belongs on the P
 
 - Linux VM with Docker Engine 24+ and the Compose v2 plugin (`docker compose version` must print `v2.x`;
   the standalone `docker-compose` binary is not supported).
-- About 2 vCPU, 4 GB RAM and 20 GB free disk for images plus the two named volumes.
+- About 2 vCPU, 4 GB RAM and 20 GB free disk for images plus the three named volumes.
+- The artifact volume grows as files are submitted; there is no retention or garbage-collection job yet.
 - The checkout is at a reviewed commit. Record it first:
 
   ```bash
@@ -90,11 +91,12 @@ Run everything from the repository root on the VM. Nothing here belongs on the P
 - Addresses inside the network: `api` gets `NO7_REDIS_URL: redis://redis:6379/0`, and `dashboard` gets
   `VITE_API_PROXY_TARGET: http://api:8000`. `api` reads its team config from
   `NO7_CONFIG_PATH: /app/config/team.example.yaml` — the example file shipped in the image, never a real
-  team file; mounting one is a deliberate change, not a default.
+  team file; mounting one is a deliberate change, not a default. Artifact text is stored below
+  `NO7_ARTIFACT_ROOT: /var/lib/no7/artifacts` on its own persistent volume.
 
-- State lives in two named volumes, `no7-postgres-data` and `no7-redis-data`, on one bridge network
-  `no7-private`. Nothing is bind-mounted from the host, so deleting the volumes (§5) is the only way to
-  lose the dev database.
+- State lives in three named volumes: `no7-postgres-data`, `no7-redis-data`, and
+  `no7-artifact-data`, on one bridge network `no7-private`. Nothing is bind-mounted from the host.
+  Removing volumes (§5) deletes all dev database, cache and artifact data; back up anything needed first.
 
 ## 1. Bring the stack up
 
@@ -213,13 +215,13 @@ drawing zeros, so a production default is never mistaken for "no traffic".
 ## 5. Stop or reset
 
 ```bash
-docker compose -f infra/compose.yaml --env-file .env down        # keeps both named volumes
-docker compose -f infra/compose.yaml --env-file .env down -v     # DELETES no7-postgres-data and no7-redis-data
+docker compose -f infra/compose.yaml --env-file .env down        # keeps all three named volumes
+docker compose -f infra/compose.yaml --env-file .env down -v     # DELETES database, cache and artifact volumes
 ```
 
-`down -v` is a data-loss command. Only run it after `scripts/db_maintenance.py backup` has produced a dump and
-`verify` accepted it ([`OPERATOR_RUNBOOK.md`](OPERATOR_RUNBOOK.md) §4); there is no other copy of the dev
-database.
+`down -v` is a data-loss command. The database backup command covers PostgreSQL only; artifact-volume backup
+and restore are not implemented yet. Use `down -v` only for a disposable development stack after separately
+preserving any artifact files that must survive. Never use this reset against data you need to keep.
 
 ## 6. Record the evidence
 

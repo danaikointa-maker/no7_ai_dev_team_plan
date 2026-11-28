@@ -30,6 +30,28 @@ export type ManifestReviewReport = {
   complete: true
 }
 
+export async function readApprovalArtifact(
+  projectId: string, approvalId: string, kind: 'patch' | 'evidence' | 'rollback',
+  expectedSha256: string, token: string, transport: typeof fetch = fetch,
+): Promise<string> {
+  if (!UUID.test(projectId) || !UUID.test(approvalId) || !/^[a-f0-9]{64}$/.test(expectedSha256)
+      || !['patch', 'evidence', 'rollback'].includes(kind))
+    throw new Error('invalid_approval_artifact')
+  const headers = bearerHeaders(token)
+  if (!headers) throw new Error('token_required')
+  const response = await transport(
+    `/api/v1/projects/${projectId}/approvals/${approvalId}/artifacts/${kind}`, { headers },
+  )
+  if (!response.ok) throw new Error(detailFrom(await response.json(), response.status))
+  if (response.headers.get('content-type')?.split(';', 1)[0].trim().toLowerCase() !== 'text/plain'
+      || response.headers.get('x-artifact-sha256') !== expectedSha256)
+    throw new Error('invalid_approval_artifact_response')
+  const content = await response.text()
+  if (!content.length || content.length > 64 * 1024 || content.includes('\0'))
+    throw new Error('invalid_approval_artifact_response')
+  return content
+}
+
 export async function reviewApprovalManifest(
   projectId: string, approvalId: string, fingerprint: string, token: string,
   transport: typeof fetch = fetch,

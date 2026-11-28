@@ -6,16 +6,18 @@ from hashlib import sha256
 from typing import Annotated, Literal
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, Header, HTTPException, Request, Response
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from no7_api.artifact_store import ARTIFACT_KINDS, ArtifactStoreError, ImmutableArtifactStore
 from no7_api.auth import get_current_user
 from no7_api.database import get_db_session
 from no7_api.models import OfficeApproval, User
 from no7_api.policy import project_role, require_project_role
 from no7_api.projects import _audit, _lock_project, _require_writable
+from no7_api.settings import get_settings
 
 router = APIRouter(prefix="/api/v1/projects/{project_id}/approvals", tags=["approvals"])
 Session = Annotated[AsyncSession, Depends(get_db_session)]
@@ -283,4 +285,123 @@ async def review_once(
         approval_id=approval_id,
         worker_id=user.id,
         fingerprint=payload.fingerprint,
+    )
+
+
+ARTIFACT_DIGEST_FIELDS = {
+    "patch": "patch_sha256",
+    "evidence": "evidence_sha256",
+    "rollback": "rollback_sha256",
+}
+
+
+def artifact_store() -> ImmutableArtifactStore:
+    root = get_settings().artifact_root
+    if not root:
+        raise HTTPException(status_code=503, detail="artifact_storage_not_configured")
+    try:
+        return ImmutableArtifactStore(root)
+    except ArtifactStoreError as exc:
+        raise HTTPException(status_code=503, detail="artifact_storage_not_ready") from exc
+
+
+async def scoped_approval(session: AsyncSession, project_id: UUID, approval_id: UUID):
+    row = await session.scalar(
+        select(OfficeApproval).where(
+            OfficeApproval.id == approval_id, OfficeApproval.project_id == project_id
+        )
+    )
+    if row is None:
+        raise HTTPException(status_code=404, detail="approval_not_found")
+    return row
+
+
+@router.put("/{approval_id}/artifacts/{kind}")
+async def upload_artifact(
+    project_id: UUID,
+    approval_id: UUID,
+    kind: str,
+    request: Request,
+    session: Session,
+    user: Actor,
+    x_artifact_sha256: Annotated[str, Header()],
+):
+    """Store one bounded text artifact whose digest is already bound into the approval manifest."""
+    if kind not in ARTIFACT_KINDS:
+        raise HTTPException(status_code=422, detail="invalid_artifact_kind")
+    project = await authorized(session, project_id, user, {"owner", "developer"})
+    row = await scoped_approval(session, project_id, approval_id)
+    if row.state != "pending" or as_utc(row.expires_at) <= clock():
+        raise HTTPException(status_code=409, detail="artifact_approval_unavailable")
+    if (
+        request.headers.get("content-type", "").split(";", 1)[0].strip().lower()
+        != "application/octet-stream"
+    ):
+        raise HTTPException(status_code=415, detail="artifact_content_type_required")
+    expected = row.manifest.get("manifest", {}).get(ARTIFACT_DIGEST_FIELDS[kind])
+    if expected != x_artifact_sha256:
+        raise HTTPException(status_code=409, detail="artifact_manifest_digest_mismatch")
+    try:
+        reference = artifact_store().put(
+            project_id=project.id,
+            approval_id=row.id,
+            kind=kind,
+            content=await request.body(),
+            expected_sha256=x_artifact_sha256,
+        )
+    except ArtifactStoreError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except OSError as exc:
+        raise HTTPException(status_code=503, detail="artifact_storage_unavailable") from exc
+    session.add(
+        _audit(
+            user,
+            project,
+            "office.artifact.stored",
+            {"approval_id": str(row.id), "kind": kind, "sha256": reference.sha256},
+        )
+    )
+    await session.commit()
+    return {
+        "approval_id": str(row.id),
+        "kind": reference.kind,
+        "sha256": reference.sha256,
+        "size_bytes": reference.size_bytes,
+        "immutable": True,
+    }
+
+
+@router.get("/{approval_id}/artifacts/{kind}")
+async def read_artifact(
+    project_id: UUID,
+    approval_id: UUID,
+    kind: str,
+    session: Session,
+    user: Actor,
+):
+    """Return verified UTF-8 artifact text for an authorized project member."""
+    if kind not in ARTIFACT_KINDS:
+        raise HTTPException(status_code=422, detail="invalid_artifact_kind")
+    await require_project_role(
+        session, project_id, user, {"owner", "developer", "reviewer", "viewer", "super_admin"}
+    )
+    row = await scoped_approval(session, project_id, approval_id)
+    expected = row.manifest.get("manifest", {}).get(ARTIFACT_DIGEST_FIELDS[kind])
+    try:
+        _, content = artifact_store().read_digest(
+            project_id=project_id,
+            approval_id=approval_id,
+            kind=kind,
+            expected_sha256=expected,
+        )
+    except ArtifactStoreError as exc:
+        code = str(exc)
+        status_code = 404 if code == "artifact_not_found" else 409
+        raise HTTPException(status_code=status_code, detail=code) from exc
+    except OSError as exc:
+        raise HTTPException(status_code=503, detail="artifact_storage_unavailable") from exc
+    return Response(
+        content=content,
+        media_type="text/plain",
+        headers={"X-Artifact-SHA256": expected, "Content-Disposition": "inline"},
     )

@@ -77,7 +77,7 @@
 - **ขอบเขตความปลอดภัย:** Storage primitive ไม่ทำ authorization, ไม่ตีความ/execute content และไม่รับรอง signature. Diff viewer ต้อง escape text, จำกัดการแสดงผลและคืน `nosniff`; artifact endpoint ต้องผูก metadata กับ project/approval, เทียบ digest manifest ก่อน approve และ fail closed เมื่อ root ไม่ได้ provision
 - **ทางเลือก:** เก็บ bytes ใน PostgreSQL; เพิ่ม object-storage service ใหม่; อ้าง external URLs. ยังไม่เลือก external service เพราะใน repo ไม่มี provider, credentials, backup หรือ data-retention contract ที่ตรวจสอบแล้ว
 - **ผลกระทบ:** ต้อง provision volume, backup/restore test, retention/cleanup policy และ migration/API/UI integration ก่อนใช้งานจริง. Orphan content-addressed files อาจเกิดหาก DB commit ล้มเหลว; ห้ามเพิ่ม garbage collection จนมี retention/approval rule ที่อนุมัติ
-- **สถานะการนำไปใช้:** มีเฉพาะ filesystem primitive แบบ offline ใน `apps/api/no7_api/artifact_store.py`; ยังไม่มี API, metadata table, viewer, approval binding, compose volume หรือ deployment
+- **สถานะการนำไปใช้:** มี filesystem primitive และ project-scoped upload/read API ที่เทียบ digest กับ approval manifest; Compose development มี named volume `no7-artifact-data`; Dashboard แสดง preview เป็น plain text ที่ escape โดย React. ยังไม่มี metadata table แยก, approval completeness gate, syntax-aware diff viewer, backup/restore drill, retention, production mount หรือ deployment
 
 ## Cross-cutting invariants
 

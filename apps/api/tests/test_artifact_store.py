@@ -67,6 +67,22 @@ def test_artifact_rejects_digest_changes_size_and_non_text(tmp_path: Path):
         )
 
 
+def test_artifact_rejects_private_key_and_provider_token_markers(tmp_path: Path):
+    store = ImmutableArtifactStore(tmp_path / "artifacts")
+    for content in (
+        b"-----BEGIN OPENSSH PRIVATE KEY-----\nredacted\n",
+        b"example token=ghp_" + b"a" * 32,
+    ):
+        with pytest.raises(ArtifactStoreError, match="artifact_content_sensitive"):
+            store.put(
+                project_id=uuid4(),
+                approval_id=uuid4(),
+                kind="evidence",
+                content=content,
+                expected_sha256=sha256(content).hexdigest(),
+            )
+
+
 def test_artifact_kind_reference_and_root_are_restricted(tmp_path: Path):
     with pytest.raises(ArtifactStoreError, match="artifact_root_must_be_absolute"):
         ImmutableArtifactStore("relative/path")
@@ -85,7 +101,7 @@ def test_artifact_refuses_changed_content_and_untrusted_reference(tmp_path: Path
     store = ImmutableArtifactStore(tmp_path / "artifacts")
     reference = put(store)
     store._path(reference).write_bytes(b"tampered")
-    with pytest.raises(ArtifactStoreError, match="artifact_size_changed"):
+    with pytest.raises(ArtifactStoreError, match="artifact_digest_changed"):
         store.read(reference)
 
     invalid = ArtifactReference(
@@ -110,5 +126,24 @@ def test_artifact_read_does_not_follow_symlinks(tmp_path: Path):
         target.symlink_to(outside)
     except OSError as exc:
         pytest.skip(f"symlink creation unavailable on this runner: {exc}")
+    with pytest.raises(ArtifactStoreError, match="artifact_path_unsafe"):
+        store.read(reference)
+
+
+def test_artifact_read_rejects_symlinked_parent_even_inside_root(tmp_path: Path):
+    store = ImmutableArtifactStore(tmp_path / "artifacts")
+    reference = put(store)
+    target = store._path(reference)
+    content = target.read_bytes()
+    target.unlink()
+
+    other_project_dir = store.root / str(uuid4()) / str(uuid4()) / "patch"
+    other_project_dir.mkdir(parents=True)
+    (other_project_dir / reference.sha256).write_bytes(content)
+    target.parent.rmdir()
+    try:
+        target.parent.symlink_to(other_project_dir, target_is_directory=True)
+    except OSError as exc:
+        pytest.skip(f"directory symlink creation unavailable on this runner: {exc}")
     with pytest.raises(ArtifactStoreError, match="artifact_path_unsafe"):
         store.read(reference)

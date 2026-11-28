@@ -36,7 +36,7 @@ The PostgreSQL integration test now races two review requests against the same q
 
 Keep approval and review audit evidence when reverting API/client code. Non-empty review migration downgrade deliberately refuses; archive under separate authorization first. Do not clear review state automatically to get rollback to pass.
 
-Next P3 work: finish the immutable artifact API, metadata binding, and escaped diff viewer on top of the offline store primitive in ADR-007; then dedicated worker principals and grant lifecycle; isolated repository reader and test runner with OS sandbox/resource budgets, lease fencing at the actual tool boundary and independent reviewer. Operational dispatch must recheck all authorization immediately before side effects and reconcile ambiguity. Those capabilities are absent here.
+Next P3 work: add the escaped diff viewer and require verified patch/evidence/rollback artifacts before an approval can queue; then dedicated worker principals and grant lifecycle; isolated repository reader and test runner with OS sandbox/resource budgets, lease fencing at the actual tool boundary and independent reviewer. Operational dispatch must recheck all authorization immediately before side effects and reconcile ambiguity. Those capabilities are absent here.
 
 ## Latest local evidence — 2026-11-28
 
@@ -60,7 +60,10 @@ Next P3 work: finish the immutable artifact API, metadata binding, and escaped d
 
 ### Immutable store foundation — 2026-11-28
 
-- Added `apps/api/no7_api/artifact_store.py`: absolute operator-configured root, project/approval/kind/SHA256 addressing, create-only writes, UTF-8 text and 64 KiB bounds, digest verification on both write and read, and symlink/traversal refusal below the configured root.
-- Added isolated storage tests for idempotent content addressing, digest mismatch/tamper, size, text, kind, relative root, and symlink refusal.
-- ADR-007 records the storage contract as Proposed. This primitive is not connected to routes, database metadata, the approval decision, or the Dashboard. It does not provide authorization or make a deployed system ready.
-- Hosted CI for commit `f26474b` (run `46159097210`) again failed both jobs without job steps/logs. Root cause remains unknown; keep PR Draft and recheck after this change.
+- Added `apps/api/no7_api/artifact_store.py`: absolute operator-configured root, project/approval/kind/SHA256 addressing, create-only writes, UTF-8 text and 64 KiB bounds, digest verification on both write and read, symlink/traversal refusal below the configured root, and denial of common private-key/provider-token markers. This marker check is not a complete secret scanner.
+- Added project-scoped upload/read routes. Upload requires an active project owner/developer, a pending unexpired approval, `application/octet-stream`, and content matching the manifest's expected digest; read requires active project membership and verifies bytes against the manifest hash. Upload writes an audit event without recording content.
+- Development Compose mounts `no7-artifact-data` at `/var/lib/no7/artifacts`; without `NO7_ARTIFACT_ROOT`, routes fail closed with 503. This does not provision any target or production storage.
+- Added isolated storage and API tests for idempotent content addressing, digest mismatch/tamper, size, text, common secret markers, kind, relative root, symlink refusal, scope, upload role, missing artifacts and audit.
+- Added Dashboard preview controls for patch/evidence/rollback. The client checks the response media type and SHA256 header; React renders content as escaped plain text in a bounded scrolling `<pre>`, never as HTML. No syntax-aware diff or automatic approval gate is implied.
+- ADR-007 records the storage contract as Proposed. No separate metadata table, mandatory all-artifact approval gate, syntax-aware diff viewer, backup/restore, retention or production acceptance exists yet.
+- Hosted CI for commit `f26474b` (run `46159097210`) failed both jobs without job steps/logs. Latest run status must be rechecked for the current PR head; root cause remains unknown.
