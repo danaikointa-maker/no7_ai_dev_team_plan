@@ -457,6 +457,7 @@ def test_postgres_migration_backfills_tenant_scope() -> None:
     )
     asyncio.run(verify_postgres_office_claim_fencing(tenant_id, outsider_id))
     credential_id = uuid4()
+    task_id = uuid4()
 
     async def insert_and_remove_credential(remove: bool = False) -> None:
         connection = await asyncpg.connect(
@@ -484,14 +485,6 @@ def test_postgres_migration_backfills_tenant_scope() -> None:
                 )
         finally:
             await connection.close()
-
-    asyncio.run(insert_and_remove_credential())
-    with pytest.raises(RuntimeError, match="refusing to remove Office worker credential history"):
-        command.downgrade(config, "20261128_07")
-    asyncio.run(insert_and_remove_credential(remove=True))
-    command.downgrade(config, "20261128_08")
-
-    task_id = uuid4()
 
     async def insert_and_remove_task(remove: bool = False) -> None:
         connection = await asyncpg.connect(
@@ -521,8 +514,6 @@ def test_postgres_migration_backfills_tenant_scope() -> None:
         finally:
             await connection.close()
 
-    asyncio.run(insert_and_remove_task())
-
     async def set_task_state(state: str) -> None:
         connection = await asyncpg.connect(
             host=os.environ["NO7_DATABASE_HOST"],
@@ -541,10 +532,17 @@ def test_postgres_migration_backfills_tenant_scope() -> None:
         finally:
             await connection.close()
 
+    asyncio.run(insert_and_remove_task())
     asyncio.run(set_task_state("leased"))
     with pytest.raises(RuntimeError, match="refusing to remove active Office task leases"):
-        command.downgrade(config, "20261128_07")
+        command.downgrade(config, "20261128_08")
     asyncio.run(set_task_state("queued"))
+    command.downgrade(config, "20261128_08")
+
+    asyncio.run(insert_and_remove_credential())
+    with pytest.raises(RuntimeError, match="refusing to remove Office worker credential history"):
+        command.downgrade(config, "20261128_07")
+    asyncio.run(insert_and_remove_credential(remove=True))
     command.downgrade(config, "20261128_07")
     with pytest.raises(RuntimeError, match="refusing to remove non-empty office task backlog"):
         command.downgrade(config, "20261110_01")
