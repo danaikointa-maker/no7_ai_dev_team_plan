@@ -981,6 +981,8 @@ p95/p99, metrics backend หรือ alerting ไม่ใช่ช่องโ
 | `docs/COMPOSE_BRINGUP.md` | ลำดับ bring-up บนเครื่องเป้าหมาย + **ไดอะแกรมที่ทุกทาง "ไม่ผ่าน" ต้องย้อนกลับไปด่านนั้น** + หลักฐานที่ต้องเก็บ (เขียนไว้ ยังไม่รัน) |
 | `docs/DEV_DATABASE_BACKUP.md` | backup/verify/restore สำหรับ development เท่านั้น พร้อม safety gate |
 | `docs/PROJECT_ONBOARDING.md` | ขอบเขตของ onboarding ที่มีอยู่ (read-only) |
+| `docs/VM100-DEVELOPMENT-OFFICE-BOUNDARY-V1.md` | แบ่งหน้าที่ AI Development Office บน VM100 ออกจาก Trading Officers/MT5 บน Windows พร้อมขอบเขตข้อมูล, worker, approval และลำดับเฟส; เป็นแผน ยังไม่ใช่การติดตั้ง |
+| `config/office-task-v1.schema.json` | ร่างสัญญา task ของ Office v1; ยังไม่เชื่อม API และไม่มีอำนาจรันงานด้วยตัวเอง |
 
 ## 18. สถานะ ADR
 

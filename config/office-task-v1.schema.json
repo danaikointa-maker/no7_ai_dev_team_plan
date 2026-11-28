@@ -1,0 +1,75 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://no7.local/schemas/office-task-v1.json",
+  "title": "No7 AI Development Office Task v1",
+  "description": "Task request contract for the VM100 Development Office queue. It grants no execution authority by itself.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "task_id",
+    "project_id",
+    "title",
+    "task_type",
+    "requested_capabilities",
+    "resource_scope",
+    "depends_on",
+    "limits",
+    "created_at",
+    "expires_at"
+  ],
+  "properties": {
+    "schema_version": {"const": 1},
+    "task_id": {"type": "string", "format": "uuid"},
+    "project_id": {"type": "string", "format": "uuid"},
+    "title": {"type": "string", "minLength": 1, "maxLength": 160},
+    "task_type": {
+      "type": "string",
+      "enum": ["software", "quality_review", "documentation", "creative_video"]
+    },
+    "requested_capabilities": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "enum": ["repo.read", "patch.propose", "test.run_allowlisted", "media.render"]
+      }
+    },
+    "resource_scope": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["allowed_paths"],
+      "properties": {
+        "allowed_paths": {
+          "type": "array",
+          "maxItems": 100,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 240,
+            "pattern": "^(?!/)(?!.*(?:^|/)\\.\\.?(/|$))(?!.*\\\\)[A-Za-z0-9._*/-]+$"
+          }
+        }
+      }
+    },
+    "depends_on": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {"type": "string", "format": "uuid"}
+    },
+    "limits": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["max_runtime_seconds", "max_attempts"],
+      "properties": {
+        "max_runtime_seconds": {"type": "integer", "minimum": 1, "maximum": 3600},
+        "max_attempts": {"type": "integer", "minimum": 1, "maximum": 3},
+        "max_output_bytes": {"type": "integer", "minimum": 1, "maximum": 10485760}
+      }
+    },
+    "created_at": {"type": "string", "format": "date-time"},
+    "expires_at": {"type": "string", "format": "date-time"},
+    "correlation_id": {"type": "string", "format": "uuid"}
+  }
+}

@@ -12,6 +12,7 @@
 | D-04 | เลือก model/connectors ที่อนุญาต | D-01 | ระบุ adapters/capability; credentials อยู่ใน secret manager นอก repo |
 | D-05 | เลือก pilot repository และ project scope | D-01 | repository ที่ได้รับอนุญาต, branch/worktree policy และ test commands ถูกบันทึก |
 | D-06 | อนุมัติ budget, retention และ data residency | D-02, D-04 | กำหนด cost caps, event/log retention, deletion/audit rules |
+| D-07 | บันทึกขอบเขต AI Development Office บน VM100 แยกจาก Windows Trading Pro/MT5 | D-01 | **เอกสารเริ่มต้นแล้ว** ใน `docs/VM100-DEVELOPMENT-OFFICE-BOUNDARY-V1.md`; worker, API contract, identity, VM, Cloudflare และ runtime acceptance ยังไม่ทำ/ไม่ผ่าน |
 
 ## P1 — Phase 1: reproducible runtime
 
@@ -504,6 +505,18 @@ Batch 6 needs an owner input or the target machine, in this order:
 - Queue assignment, heartbeats, cancellation, retry cap/timeouts/dead-letter.
 - Read-only planner/reviewer adapter only; risky actions blocked pending approval.
 - Exit: deterministic/idempotent transitions and auditable approval controls.
+
+### VM100 Development Office / Windows Trading Pro boundary (user-directed scope)
+
+The requested ownership split is recorded in `docs/VM100-DEVELOPMENT-OFFICE-BOUNDARY-V1.md`. The first queue schema draft is `config/office-task-v1.schema.json`; it is not API-enforced and must not be used to dispatch real work yet.
+
+1. **P3-01 — Task contract:** validate schema at API boundaries; add task states, allowed path/tool scopes and event contract. Reject unknown capability and any broker/MT5/order capability.
+2. **P3-02 — Durable Office queue:** extend existing PostgreSQL/API patterns for project-scoped jobs, dependency DAG, idempotent create, fair bounded claim, lease/fencing, cancellation and retry cap; do not add a second approval queue.
+3. **P3-03 — Worker identity:** provision/revoke short-lived service identity and use outbound HTTPS/mTLS; prove project/task scope is checked again on claim, heartbeat and artifact upload.
+4. **P3-04 — Isolated Linux worker:** start with read-only inspection, then patch proposal in per-run worktree and allowlisted tests; enforce budget, timeout, resource limit, evidence and cleanup.
+5. **P3-05 — Human review gate:** require hash-verified patch/evidence/rollback before approval, independent reviewer, CI proof and PR draft; merge/deploy remain separate approvals.
+
+Each item needs unit + PostgreSQL/integration/security evidence before changing status. VM100 runtime, Cloudflare, real service identity, Windows worker, video pipeline and any trading integration remain separate NOT TESTED gates. The Trading Pro integration must not be used as an Office execution adapter.
 
 ## P4 — Phase 4: real-time event pipeline
 

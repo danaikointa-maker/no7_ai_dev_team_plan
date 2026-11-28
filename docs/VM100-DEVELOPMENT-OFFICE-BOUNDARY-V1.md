@@ -1,0 +1,93 @@
+# VM100 AI Development Office และ Windows MT5 — ขอบเขตการทำงาน V1
+
+วันที่: 2026-11-28  
+สถานะ: **เริ่มต้นแบบแผนสถาปัตยกรรม — ยังไม่ใช่ระบบที่ติดตั้งหรือเชื่อมต่อแล้ว**
+
+## เป้าหมาย
+
+แยก AI Development Office ออกจาก Trading Officers อย่างชัดเจน โดยใช้ VM100 เป็นศูนย์กลางจัดคิวและติดตามงาน Office ส่วน Windows เป็นเครื่องที่เป็นเจ้าของ MT5 session และการทำงานของ Trading Pro ตามสิทธิ์ที่อนุญาต ทั้งสองฝั่งพัฒนาและทำงานพร้อมกันได้ โดยไม่มีฐานข้อมูลหรือสิทธิ์สั่งงานเทรดร่วมกัน
+
+เอกสารนี้เติมขอบเขตปฏิบัติการให้ Blueprint เดิม ไม่ได้ประกาศว่า worker, mTLS, Cloudflare, SSO หรือ VM100 runtime พร้อมใช้งานแล้ว สถานะที่ตรวจได้ในโค้ดต้องแยกจากเป้าหมายในเอกสารเสมอ
+
+## ระบบและผู้รับผิดชอบ
+
+| ระบบ/เครื่อง | หน้าที่หลัก | ข้อมูลและอำนาจที่ถือครอง | ห้ามทำ |
+| --- | --- | --- | --- |
+| VM100 AI Development Office | รับคำขอ, แตกงานและ dependency, จัดคิว, มอบหมายงาน Office, เก็บสถานะ/หลักฐาน, ควบคุม approval, สรุปผล | project/task/run IDs, task artifacts, audit, model budgets, scoped project credentials | ถือ broker password, เปิด MT5 order, เปลี่ยน SL/TP ของบัญชี, เปิด Auto/Live Trading |
+| VM100 Office workers | งานเขียนโปรแกรม, ตรวจโค้ด, QA, เอกสาร, งาน office และงานวิดีโอ/คลิป ตามสิทธิ์และ sandbox | เฉพาะ worktree, input และ tools ที่ได้รับอนุญาตต่อ task | เข้าถึงทั้งเครื่อง/ทุก repo โดยปริยาย, อ่าน `.env`/secret, ส่งคำสั่งเทรด |
+| Windows Trading Pro + MT5 | กราฟ/ราคาและ session ของ broker, Trading Officers, Signal/Risk/Execution, MANUAL/SEMI/AUTO ตาม policy | broker identity, balance/equity, positions, orders, trade history และ terminal | รับ code-execution task จาก VM100 ผ่าน trading API; ให้ agent ข้าม Risk Engine หรือ authorization |
+| Windows Office worker (อนาคต ถ้าติดตั้งแยก) | อาจรับ task เขียนโค้ดใน worktree ที่กำหนด ผ่าน outbound worker client | short-lived Office identity และ path/tool scope แยกจาก MT5 | ใช้ MT5 process, broker credentials, trading DB หรือบัญชี Windows ที่มีสิทธิ์กว้างร่วมกัน |
+
+Trading Officers เป็นส่วนช่วยวิเคราะห์/ตัดสินใจใน Trading Pro; เปิด/ปิดคำสั่งอัตโนมัติได้เฉพาะระบบ Windows ภายใต้โหมด Auto และ policy ของ Trading Pro. AI Development Office เป็นทีมพัฒนาซอฟต์แวร์/สื่อสร้างสรรค์ ไม่ใช่ Trading Officer และไม่จัดการออเดอร์
+
+## ภาพการเชื่อมต่อเป้าหมาย
+
+```mermaid
+flowchart LR
+    owner["ผู้ใช้ / ผู้ดูแล"] -->|"HTTPS + app auth"| office["VM100 Office API<br/>คิว · policy · audit · approvals"]
+    office -->|"task metadata, scoped job"| workers["VM100 Office workers<br/>code · QA · docs · video"]
+    workers -->|"patch/evidence ผ่าน hash"| office
+    office -->|"ผลลัพธ์และคำขอ review"| review["มนุษย์ตรวจ / อนุมัติ"]
+    review -->|"reviewed PR หรือ artifact"| repo["GitHub repository"]
+    win["Windows Trading Pro"] -->|"broker session ภายในเครื่อง"| mt5["MT5 terminal / broker"]
+    mt5 -->|"ราคาและ account state"| win
+    office -.->|"ไม่มี order/MT5 credential channel"| win
+```
+
+Office workers ไม่เชื่อม Trading API หรือ MT5. ถ้าต้องมีสถานะข้ามระบบในอนาคต ให้ใช้ contract ใหม่ที่จำกัดเป็น health/version หรือข้อมูลสรุปที่ได้รับอนุญาตเท่านั้น; ห้ามส่ง credentials, raw account history หรือคำสั่งซื้อขายผ่าน event/task queue ของ Office. การอ่านข้อมูลตลาดเพื่อวิจัยต้องมี data contract แยก ระบุแหล่ง/เวลา/สิทธิ์ และไม่มี execution capability
+
+## Task lifecycle และการควบคุม
+
+คิวของ VM100 เป็น source of truth สำหรับงาน Office เท่านั้น:
+
+`draft → planned → queued → assigned → running → review → testing → completed`
+
+สถานะข้างเคียง: `waiting_approval`, `blocked`, `retrying`, `failed`, `cancelled`, `offline`. แต่ละงานมี project/task/run IDs, owner, dependency, allowed paths/tools, budget, timeout, retry cap, artifact hashes และ audit correlation ID. UI/Virtual Office แสดงสถานะจาก backend ไม่ให้ animation เป็นตัวกำหนดสถานะ
+
+| ระดับงาน | ตัวอย่าง | การทำงานที่อนุญาต |
+| --- | --- | --- |
+| ต่ำ | อ่านเอกสาร, วิเคราะห์ gap, รัน lint/unit tests ใน sandbox ที่กำหนด | ดำเนินต่อได้ในขอบเขต task; เก็บ log/artifact ที่ redact แล้ว |
+| ปานกลาง | แก้ source ใน branch/worktree, สร้าง patch/PR draft | ใช้ isolated worktree, review อิสระและ CI; ห้าม auto-merge |
+| สูง/มีผลภายนอก | ลบข้อมูล, migration ทำลายข้อมูล, อ่าน/หมุน secret, network egress ใหม่, deploy/merge, เปลี่ยน service หรือ config จริง | หยุดที่ approval gate; ต้องมีผู้ใช้ยืนยันในหน้าต่างที่ระบุ action/target/evidence/rollback |
+| Trading/บัญชี broker | เปิด/ปิด order, ปรับ position, เปิด Auto หรือ Live | อยู่นอกอำนาจ Office; ใช้เฉพาะ Trading Pro authorization, Risk Engine และ execution gates ของ Windows |
+
+การกดยืนยันใน Office ไม่สามารถยกระดับ Windows/SSH/Cloudflare/ระบบเทรด หรือแทน approval ของ broker ได้
+
+## สัญญาเชื่อมต่อและการแยกข้อมูล
+
+1. Windows worker (ถ้ามี) ต้องเริ่มการเชื่อมต่อออกไปยัง VM100 ผ่าน HTTPS; ใช้ short-lived service identity/mTLS หลัง provision และ acceptance. ห้ามเปิด remote shell, inbound command listener หรือ mount disk Windows บน VM100.
+2. Office API ตรวจ project/task scope ซ้ำตอน claim, heartbeat, artifact upload และ completion. ใช้ lease/fencing/idempotency เพื่อป้องกัน worker เก่าหรือ duplicate task ทำ side effect.
+3. Windows Trading Pro ยังคงเป็นผู้เดียวที่เชื่อม MT5 และตัดสินใจ order. Market publisher เป็นช่องทาง data-only แยกจาก Office task dispatch.
+4. ฐานข้อมูล Office, Trading Pro และ simulator แยกกัน; ห้าม network-share SQLite หรือคัดลอกข้อมูลบัญชี MT5 ลง Office. ทุก broker row ต้องผูก account identity และผู้ใช้ใน trading domain.
+5. GitHub เป็นที่เก็บ source/PR; VM100 ดึงเฉพาะ commit ที่ pin/ผ่าน review สำหรับ staging. ห้ามให้ staging เขียนทับ branch หลักโดยตรง.
+6. `agent.youridea168.com` เป็น hostname เป้าหมายของ Office API เท่านั้น จนกว่าจะยืนยัน DNS, Cloudflare Tunnel, Access, TLS, loopback origin และ app RBAC. ห้าม route dev port, debug/metrics ที่ไม่ป้องกัน หรือ MT5 command bridge ออกสาธารณะ.
+7. ทุกการเชื่อมต่อข้ามเครื่องต้องมี versioned API/schema, request ID, expiry, replay protection, rate/size limits, redaction และ explicit stale/offline status.
+
+## ขอบเขตที่มีอยู่และที่ยังไม่มี
+
+ณ เริ่มเอกสารนี้ AI Development Office มี tenant/project registry, OIDC/RBAC/audit foundations, approval queue, metadata-only review worker, immutable text artifact store และ text preview ใน branch PR #155. ส่วนเหล่านี้เป็น code ที่ยังอยู่ใน Draft PR; ไม่ถือว่า merge หรือ production-ready.
+
+ยังไม่มีหลักฐานว่า VM100 รัน Office stack, public domain/Cloudflare ใช้งานได้, service identity/mTLS ถูก provision, worker อ่าน/แก้ repository หรือรัน tests จริง, coding task ถูกจัดคิวข้ามเครื่อง, Windows Office worker ถูกติดตั้ง หรือมีการเชื่อม Office กับ Trading Pro. Approval queue ปัจจุบันไม่ใช่ coding-job scheduler.
+
+## แผนเริ่มงานเป็นเฟส
+
+| เฟส | งาน | ผลส่งมอบ / เกณฑ์จบ |
+| --- | --- | --- |
+| 0 — ขอบเขตและ audit | ยืนยัน responsibility matrix, threat boundary, inventory API/worker/VM docs ที่มี | เอกสารนี้และ gap/status ที่อ้างหลักฐาน; ไม่มี runtime เปลี่ยน |
+| 1 — Task contract | นิยาม task schema, allowed capabilities, states, lease, event/versioning, failure/timeout และ idempotency โดย reuse API/database ที่มี | JSON Schema เริ่มต้นอยู่ใน `config/office-task-v1.schema.json`; ยังไม่ถูกผูกกับ API และยังไม่ผ่าน contract tests จึงยังห้ามใช้มอบหมายงานจริง |
+| 2 — Identity/connectivity | worker identity แยก human identity, provisioning/revocation/rotation, outbound HTTPS/mTLS และ auth tests | mock/integration acceptance; ยังไม่เปิด VM/public ingress ก่อน security review |
+| 3 — Worker sandbox | read-only project inspect ก่อน; จากนั้น branch/worktree patch, tool/path allowlist, budget, cancellation, audit, artifact verification | isolated Linux worker demo; ไม่มี arbitrary host shell หรือ access secret |
+| 4 — Human review/QA | แสดง patch/evidence/rollback, require complete artifacts, independent reviewer, CI evidence และ PR draft | reviewer ยืนยันหลักฐาน; ห้าม auto-merge/deploy |
+| 5 — Creative Office | job profiles สำหรับเอกสาร/ภาพ/วิดีโอ, media storage/retention, license/provenance และ resource budget | pipeline แยก permission/type/data retention จาก coding worker |
+| 6 — Dashboard/parallel operations | task board และ office view ใช้สถานะเดียว; concurrency/resource locks, fairness, retry/dead-letter/stop | parallel tests + reconnect/replay; งานชนกันไม่เขียน worktree เดียวกัน |
+| 7 — VM100 staging | backup/restore, OIDC, secrets, observability, Cloudflare Access/TLS, smoke/security/load/rollback | operator evidence ระบุ commit/config/commands; owner review ก่อน deploy |
+| 8 — Windows boundary validation | พิสูจน์ Office worker (ถ้าต้องการ) แยก OS identity/path/process จาก MT5; contract ปฏิเสธ broker/order capability | negative tests ยืนยันไม่มี read/write ไปยัง trading state; MT5 Demo acceptance แยกต่างหาก |
+
+ทำตาม dependency และ acceptance ทีละเฟส. งาน CI/security, PostgreSQL concurrency, backup/restore และ target VM ที่ยังไม่มีหลักฐานต้องคงเป็น `NOT TESTED` หรือ `BLOCKED`; ห้ามนับผ่านจาก SQLite/mock อย่างเดียว
+
+## Rollback และข้อห้าม
+
+- งานนี้เป็นเอกสารออกแบบบน branch แยก; ไม่แก้ Trading Pro source, VM100 service, DNS, Cloudflare, database หรือ MT5.
+- หาก worker prototype ทำให้เกิด task ที่คลุมเครือ ให้หยุด worker, รักษา audit/artifacts, ตรวจ lease และอย่า retry side effect ที่ไม่ทราบผล.
+- ไม่ merge/deploy/เปิด Live Auto จากเอกสารนี้. การอนุมัติแก้ source/deploy/บัญชีเป็นคนละ gate.
+
