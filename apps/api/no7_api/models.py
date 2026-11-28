@@ -192,9 +192,10 @@ class OfficeTask(Base):
             name="ck_office_tasks_type",
         ),
         CheckConstraint(
-            "state IN ('queued', 'blocked', 'leased', 'completed', 'cancelled')",
+            "state IN ('queued', 'blocked', 'leased', 'completed', 'cancelled', 'dead_letter')",
             name="ck_office_tasks_state",
         ),
+        CheckConstraint("attempt_count >= 0", name="ck_office_tasks_attempt_count"),
         Index("ix_office_tasks_project_state_created", "project_id", "state", "created_at", "id"),
         Index(
             "ix_office_tasks_project_lease_expiry",
@@ -234,6 +235,9 @@ class OfficeTask(Base):
         DateTime(timezone=True), nullable=True
     )
     completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    attempt_count: Mapped[int] = mapped_column(
+        Integer, default=0, server_default="0", nullable=False
+    )
 
 
 class OfficeTaskDependency(Base):

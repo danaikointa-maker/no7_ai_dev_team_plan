@@ -365,6 +365,7 @@ async def verify_postgres_office_claim_fencing(tenant_id, super_admin_id) -> Non
             )
             assert completed.status_code == 200
             assert completed.json()["state"] == "completed"
+            assert completed.json()["attempt_count"] == 1
             ready = await client.get(url + "?state=queued")
             assert [row["id"] for row in ready.json()] == [dependent.json()["id"]]
             async with factory() as session:
@@ -397,7 +398,13 @@ def test_postgres_migration_backfills_tenant_scope() -> None:
     config = Config("alembic.ini")
     command.upgrade(config, "20261110_01")
 
-    creator_id, member_id, outsider_id, project_id = uuid4(), uuid4(), uuid4(), uuid4()
+    creator_id, member_id, outsider_id, project_id, attempt_backfill_id = (
+        uuid4(),
+        uuid4(),
+        uuid4(),
+        uuid4(),
+        uuid4(),
+    )
 
     async def scenario() -> None:
         connection = await asyncpg.connect(
@@ -449,6 +456,39 @@ def test_postgres_migration_backfills_tenant_scope() -> None:
             await connection.close()
 
     asyncio.run(scenario())
+    command.upgrade(config, "20261128_12")
+
+    async def insert_pre_cap_task() -> None:
+        connection = await asyncpg.connect(
+            host=os.environ["NO7_DATABASE_HOST"],
+            port=int(os.getenv("NO7_DATABASE_PORT", "5432")),
+            user=os.environ["NO7_DATABASE_USER"],
+            password=os.environ["NO7_DATABASE_PASSWORD"],
+            database=os.environ["NO7_DATABASE_NAME"],
+        )
+        try:
+            tenant_id = await connection.fetchval(
+                "SELECT tenant_id FROM projects WHERE id = $1", project_id
+            )
+            await connection.execute(
+                "INSERT INTO office_tasks "
+                "(id, tenant_id, project_id, requester_id, idempotency_key, "
+                "request_fingerprint, task_type, state, task_contract, expires_at, "
+                "lease_generation) "
+                "VALUES ($1, $2, $3, $4, $5, $6, 'documentation', 'queued', $7::json, "
+                "NOW() + interval '1 hour', 2)",
+                attempt_backfill_id,
+                tenant_id,
+                project_id,
+                creator_id,
+                "migration-attempt-backfill",
+                "1" * 64,
+                json.dumps({"limits": {"max_attempts": 3}}),
+            )
+        finally:
+            await connection.close()
+
+    asyncio.run(insert_pre_cap_task())
     command.upgrade(config, "head")
 
     async def verify():
@@ -498,7 +538,15 @@ def test_postgres_migration_backfills_tenant_scope() -> None:
                 "leased_by_credential_id",
                 "lease_expires_at",
                 "completed_at",
+                "attempt_count",
             } <= lease_columns
+            assert (
+                await connection.fetchval(
+                    "SELECT attempt_count FROM office_tasks WHERE id = $1", attempt_backfill_id
+                )
+                == 2
+            )
+            await connection.execute("DELETE FROM office_tasks WHERE id = $1", attempt_backfill_id)
 
             audit_indexes = {
                 row["indexname"]

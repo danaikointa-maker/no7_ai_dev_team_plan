@@ -410,9 +410,11 @@ def test_office_worker_claims_one_task_and_expired_lease_gets_new_fence() -> Non
             )
             project_id = project.json()["id"]
             task_url = f"/api/v1/projects/{project_id}/office-tasks"
+            payload = task_request(project_id)
+            payload["limits"]["max_attempts"] = 3
             created = await client.post(
                 task_url,
-                json=task_request(project_id),
+                json=payload,
                 headers={"Idempotency-Key": "claim-task-000001"},
             )
             issued = await client.post(
@@ -427,6 +429,7 @@ def test_office_worker_claims_one_task_and_expired_lease_gets_new_fence() -> Non
             lease = claimed.json()
             assert lease["id"] == created.json()["id"]
             assert lease["lease_generation"] == 1
+            assert lease["attempt_count"] == 1
             assert (await client.get(task_url + "?state=leased")).json()[0]["id"] == lease["id"]
             assert (
                 await client.post(task_url + "/claim", json={}, headers=headers)
@@ -491,6 +494,67 @@ def test_office_worker_claims_one_task_and_expired_lease_gets_new_fence() -> Non
                 headers=headers,
             )
             assert stale_release.status_code == 409
+
+    asyncio.run(scenario())
+
+
+def test_office_task_attempt_cap_dead_letters_expired_and_released_leases() -> None:
+    async def scenario():
+        async with project_test_app() as (client, _active, _user_a, _user_b, factory, tenant_id):
+            project = await client.post(
+                "/api/v1/projects", json={"tenant_id": str(tenant_id), "name": "Attempt cap"}
+            )
+            project_id = project.json()["id"]
+            task_url = f"/api/v1/projects/{project_id}/office-tasks"
+            created = []
+            for key in ("attempt-cap-expired-0001", "attempt-cap-release-0001"):
+                response = await client.post(
+                    task_url,
+                    json=task_request(project_id),
+                    headers={"Idempotency-Key": key},
+                )
+                assert response.status_code == 201
+                created.append(response.json())
+
+            issued = await client.post(
+                task_url + "/worker-credentials", json={"name": "cap-worker"}
+            )
+            headers = {"X-No7-Office-Worker": issued.json()["token"]}
+            first = await client.post(task_url + "/claim", json={}, headers=headers)
+            assert first.status_code == 200
+            assert first.json()["id"] == created[0]["id"]
+            async with factory() as session:
+                task = await session.get(OfficeTask, UUID(first.json()["id"]))
+                task.lease_expires_at = datetime.now(UTC) - timedelta(seconds=1)
+                await session.commit()
+
+            # The final expired attempt is fenced and dead-lettered on the next poll.
+            assert (
+                await client.post(task_url + "/claim", json={}, headers=headers)
+            ).status_code == 204
+            second = await client.post(task_url + "/claim", json={}, headers=headers)
+            assert second.status_code == 200
+            assert second.json()["id"] == created[1]["id"]
+            released = await client.post(
+                f"{task_url}/{second.json()['id']}/release",
+                json={"lease_generation": second.json()["lease_generation"]},
+                headers=headers,
+            )
+            assert released.status_code == 200
+            assert released.json()["state"] == "dead_letter"
+            assert released.json()["attempt_count"] == 1
+            assert {
+                row["id"] for row in (await client.get(task_url + "?state=dead_letter")).json()
+            } == {row["id"] for row in created}
+            async with factory() as session:
+                actions = set(
+                    await session.scalars(
+                        select(AuditLog.action).where(
+                            AuditLog.action == "office.task_dead_lettered"
+                        )
+                    )
+                )
+            assert actions == {"office.task_dead_lettered"}
 
     asyncio.run(scenario())
 

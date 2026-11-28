@@ -311,6 +311,7 @@ class OfficeTaskRead(BaseModel):
     expires_at: datetime
     cancelled_at: datetime | None
     completed_at: datetime | None
+    attempt_count: int
 
 
 class OfficeTaskClaimRequest(BaseModel):
@@ -326,6 +327,7 @@ class OfficeTaskLeaseRead(BaseModel):
     task_contract: dict[str, Any]
     lease_generation: int
     lease_expires_at: datetime
+    attempt_count: int
 
 
 class OfficeTaskHeartbeatRequest(BaseModel):

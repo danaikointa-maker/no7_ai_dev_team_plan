@@ -111,6 +111,13 @@ def _as_utc(value: datetime) -> datetime:
     return value.replace(tzinfo=UTC) if value.tzinfo is None else value.astimezone(UTC)
 
 
+def _max_attempts(task: OfficeTask) -> int:
+    """Read the immutable, schema-validated attempt cap from the task contract."""
+    limits = task.task_contract.get("limits")
+    value = limits.get("max_attempts") if isinstance(limits, dict) else None
+    return value if isinstance(value, int) and not isinstance(value, bool) else 1
+
+
 async def require_office_worker(
     project_id: UUID,
     session: Annotated[AsyncSession, Depends(get_db_session)],
@@ -307,7 +314,39 @@ async def claim_office_task(
     if task is None:
         return Response(status_code=204)
 
+    max_attempts = _max_attempts(task)
+    if task.attempt_count >= max_attempts:
+        # An expired final lease cannot be issued again. Record its terminal state on
+        # the next worker poll; a periodic expiry sweeper remains a separate queue item.
+        task.state = "dead_letter"
+        task.lease_generation += 1
+        task.leased_by_credential_id = None
+        task.lease_expires_at = None
+        session.add(
+            AuditLog(
+                actor_user_id=None,
+                tenant_id=worker.tenant_id,
+                project_id=project_id,
+                action="office.task_dead_lettered",
+                resource_type="office_task",
+                resource_id=str(task.id),
+                details=sanitize_audit_details(
+                    attach_request_id(
+                        {
+                            "task_id": str(task.id),
+                            "reason": "attempts_exhausted",
+                            "attempt_count": task.attempt_count,
+                            "max_attempts": max_attempts,
+                        }
+                    )
+                ),
+            )
+        )
+        await session.commit()
+        return Response(status_code=204)
+
     task.state = "leased"
+    task.attempt_count += 1
     task.lease_generation += 1
     task.leased_by_credential_id = worker.id
     task.lease_expires_at = min(
@@ -341,6 +380,7 @@ async def claim_office_task(
         task_contract=task.task_contract,
         lease_generation=task.lease_generation,
         lease_expires_at=task.lease_expires_at,
+        attempt_count=task.attempt_count,
     )
 
 
@@ -415,7 +455,9 @@ async def release_office_task_lease(
     ):
         raise HTTPException(status_code=409, detail="office_task_lease_lost")
 
-    task.state = "queued"
+    max_attempts = _max_attempts(task)
+    exhausted = task.attempt_count >= max_attempts
+    task.state = "dead_letter" if exhausted else "queued"
     task.lease_generation += 1
     task.leased_by_credential_id = None
     task.lease_expires_at = None
@@ -439,6 +481,27 @@ async def release_office_task_lease(
             ),
         )
     )
+    if exhausted:
+        session.add(
+            AuditLog(
+                actor_user_id=None,
+                tenant_id=worker.tenant_id,
+                project_id=project_id,
+                action="office.task_dead_lettered",
+                resource_type="office_task",
+                resource_id=str(task.id),
+                details=sanitize_audit_details(
+                    attach_request_id(
+                        {
+                            "task_id": str(task.id),
+                            "reason": "attempts_exhausted",
+                            "attempt_count": task.attempt_count,
+                            "max_attempts": max_attempts,
+                        }
+                    )
+                ),
+            )
+        )
     await session.commit()
     await session.refresh(task)
     return _read(task)
@@ -683,7 +746,7 @@ async def list_office_tasks(
     session: Annotated[AsyncSession, Depends(get_db_session)],
     user: Annotated[User, Depends(get_current_user)],
     state_filter: Annotated[
-        Literal["queued", "blocked", "leased", "completed", "cancelled"] | None,
+        Literal["queued", "blocked", "leased", "completed", "cancelled", "dead_letter"] | None,
         Query(alias="state", description="Filter tasks by their inert backlog state."),
     ] = None,
     limit: PageLimit = DEFAULT_PAGE_SIZE,
