@@ -35,6 +35,8 @@ from no7_api.policy import project_role
 from no7_api.redaction import attach_request_id, sanitize_audit_details
 from no7_api.schemas import (
     OfficeTaskClaimRequest,
+    OfficeTaskHeartbeatRead,
+    OfficeTaskHeartbeatRequest,
     OfficeTaskLeaseRead,
     OfficeTaskRead,
     OfficeTaskSubmit,
@@ -130,6 +132,26 @@ async def require_office_worker(
         raise HTTPException(status_code=401, detail="office_worker_token_expired")
     credential.last_used_at = utc_now()
     await session.commit()
+    return credential
+
+
+async def _lock_active_worker(
+    session: AsyncSession, project_id: UUID, credential_id: UUID
+) -> OfficeWorkerCredential:
+    credential = await session.scalar(
+        select(OfficeWorkerCredential)
+        .where(
+            OfficeWorkerCredential.id == credential_id,
+            OfficeWorkerCredential.project_id == project_id,
+        )
+        .with_for_update()
+    )
+    if (
+        credential is None
+        or credential.revoked_at is not None
+        or _as_utc(credential.expires_at) <= utc_now()
+    ):
+        raise HTTPException(status_code=401, detail="office_worker_token_invalid")
     return credential
 
 
@@ -258,6 +280,7 @@ async def claim_office_task(
     worker: Annotated[OfficeWorkerCredential, Depends(require_office_worker)],
 ) -> OfficeTaskLeaseRead | Response:
     """Reserve one queued task for this worker; this does not execute the task."""
+    worker = await _lock_active_worker(session, project_id, worker.id)
     now = utc_now()
     task = await session.scalar(
         select(OfficeTask)
@@ -313,6 +336,47 @@ async def claim_office_task(
         project_id=task.project_id,
         task_type=task.task_type,
         task_contract=task.task_contract,
+        lease_generation=task.lease_generation,
+        lease_expires_at=task.lease_expires_at,
+    )
+
+
+@router.post("/{task_id}/heartbeat", response_model=OfficeTaskHeartbeatRead)
+async def heartbeat_office_task_lease(
+    project_id: UUID,
+    task_id: UUID,
+    payload: OfficeTaskHeartbeatRequest,
+    session: Annotated[AsyncSession, Depends(get_db_session)],
+    worker: Annotated[OfficeWorkerCredential, Depends(require_office_worker)],
+) -> OfficeTaskHeartbeatRead:
+    worker = await _lock_active_worker(session, project_id, worker.id)
+    task = await session.scalar(
+        select(OfficeTask)
+        .where(
+            OfficeTask.tenant_id == worker.tenant_id,
+            OfficeTask.project_id == project_id,
+            OfficeTask.id == task_id,
+        )
+        .with_for_update()
+    )
+    now = utc_now()
+    if (
+        task is None
+        or task.state != "leased"
+        or task.leased_by_credential_id != worker.id
+        or task.lease_generation != payload.lease_generation
+        or task.lease_expires_at is None
+        or _as_utc(task.lease_expires_at) <= now
+        or _as_utc(task.expires_at) <= now
+    ):
+        raise HTTPException(status_code=409, detail="office_task_lease_lost")
+
+    task.lease_expires_at = min(
+        now + timedelta(seconds=payload.lease_seconds), _as_utc(task.expires_at)
+    )
+    await session.commit()
+    return OfficeTaskHeartbeatRead(
+        id=task.id,
         lease_generation=task.lease_generation,
         lease_expires_at=task.lease_expires_at,
     )

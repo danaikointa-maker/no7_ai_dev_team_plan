@@ -46,6 +46,7 @@ EXPECTED_SURFACE = [
         "/api/v1/projects/{project_id}/office-tasks/worker-credentials/{credential_id}/revoke",
     ),
     ("POST", "/api/v1/projects/{project_id}/office-tasks/{task_id}/cancel"),
+    ("POST", "/api/v1/projects/{project_id}/office-tasks/{task_id}/heartbeat"),
     ("POST", "/api/v1/tenants"),
     ("POST", "/api/v1/tenants/{tenant_id}/members"),
     ("POST", "/api/v1/tenants/{tenant_id}/transfer-owner"),

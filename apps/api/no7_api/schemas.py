@@ -327,6 +327,19 @@ class OfficeTaskLeaseRead(BaseModel):
     lease_expires_at: datetime
 
 
+class OfficeTaskHeartbeatRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    lease_generation: int = Field(ge=1)
+    lease_seconds: int = Field(default=60, ge=10, le=300)
+
+
+class OfficeTaskHeartbeatRead(BaseModel):
+    id: UUID
+    lease_generation: int
+    lease_expires_at: datetime
+
+
 class OfficeWorkerCredentialCreate(BaseModel):
     model_config = ConfigDict(extra="forbid")
 

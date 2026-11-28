@@ -364,6 +364,20 @@ def test_office_worker_claims_one_task_and_expired_lease_gets_new_fence() -> Non
                 await client.post(task_url + "/claim", json={}, headers=headers)
             ).status_code == 204
 
+            heartbeat = await client.post(
+                f"{task_url}/{lease['id']}/heartbeat",
+                json={"lease_generation": 1, "lease_seconds": 120},
+                headers=headers,
+            )
+            assert heartbeat.status_code == 200
+            assert heartbeat.json()["lease_expires_at"] > lease["lease_expires_at"]
+            stale_fence = await client.post(
+                f"{task_url}/{lease['id']}/heartbeat",
+                json={"lease_generation": 0},
+                headers=headers,
+            )
+            assert stale_fence.status_code == 422
+
             async with factory() as session:
                 task = await session.get(OfficeTask, UUID(lease["id"]))
                 task.lease_expires_at = datetime.now(UTC) - timedelta(seconds=1)
@@ -371,6 +385,12 @@ def test_office_worker_claims_one_task_and_expired_lease_gets_new_fence() -> Non
             reclaimed = await client.post(task_url + "/claim", json={}, headers=headers)
             assert reclaimed.status_code == 200
             assert reclaimed.json()["lease_generation"] == 2
+            stale_heartbeat = await client.post(
+                f"{task_url}/{lease['id']}/heartbeat",
+                json={"lease_generation": 1},
+                headers=headers,
+            )
+            assert stale_heartbeat.status_code == 409
 
             async with factory() as session:
                 actions = set(

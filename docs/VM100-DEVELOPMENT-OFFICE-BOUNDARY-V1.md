@@ -65,7 +65,7 @@ Office workers ไม่เชื่อม Trading API หรือ MT5. ถ้�
 
 API backlog slice ที่เริ่มแล้วใช้ `POST/GET /api/v1/projects/{project_id}/office-tasks` และ `POST /api/v1/projects/{project_id}/office-tasks/{task_id}/cancel`. ผู้ส่งต้องเป็น project owner/developer, key ซ้ำกับเนื้อหาเดิมได้ task เดิม, key เดิมแต่ payload เปลี่ยนจะถูกปฏิเสธ; สมาชิกโปรเจกต์อ่าน backlog ได้. Expiry จำกัดไม่เกิน 7 วันและ dependencies ทำให้งานอยู่ `blocked`. ตัว validator ปฏิเสธ path traversal และชื่อไฟล์/โฟลเดอร์ secret ที่รู้จักบางแบบ; นี่ยังไม่แทน canonical-path enforcement และ OS sandbox ที่ worker ต้องทำซ้ำก่อนอ่าน/เขียนจริง.
 
-เพิ่ม identity credential สำหรับ worker แยกจาก human login: เฉพาะ project owner ออก token อายุ 60–86400 วินาทีได้, API แสดง token ครั้งเดียวพร้อม `Cache-Control: no-store`, DB เก็บเฉพาะ SHA256 hash, token ใช้ได้เฉพาะ project ใน path และ owner เพิกถอนได้. Worker ขอ lease ได้ครั้งละหนึ่ง task; lease หมดอายุแล้ว reclaim ได้ด้วย generation ใหม่เพื่อ fencing. Claim เป็นเพียงการจอง task metadata ไม่ได้ execute เนื้อหา; ยังไม่มี heartbeat, completion, sandbox, mTLS, secret manager หรือ VM100 provisioning.
+เพิ่ม identity credential สำหรับ worker แยกจาก human login: เฉพาะ project owner ออก token อายุ 60–86400 วินาทีได้, API แสดง token ครั้งเดียวพร้อม `Cache-Control: no-store`, DB เก็บเฉพาะ SHA256 hash, token ใช้ได้เฉพาะ project ใน path และ owner เพิกถอนได้. Worker ขอ lease ได้ครั้งละหนึ่ง task; heartbeat ต้องมี fencing generation ปัจจุบัน; lease หมดอายุแล้ว reclaim ได้ด้วย generation ใหม่. Claim เป็นเพียงการจอง task metadata ไม่ได้ execute เนื้อหา; ยังไม่มี completion/release, sandbox, mTLS, secret manager หรือ VM100 provisioning.
 
 ## ขอบเขตที่มีอยู่และที่ยังไม่มี
 
