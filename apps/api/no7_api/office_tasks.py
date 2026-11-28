@@ -632,6 +632,7 @@ async def expire_office_tasks(
     worker: Annotated[OfficeWorkerCredential, Depends(require_office_worker)],
 ) -> OfficeTaskExpiryRead:
     """Expire one bounded page of overdue tasks; a scheduler may safely call this repeatedly."""
+    worker = await _lock_active_worker(session, project_id, worker.id)
     now = utc_now()
     tasks = await session.scalars(
         select(OfficeTask)

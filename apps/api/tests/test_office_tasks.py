@@ -355,6 +355,9 @@ def test_project_worker_credential_is_scoped_hashed_expiring_and_revocable() -> 
             assert (
                 await client.get(task_url + "/worker-identity", headers=worker_headers)
             ).status_code == 401
+            assert (
+                await client.post(task_url + "/expire", headers=worker_headers)
+            ).status_code == 401
 
     asyncio.run(scenario())
 
