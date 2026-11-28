@@ -1,3 +1,113 @@
+# No7 AI Officer Team — Master Architecture V3.0
+
+**Hybrid Multi-Agent AI Operating Platform** | Target architecture / แผนพัฒนา
+
+ระบบบริหารทีม AI หลายแผนก หลายโปรเจกต์ ผ่านสมองกลาง โดยใช้ Local AI และ Cloud AI ร่วมกัน และเชื่อม VS Code, Codex, Cline, GitHub และ Ai-Trading-Pro
+
+> สถานะ: V3 เป็นแบบเป้าหมายที่เสนอ ไม่ใช่การยืนยันว่า orchestration, workers, trading หรือ virtual office ทำงานแล้ว ส่วน Implementation Package V2 ด้านล่างคงไว้ครบเพื่ออ้างอิงสถานะและคำสั่งติดตั้งเดิม
+
+## V3 — ภาพรวมสถาปัตยกรรม
+
+![Master Architecture](docs/assets/officer-v3/master.svg)
+
+Human CEO อนุมัติงานสำคัญ; AI Chief Officer ประสานงานผ่าน orchestrator, project manager, policy และ budget engine. PostgreSQL เก็บสถานะจริง; Redis ใช้ขนส่งคิวตามแผน; MCP และ model gateway ใช้ผ่านสิทธิ์ที่จำกัด
+
+## V3 — โครงสร้างองค์กร
+
+![Organization chart](docs/assets/officer-v3/organization.svg)
+
+| บทบาท | หน้าที่ |
+|---|---|
+| CEO / Chief Officer | เป้าหมาย การจัดสรรงานและการอนุมัติ |
+| CTO | Architecture, Backend, Frontend, Mobile, DevOps, Database |
+| COO | Project Manager, Trading, Video Production, Research |
+| CRO | QA, QC, Security, Risk, Release Auditor |
+
+QA/QC ต้องเป็นด่านอิสระจากผู้เขียนโค้ด และมีหลักฐานทดสอบก่อน release. บทบาท Agent ไม่จำเป็นต้องใช้โมเดลแยกทุกตัว
+
+## V3 — Workflow และการแก้บั๊ก
+
+![Task execution loop](docs/assets/officer-v3/workflow.svg)
+
+```mermaid
+flowchart TD
+ A[รับงาน] --> B[วางแผน DAG และอ่าน Memory]
+ B --> C{Policy และ Budget}
+ C -->|อนุญาต| D[Worker ทำงานใน sandbox]
+ C -->|ไม่อนุญาต| H[Blocked / Approval]
+ D --> E{QA และ Security ผ่านหรือไม่}
+ E -->|ไม่ผ่าน| F{ยังอยู่ใน retry budget?}
+ F -->|ใช่| D
+ F -->|ไม่| H
+ E -->|ผ่าน| G{Release approval}
+ G -->|ผ่าน| I[Commit / Checkpoint / Evidence]
+ G -->|รอ| H
+ I --> J{มีงานถัดไป?}
+ J -->|มี| B
+ J -->|ไม่มี| K[ส่งมอบ]
+```
+
+แยกคิวตามโปรเจกต์ ใช้ task lease, idempotency key, checkpoint, retry limit และ dependency tracking; งานที่ติด blocker ไม่ขัดขวางงานอิสระอื่น ห้ามข้าม approval เพื่อให้ workflow จบ
+
+## V3 — Hybrid AI
+
+![Hybrid model router](docs/assets/officer-v3/model-router.svg)
+
+Local SLM สำหรับจำแนก/สรุป; Local LLM สำหรับงานทั่วไป; Cloud LLM สำหรับงานซับซ้อนเมื่อ policy และ budget อนุญาต. เลือกโมเดลตามผล benchmark จริง ไม่ส่ง secrets หรือข้อมูลหวงห้ามไป cloud. Python/rule engine สำหรับการคำนวณที่ไม่ต้องใช้ LLM
+
+## V3 — Memory และ Skills
+
+![Memory and Skills](docs/assets/officer-v3/memory.svg)
+
+เก็บ working memory, project requirements, ADR, experience, skills, knowledge และ audit evidence โดยแยก tenant/project. ใช้ versioned skills และตรวจสอบบทเรียนก่อนเลื่อนเป็นความรู้ถาวร
+
+## V3 — Infrastructure
+
+![Deployment topology](docs/assets/officer-v3/infrastructure.svg)
+
+VM100 Ubuntu เป็น control plane; Windows PC เป็น execution worker สำหรับ VS Code, MT5, build และ media. ใช้เครือข่ายจำกัดสิทธิ์และ backup ที่ทดสอบ restore ได้. ไม่เปิดบริการออกสาธารณะก่อนยืนยัน OIDC, TLS และ security gates. จำนวน worker ต้องทดสอบกับเครื่องจริง
+
+## V3 — Multi-project architecture
+
+![Multi-project isolation](docs/assets/officer-v3/projects.svg)
+
+แต่ละโปรเจกต์มี project ID, repository/workspace, queue, memory namespace, permission และ budget ของตนเอง. Git worktree และ sandbox แยกการแก้ไข; ใช้ lease/lock เมื่อแตะทรัพยากรร่วม
+
+## V3 — Trading Department
+
+![Trading department](docs/assets/officer-v3/trading.svg)
+
+Ai-Trading-Pro เป็นเจ้าของ Risk Engine และ Execution Gateway. Officer Team ทำหน้าที่ประสานงานและติดตามผล; ห้าม bypass risk checks. แยกคิว trading จาก development; ข้อมูลล่าช้าหรือ gateway ผิดปกติต้อง fail closed. เริ่มจาก demo และทดสอบก่อนอนุญาต live
+
+## V3 — Virtual Office
+
+![Virtual Office conceptual layout](docs/assets/officer-v3/office.svg)
+
+Dashboard แสดงสถานะ Agent, Task, Project, QA, Budget และ Blocker จาก event stream จริง โดยสามารถเลือกแผนก Development, Trading, Media, Security และ Research. ภาพเป็น concept ไม่ใช่ screenshot ระบบที่รันจริง
+
+## V3 — Technology และแนวทางปรับโครงสร้าง
+
+รักษา FastAPI และ React/Vite ที่ README เดิมระบุว่ามีอยู่ ไม่ย้ายไป Vue โดยไม่มี ADR และเหตุผลที่ทดสอบได้. เสนอ modular monolith + distributed workers; PostgreSQL, Redis, Ollama, LiteLLM, MCP, WebSocket/SSE, Docker Compose และ GitHub CI. พิจารณา pgvector, LangGraph หรือ state machine, Phaser/PixiJS และ Prometheus/Grafana ตามผลประเมิน. Video workers ใช้ FFmpeg, Remotion, HyperFrames, Whisper และ yt-dlp สำหรับสื่อที่มีสิทธิ์ใช้งาน
+
+โครงสร้างเป้าหมายเพิ่มเติม: `core/` (orchestrator, policy, model router, memory), `departments/`, `agents/`, `skills/`, `integrations/`, `workers/`, `projects/`, `infrastructure/`, `tests/`. ไม่ย้ายหรือทับ `apps/api` และ `apps/dashboard` เดิมโดยอัตโนมัติ
+
+## V3 — Roadmap
+
+- [ ] 01 Foundation: ตรวจของเดิมและปิด exit gates
+- [ ] 02 Executive Core: task state, orchestration, scheduler
+- [ ] 03 Hybrid Model Gateway: routing, budgets, privacy
+- [ ] 04 Memory & Skills: namespaces, versions, resume
+- [ ] 05 Development Workers: VS Code, Git, sandbox
+- [ ] 06 QA/QC: test evidence, security, bounded repair
+- [ ] 07 Dashboard: real-time events, virtual office
+- [ ] 08 Trading: isolated gateway, demo acceptance
+- [ ] 09 Video & Research: media pipeline and rights checks
+- [ ] 10 Hardening: recovery, backup, security, performance
+
+Roadmap นี้เป็นเป้าหมาย V3 ไม่แทนสถานะหรือ phase numbering เดิมโดยอัตโนมัติ. ตรวจ `docs/IMPLEMENTATION_BACKLOG.md` และ ADR ก่อนเริ่มแก้โค้ด; ให้ owner อนุมัติข้อขัดแย้ง
+
+---
+
 # No7 AI Dev Team V2 — Implementation Package
 
 ชุดโครงสร้างและโค้ดตั้งต้นสำหรับ **VS Code + AI Coding Agents** เพื่อสร้าง "ทีมพัฒนาซอฟต์แวร์ AI" แบบหลายโปรเจกต์
