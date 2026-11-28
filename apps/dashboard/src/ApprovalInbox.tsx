@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
 import { bearerHeaders, detailFrom } from './operator.ts'
-import { submitApprovalDecision } from './approvals.ts'
+import { reviewApprovalManifest, submitApprovalDecision, type ManifestReviewReport } from './approvals.ts'
 
 type Approval = {
   id: string; project_id: string; requested_by: string; state: string
   fingerprint: string; expires_at: string
+  review_state: string; review_report: ManifestReviewReport | null
   manifest: { repository_url: string; manifest: {
     action: string; task_ref: string; environment: string; host_ref: string
     base_sha: string; patch_sha256: string; evidence_sha256: string
@@ -61,6 +62,21 @@ export default function ApprovalInbox({ projectId, token }: { projectId: string;
       if (current === generation.current) setError(err instanceof Error ? err.message : 'decision_failed')
     } finally { if (current === generation.current) setBusy(false) }
   }
+  async function reviewManifest() {
+    if (!selected || busy || selected.state !== 'queued' || selected.review_state === 'completed') return
+    const current = generation.current
+    setBusy(true); setError('')
+    try {
+      const report = await reviewApprovalManifest(
+        projectId, selected.id, selected.fingerprint, token,
+      )
+      if (current !== generation.current) return
+      setSelected({ ...selected, review_state: 'completed', review_report: report })
+      await load()
+    } catch (err) {
+      if (current === generation.current) setError(err instanceof Error ? err.message : 'review_failed')
+    } finally { if (current === generation.current) setBusy(false) }
+  }
   const manifest = selected?.manifest.manifest
   return <div>
     <button className="registry-button ghost" disabled={busy} onClick={() => void load()}>
@@ -87,6 +103,16 @@ export default function ApprovalInbox({ projectId, token }: { projectId: string;
         <dt>ไฟล์ที่ได้รับสิทธิ์</dt><dd>{manifest.paths.join(', ')}</dd>
         <dt>หมดอายุ</dt><dd>{selected?.expires_at}</dd>
       </dl>}
+      {selected?.state === 'queued' && <section aria-label="ผลตรวจ manifest">
+        <p>ตรวจเฉพาะ metadata ของ manifest; ไม่ได้เปิดอ่านไฟล์ ไม่ได้ยืนยัน hash ของเนื้อหา และไม่ได้รันโค้ด</p>
+        {selected.review_report && <p role="status">
+          ตรวจรายการ manifest {selected.review_report.paths_checked}/{selected.review_report.paths_total} รายการแล้ว
+          · เนื้อหา artifact ยังไม่ผ่านการตรวจยืนยัน
+        </p>}
+        <button disabled={busy || selected.review_state === 'completed'} onClick={() => void reviewManifest()}>
+          {selected.review_state === 'completed' ? 'ตรวจ metadata แล้ว' : 'ตรวจ metadata manifest'}
+        </button>
+      </section>}
       {error && <p role="alert">{error}</p>}
       <label><input type="checkbox" checked={confirmed} onChange={e => setConfirmed(e.target.checked)} />
         ตรวจ commit, patch, หลักฐาน และ rollback แล้ว</label>

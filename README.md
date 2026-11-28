@@ -49,7 +49,7 @@ PYTHONPATH=apps/api .venv/bin/python scripts/smoke_check.py \
 
 # 4) ทดสอบ
 .venv/bin/python -m pytest -q                    # 404 tests, 6 skipped without Redis/PostgreSQL
-npm run dashboard:test                           # 54 tests
+npm run dashboard:test                           # 56 tests
 ```
 
 ยังไม่มีฐานข้อมูลในโหมดนี้: `/health/ready` จะ `503` และเส้นทางที่ต้องยืนยันตัวตนจะตอบ `503 database_not_configured`
@@ -213,7 +213,7 @@ apps/api/                 FastAPI service
 apps/dashboard/           React + Vite
   src/App.tsx               สามแผง: readiness, operator registry, projects
   src/operator.ts           helper บริสุทธิ์ที่ทดสอบได้ (header, error code, query, request id, identity)
-  src/operator.test.ts      node --test (54 tests: operator, metrics, audit, paging)
+  src/*.test.ts             node --test (56 tests: operator, metrics, audit, paging, approvals)
 infra/compose.yaml        dev topology: postgres, redis, migrate, api, dashboard (loopback เท่านั้น)
 infra/migrations/         Alembic (head 20261110_06_optional_audit_actor)
 config/team.example.yaml  ตัวอย่าง team config (validator ทดสอบได้, ยังไม่ใช่ runtime config จริง)
@@ -299,7 +299,7 @@ erDiagram
 | Operator registry | `GET /api/v1/platform/tenants?limit=…&status=…&offset=…` | ต้องวาง bearer token; เลือกสถานะ `active`/`suspended` ได้ (มีผลเมื่อกดปุ่มเท่านั้น); เดินหน้า/ถอยหลังทีละ 100 ด้วย `offset` โดยปุ่มจะปิดเองเมื่อไม่เต็มหน้าหรืออยู่หน้าแรก; เปลี่ยน token/ตัวกรองเริ่มที่หน้าแรกเสมอ; คอลัมน์ Created แสดง `—` เมื่อ API ส่งเวลาที่อ่านไม่ได้ (ไม่ทำให้แผงล้ม) |
 | Projects | `GET /api/v1/projects?limit=50&offset=…&status=…` | ใช้ token ตัวเดียวกัน แสดงเฉพาะที่ token นั้นมองเห็น · กรองสถานะ `registered`/`active`/`archived` ได้ (ค่าอื่นถูกทิ้ง ไม่ส่งไปให้ได้ 422; เปลี่ยน ตัวกรองแล้วเริ่มที่หน้าแรก) · เดินหน้า/ถอยหลังทีละ 50 · Created แสดง `—` เมื่ออ่านเวลาไม่ได้ |
 | Metrics | `GET /metrics` (Prometheus text) ทุกรอบเดียวกับ readiness | ไม่ต้องใช้ token; อ่านเฉพาะ 4 ซีรีส์ที่ API เปล่งจริง — 404 ใน production แสดงว่า "ปิด scrape" ไม่ใช่เลขศูนย์, ค่าเฉลี่ยคือ `_sum / _count`, "ขอบบนที่วัดได้" คือ bucket แรกที่ใส่ sample ครบทุกตัว (`+Inf` แปลว่ามีคำขอหลุดบันได) และไม่มี p95/p99 ที่ไม่ได้คำนวณ |
-| Office approvals | ปุ่มคำขออนุมัติใน Projects ใช้ API จริง; owner คนอื่นยืนยันครั้งเดียวแล้วเข้าคิว ขณะนี้มีเฉพาะ metadata-review worker | ไม่รับคำสั่ง shell/Live; UI ไม่เก็บ approval สิทธิ์ใน browser |
+| Office approvals | ปุ่มคำขออนุมัติใน Projects ใช้ API จริง; owner คนอื่นยืนยันครั้งเดียวแล้วเข้าคิว; reviewer สั่งตรวจ manifest metadata และดูรายงานได้ | ไม่รับคำสั่ง shell/Live; การตรวจนี้ไม่อ่านไฟล์และไม่ยืนยัน hash เนื้อหา; UI ไม่เก็บ approval สิทธิ์ใน browser |
 | Audit (ต่อ tenant) | `GET /api/v1/tenants/{id}/audit?limit=20` + ตัวกรอง `action`, `action_prefix`, `request_id`, `resource_type`, `resource_id`, `actor_user_id`, `since`, `until`, `offset` | กดปุ่ม "กิจกรรม" ที่แถวของ tenant; ใช้ token ตัวเดียวกัน, id ต้องเป็น UUID (ตรวจก่อนสร้าง path), อ่านอย่างเดียว — ค่าที่ API จะ ปฏิเสธถูกกันในเบราว์เซอร์พร้อมบอกชื่อตัวกรอง ไม่ยิง request ไปให้ได้ 422 · เดินหน้าถอยหลังทีละ 20 ด้วย `offset` · ปุ่ม "ดาวน์โหลดหน้านี้ (CSV)" บันทึกเฉพาะแถวที่เห็นอยู่ (ไม่ยิง request ใหม่, ชื่อไฟล์ระบุ tenant/offset/เวลา, เซลล์ที่ขึ้นต้นด้วย `= + @` ถูกทำให้เป็นข้อความกัน spreadsheet รันสูตร) · บอกจำนวนแถวที่อ่านไม่ได้ถ้ามี |
 
 **ภาพที่ 5 — แผงทั้งหมดบนหน้าเดียว: แผงไหนเรียก endpoint ไหน และอะไรที่ยังไม่มี**

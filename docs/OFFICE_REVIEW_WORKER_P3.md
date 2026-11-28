@@ -14,6 +14,8 @@ Generation/fence rejects late workers after lease recovery; cursor compare-and-s
 
 It validates declared manifest fields and authority/scope, then checkpoints progress across the declared paths. It does **not** read repository files, run tests, inspect artifact content, call an LLM or generate code. Reports always say `kind=manifest_consistency_only`, `artifact_content_verified=false`, `execution_enabled=false`. This is groundwork for the worker lifecycle, not an autonomous coding team.
 
+The project approval dialog now exposes this bounded check to a reviewer and renders the report with the same limitations. The Dashboard writes only to the human decision endpoint and this metadata-review endpoint; the server still enforces the `reviewer` role. This UI does not verify the submitted SHA256 values against artifact bytes.
+
 ## Bounded polling client
 
 `scripts/office_review_worker.py` reads an operator-supplied API origin from `NO7_OFFICE_REVIEW_API_ORIGIN` and scoped reviewer bearer from `NO7_OFFICE_REVIEW_BEARER`. Supply these through approved local secret injection; do not put a token in a command, URL, chat, repository or log. No credentials were read/configured during this implementation.
@@ -48,3 +50,10 @@ Next P3 slice: verified immutable artifacts/diff viewer; dedicated worker princi
 - Polling uses `review_candidates=true&limit=10`, filters queued/non-expired review work on the server and selects oldest first. Completed history remains visible through the ordinary list; it cannot starve pending reviews.
 - Latest Windows-compatible regression including all final endpoint/fairness tests: **330 passed, 7 skipped in 16.97s** (same explicit POSIX exclusions above). Ruff checks pass. This supersedes the earlier 326-test run.
 - Hosted CI for commit `0cc30e3` (run `46158218242`) remains FAILURE; no PostgreSQL PASS is claimed. Keep Draft and investigate runner evidence before merge.
+
+### Reviewer UI follow-up — 2026-11-28
+
+- Added a reviewer action in the existing approval detail dialog for the metadata-only manifest check and displays its persisted report.
+- The UI validates the response shape and refuses reports claiming artifact-content verification or execution. API authorization remains authoritative; non-reviewers receive the existing refusal.
+- Dashboard contract test now allows only the decision and bounded metadata-review POST adapters.
+- Hosted CI for current PR head `50852073` (run `46158346420`) again failed both jobs before reporting any steps; the GitHub log endpoint returned `BlobNotFound`. Root cause remains unknown; do not infer a source failure or a runner outage from absent logs. Recheck CI after this commit.

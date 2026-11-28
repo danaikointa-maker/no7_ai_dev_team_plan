@@ -1,6 +1,6 @@
 ﻿import assert from 'node:assert/strict'
 import test from 'node:test'
-import { submitApprovalDecision } from './approvals.ts'
+import { reviewApprovalManifest, submitApprovalDecision } from './approvals.ts'
 
 const project = '00000000-0000-0000-0000-000000000001'
 const request = '00000000-0000-0000-0000-000000000002'
@@ -34,4 +34,29 @@ test('invalid scope or blank token never reaches transport', async () => {
     'test-only', transport), /invalid_approval_decision/)
   await assert.rejects(submitApprovalDecision(project, request, 'a'.repeat(64), 'approve',
     '', transport), /token_required/)
+})
+
+test('manifest review posts only the approval fingerprint and accepts metadata-only reports', async () => {
+  let calls = 0
+  const transport = (async (path, options) => {
+    calls += 1
+    assert.equal(path, `/api/v1/projects/${project}/approvals/${request}/review`)
+    assert.equal(options?.method, 'POST')
+    assert.deepEqual(JSON.parse(options?.body as string), { fingerprint: 'b'.repeat(64) })
+    return new Response(JSON.stringify({ kind: 'manifest_consistency_only', paths_checked: 2,
+      paths_total: 2, artifact_content_verified: false, execution_enabled: false, complete: true }))
+  }) as typeof fetch
+  const report = await reviewApprovalManifest(project, request, 'b'.repeat(64), 'test-only', transport)
+  assert.equal(report.kind, 'manifest_consistency_only')
+  assert.equal(report.artifact_content_verified, false)
+  assert.equal(report.execution_enabled, false)
+  assert.equal(calls, 1)
+})
+
+test('manifest review refuses a report that claims artifact verification or execution', async () => {
+  const transport = (async () => new Response(JSON.stringify({ kind: 'manifest_consistency_only',
+    paths_checked: 1, paths_total: 1, artifact_content_verified: true,
+    execution_enabled: false, complete: true }))) as typeof fetch
+  await assert.rejects(reviewApprovalManifest(project, request, 'b'.repeat(64), 'test-only', transport),
+    /invalid_approval_review_response/)
 })
