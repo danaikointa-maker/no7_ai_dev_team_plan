@@ -8,7 +8,26 @@ Scope reminder: production deployment, agent execution and the OIDC login UI are
 Until an approved identity provider and the Proxmox staging VM are available, the API is exercised with
 `NO7_ENVIRONMENT=development` and the Compose stack in `infra/compose.yaml`.
 
-## 0. Bounded Office metadata review
+## 0. One-shot Office task expiry sweep
+
+The expirer calls the existing project-scoped endpoint once and handles at most 100 overdue tasks.
+Inject `NO7_OFFICE_TASK_API_ORIGIN` and `NO7_OFFICE_TASK_WORKER_TOKEN` through the host's approved
+secret mechanism; these are client-only environment variables, not API `Settings`. Never place the
+worker credential in this file, a command line, URL or log. An external scheduler may invoke the
+command periodically. No service is installed by this script. HTTPS is required except for the
+explicit loopback-only development example:
+
+```bash
+PYTHONPATH=apps/api .venv/bin/python scripts/office_task_expirer.py \
+  --project-id 00000000-0000-4000-8000-000000000000
+PYTHONPATH=apps/api .venv/bin/python scripts/office_task_expirer.py \
+  --project-id 00000000-0000-4000-8000-000000000000 --allow-loopback-http
+```
+
+One invocation makes one POST and never replays an ambiguous timeout; check server state before any
+manual retry. Validate external scheduling cadence and credential rotation before enabling it on VM100.
+
+## 1. Bounded Office metadata review
 
 The review client checks manifest consistency only. It does not read repository files, run tests, call an
 LLM, write code or execute an approval. Provision its API origin and project-scoped reviewer credential via

@@ -349,30 +349,6 @@ async def verify_postgres_office_claim_fencing(tenant_id, super_admin_id) -> Non
             )
             assert dependent.status_code == 201
             assert dependent.json()["state"] == "blocked"
-
-            fanout_parent = await client.post(
-                url,
-                json=payload,
-                headers={"Idempotency-Key": "postgres-fanout-parent-01"},
-            )
-            assert fanout_parent.status_code == 201
-            fanout_payload = {**payload, "depends_on": [fanout_parent.json()["id"]]}
-            fanout_requests = await asyncio.gather(
-                client.post(
-                    url,
-                    json=fanout_payload,
-                    headers={"Idempotency-Key": "postgres-fanout-child-a1"},
-                ),
-                client.post(
-                    url,
-                    json=fanout_payload,
-                    headers={"Idempotency-Key": "postgres-fanout-child-b1"},
-                ),
-            )
-            assert sorted(response.status_code for response in fanout_requests) == [201, 409]
-            refused = next(response for response in fanout_requests if response.status_code == 409)
-            assert refused.json()["detail"] == "office_task_dependency_fanout_limit"
-
             issued = await client.post(url + "/worker-credentials", json={"name": "pg-worker"})
             assert issued.status_code == 201
             headers = {"X-No7-Office-Worker": issued.json()["token"]}
@@ -396,6 +372,29 @@ async def verify_postgres_office_claim_fencing(tenant_id, super_admin_id) -> Non
                 task = await session.get(OfficeTask, UUID(dependent.json()["id"]))
                 assert task is not None
                 assert task.state == "queued"
+
+            fanout_parent = await client.post(
+                url,
+                json=payload,
+                headers={"Idempotency-Key": "postgres-fanout-parent-01"},
+            )
+            assert fanout_parent.status_code == 201
+            fanout_payload = {**payload, "depends_on": [fanout_parent.json()["id"]]}
+            fanout_requests = await asyncio.gather(
+                client.post(
+                    url,
+                    json=fanout_payload,
+                    headers={"Idempotency-Key": "postgres-fanout-child-a1"},
+                ),
+                client.post(
+                    url,
+                    json=fanout_payload,
+                    headers={"Idempotency-Key": "postgres-fanout-child-b1"},
+                ),
+            )
+            assert sorted(response.status_code for response in fanout_requests) == [201, 409]
+            refused = next(response for response in fanout_requests if response.status_code == 409)
+            assert refused.json()["detail"] == "office_task_dependency_fanout_limit"
     finally:
         if project_id is not None:
             async with engine.begin() as connection:

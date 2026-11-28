@@ -23,6 +23,8 @@ COMPOSE_ONLY_ENV = {"NO7_POSTGRES_PASSWORD"}
 SHELL_VARIABLES = {"NO7_API"}
 # Switches the test suite reads, not the application: an operator may be told how to turn them on.
 TEST_ONLY_VARIABLES = {"NO7_TEST_POSTGRES", "NO7_TEST_REDIS", "NO7_TEST_REDIS_URL"}
+# Scoped client credentials/origin read by the one-shot expiry CLI, not API Settings.
+SCRIPT_ONLY_VARIABLES = {"NO7_OFFICE_TASK_API_ORIGIN", "NO7_OFFICE_TASK_WORKER_TOKEN"}
 # Documents an operator acts on. Historical reports and blueprints are allowed to discuss
 # hypothetical variables, so they are out of scope here.
 OPERATIONAL_DOCS = (
@@ -135,7 +137,14 @@ def test_no_operational_document_names_an_unknown_setting() -> None:
         text = operational_text(document)
         # A name ending in `_` is a wildcard such as `NO7_OIDC_*`, not a variable.
         named = {name for name in ENV_VAR.findall(text) if not name.endswith("_")}
-        extra = named - SETTINGS_ENV - COMPOSE_ONLY_ENV - SHELL_VARIABLES - TEST_ONLY_VARIABLES
+        extra = (
+            named
+            - SETTINGS_ENV
+            - COMPOSE_ONLY_ENV
+            - SHELL_VARIABLES
+            - TEST_ONLY_VARIABLES
+            - SCRIPT_ONLY_VARIABLES
+        )
         if extra:
             unknown[document] = extra
 

@@ -74,6 +74,13 @@ Next P3 work: add the escaped diff viewer and require verified patch/evidence/ro
 - Combined Windows-compatible API suite: **351 passed, 7 skipped**; the three pre-existing POSIX-only modules were excluded. Dashboard: **58 tests passed** and production build passed. Ruff lint/format and `git diff --check` passed.
 - Actual PostgreSQL migration/concurrency execution remains **NOT TESTED** on this Windows host (no PostgreSQL endpoint configured). Hosted CI for the integrated head must provide that evidence before either Draft PR is ready; no VM100 deployment or worker execution occurred.
 
+### One-shot task expiry client — 2026-11-29
+
+- Added `scripts/office_task_expirer.py` as a single-batch caller for the existing project-scoped `POST .../office-tasks/expire` route. An external cron/Task Scheduler may invoke it periodically; this change does not install or start a scheduler.
+- Reads only `NO7_OFFICE_TASK_API_ORIGIN` and `NO7_OFFICE_TASK_WORKER_TOKEN` from operator-provided environment/secret injection, plus a required project ID argument. It sends the existing `X-No7-Office-Worker` credential, forces HTTPS (loopback HTTP only with an explicit development flag), disables redirects and environment proxies, validates the result is within the 100-task contract, and makes exactly one POST per invocation.
+- A timeout or malformed response stops without replay because the original request may have committed. The next scheduled invocation can safely check for remaining expiry work. Output and errors omit credentials.
+- Unit coverage checks exact project scope, one-request behavior, HTTPS and loopback policy, invalid responses, non-success status and ambiguous timeout. Windows local run: **15 passed**. Real endpoint/credential injection and scheduled operation remain **NOT TESTED**.
+
 ### P3-02 completion report and dependency release — 2026-11-29
 
 - Added migration `20261128_12`: task completion timestamp, `completed` state and normalized same-project dependency edges. Existing `depends_on` arrays are copied into the edge table during PostgreSQL migration. Downgrade refuses while any completion report or edge remains.
@@ -84,4 +91,4 @@ Next P3 work: add the escaped diff viewer and require verified patch/evidence/ro
 - A completion is an unverified worker report. It does not assert artifact integrity, code quality or that a task executed; there is still no source-code execution worker. Human review/approval remains the separate canonical process.
 - Retry-cap and expiry unit tests cover claim counts, expired final leases, release at the cap, bounded sweep response, stale-lease fencing and audit evidence. PostgreSQL migration/backfill and integration checks run in hosted CI; local PostgreSQL is not configured.
 - Dependency submission locks parent tasks and caps fanout at 100 dependents per prerequisite, bounding completion-time unblocking work. A regression test pins the cap and refusal code.
-- Python suite collects **431** tests; Windows-compatible full regression: **357 passed, 7 skipped** (the three POSIX-only modules are excluded). Expiry tests confirm a 101-row queue drains in bounded batches of 100 then 1. Dashboard: **58 tests and production build passed**. Ruff lint/format and `git diff --check` passed. Older 351/7 figures above predate this slice.
+- Python suite collects **446** tests; Windows-compatible full regression including the one-shot client: **372 passed, 7 skipped** (the three POSIX-only modules are excluded). The client adds 15 focused passing tests. Expiry tests confirm a 101-row queue drains in bounded batches of 100 then 1. Dashboard: **58 tests and production build passed**. Ruff lint/format and `git diff --check` passed. Older 351/7 figures above predate this slice.
