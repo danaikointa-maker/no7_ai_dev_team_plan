@@ -192,6 +192,40 @@ def test_office_task_dependencies_are_same_project_and_blocked() -> None:
     asyncio.run(scenario())
 
 
+def test_office_task_dependency_fanout_is_bounded(monkeypatch) -> None:
+    monkeypatch.setattr("no7_api.office_tasks.MAX_TASK_DEPENDENTS", 1)
+
+    async def scenario():
+        async with project_test_app() as (client, _active, _user_a, _user_b, _factory, tenant_id):
+            project = await client.post(
+                "/api/v1/projects", json={"tenant_id": str(tenant_id), "name": "Fanout cap"}
+            )
+            project_id = project.json()["id"]
+            task_url = f"/api/v1/projects/{project_id}/office-tasks"
+            parent = await client.post(
+                task_url,
+                json=task_request(project_id),
+                headers={"Idempotency-Key": "fanout-parent-0001"},
+            )
+            assert parent.status_code == 201
+            child_payload = task_request(project_id, depends_on=[parent.json()["id"]])
+            first = await client.post(
+                task_url,
+                json=child_payload,
+                headers={"Idempotency-Key": "fanout-child-first-0001"},
+            )
+            assert first.status_code == 201
+            second = await client.post(
+                task_url,
+                json=child_payload,
+                headers={"Idempotency-Key": "fanout-child-second-0001"},
+            )
+            assert second.status_code == 409
+            assert second.json()["detail"] == "office_task_dependency_fanout_limit"
+
+    asyncio.run(scenario())
+
+
 def test_fenced_completion_unblocks_only_after_all_dependencies_report_complete() -> None:
     async def scenario():
         async with project_test_app() as (client, _active, _user_a, _user_b, factory, tenant_id):
@@ -621,6 +655,63 @@ def test_office_task_expiry_sweeper_expires_a_bounded_project_batch_and_fences_l
                         select(func.count()).where(AuditLog.action == "office.task_expired")
                     )
                     == 2
+                )
+
+    asyncio.run(scenario())
+
+
+def test_office_task_expiry_sweeper_stops_at_one_hundred_and_resumes() -> None:
+    async def scenario():
+        async with project_test_app() as (
+            client,
+            _active,
+            user_a,
+            _user_b,
+            factory,
+            tenant_id,
+        ):
+            project = await client.post(
+                "/api/v1/projects", json={"tenant_id": str(tenant_id), "name": "Expiry batch"}
+            )
+            project_id = UUID(project.json()["id"])
+            task_url = f"/api/v1/projects/{project_id}/office-tasks"
+            payload = task_request(str(project_id))
+            expires_at = datetime.now(UTC) - timedelta(seconds=5)
+            async with factory() as session:
+                session.add_all(
+                    OfficeTask(
+                        tenant_id=tenant_id,
+                        project_id=project_id,
+                        requester_id=user_a.id,
+                        idempotency_key=f"expiry-page-{index:04d}",
+                        request_fingerprint="a" * 64,
+                        task_type="documentation",
+                        state="queued",
+                        task_contract=payload,
+                        expires_at=expires_at,
+                    )
+                    for index in range(101)
+                )
+                await session.commit()
+
+            issued = await client.post(
+                task_url + "/worker-credentials", json={"name": "expiry-batch-worker"}
+            )
+            headers = {"X-No7-Office-Worker": issued.json()["token"]}
+            first = await client.post(task_url + "/expire", headers=headers)
+            assert first.status_code == 200
+            assert first.json() == {"expired_count": 100, "has_more": True}
+            second = await client.post(task_url + "/expire", headers=headers)
+            assert second.status_code == 200
+            assert second.json() == {"expired_count": 1, "has_more": False}
+            async with factory() as session:
+                assert (
+                    await session.scalar(
+                        select(func.count())
+                        .select_from(OfficeTask)
+                        .where(OfficeTask.project_id == project_id, OfficeTask.state == "expired")
+                    )
+                    == 101
                 )
 
     asyncio.run(scenario())

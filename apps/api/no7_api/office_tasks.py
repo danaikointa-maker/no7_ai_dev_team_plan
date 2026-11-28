@@ -14,7 +14,7 @@ from uuid import UUID, uuid4
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, Response, Security, status
 from fastapi.security import APIKeyHeader
 from jsonschema.exceptions import ValidationError
-from sqlalchemy import and_, or_, select
+from sqlalchemy import and_, func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -57,6 +57,7 @@ office_worker_header = APIKeyHeader(
     name="X-No7-Office-Worker", scheme_name="OfficeWorkerToken", auto_error=False
 )
 MAX_TASK_LIFETIME = timedelta(days=7)
+MAX_TASK_DEPENDENTS = 100
 EXPIRY_SWEEP_BATCH_SIZE = 100
 
 
@@ -737,11 +738,14 @@ async def submit_office_task(
         dependency_rows = list(
             (
                 await session.scalars(
-                    select(OfficeTask).where(
+                    select(OfficeTask)
+                    .where(
                         OfficeTask.tenant_id == project.tenant_id,
                         OfficeTask.project_id == project_id,
                         OfficeTask.id.in_(dependencies),
                     )
+                    .order_by(OfficeTask.id)
+                    .with_for_update()
                 )
             ).all()
         )
@@ -749,6 +753,18 @@ async def submit_office_task(
             raise HTTPException(status_code=422, detail="office_task_dependency_not_found")
         if any(task.state in {"cancelled", "expired", "dead_letter"} for task in dependency_rows):
             raise HTTPException(status_code=409, detail="office_task_dependency_unavailable")
+        fanout_rows = await session.execute(
+            select(OfficeTaskDependency.depends_on_id, func.count())
+            .where(
+                OfficeTaskDependency.tenant_id == project.tenant_id,
+                OfficeTaskDependency.project_id == project_id,
+                OfficeTaskDependency.depends_on_id.in_(dependencies),
+            )
+            .group_by(OfficeTaskDependency.depends_on_id)
+        )
+        fanout = dict(fanout_rows.all())
+        if any(fanout.get(dependency, 0) >= MAX_TASK_DEPENDENTS for dependency in dependencies):
+            raise HTTPException(status_code=409, detail="office_task_dependency_fanout_limit")
 
     task_id = uuid4()
     task = OfficeTask(

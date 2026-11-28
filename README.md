@@ -48,7 +48,7 @@ PYTHONPATH=apps/api .venv/bin/python scripts/smoke_check.py \
   --check-dashboard --dashboard-url http://127.0.0.1:5173
 
 # 4) ทดสอบ
-.venv/bin/python -m pytest -q                    # 429 tests, 6 skipped without Redis/PostgreSQL
+.venv/bin/python -m pytest -q                    # 431 tests, 6 skipped without Redis/PostgreSQL
 npm run dashboard:test                           # 58 tests
 ```
 
@@ -257,7 +257,7 @@ erDiagram
 | `tenant_memberships` | user ↔ tenant | `role ∈ {owner, admin, member}`, ไม่ซ้ำต่อคู่, มี `is_active` |
 | `projects` | โปรเจกต์ใน tenant | `status ∈ {registered, active, archived}`, `(tenant_id, id)` ไม่ซ้ำ |
 | `project_memberships` | user ↔ project | `role ∈ {owner, developer, reviewer, viewer}`, FK ประกอบบังคับให้ user ต้องเป็นสมาชิก tenant เดียวกัน |
-| `office_tasks` | Office task backlog และสถานะ worker report | scope ด้วย tenant/project, idempotency ต่อ requester, states `queued`/`blocked`/`leased`/`completed`/`cancelled`/`dead_letter`/`expired`; claim ใช้ FIFO ต่อ project ตามเวลา/ID และ `SKIP LOCKED` สำหรับ concurrent workers; ไม่มี arbitration ข้าม project; นับ lease attempt ตาม `limits.max_attempts` (1–3), เมื่อหมดสิทธิ์ลองซ้ำจะ dead-letter และบันทึก audit; worker กวาดงานหมดอายุได้ครั้งละไม่เกิน 100; `completed` เป็นรายงานจาก worker ไม่ใช่การตรวจรับคุณภาพหรือหลักฐานว่า execute สำเร็จ |
+| `office_tasks` | Office task backlog และสถานะ worker report | scope ด้วย tenant/project, idempotency ต่อ requester, states `queued`/`blocked`/`leased`/`completed`/`cancelled`/`dead_letter`/`expired`; dependency มี fanout สูงสุด 100 ต่อ prerequisite และ serialize การเพิ่มขอบด้วย row lock; claim ใช้ FIFO ต่อ project ตามเวลา/ID และ `SKIP LOCKED`; ไม่มี arbitration ข้าม project; นับ lease attempt ตาม `limits.max_attempts` (1–3), เมื่อหมดสิทธิ์ลองซ้ำจะ dead-letter และบันทึก audit; worker กวาดงานหมดอายุได้ครั้งละไม่เกิน 100; `completed` เป็นรายงานจาก worker ไม่ใช่การตรวจรับคุณภาพหรือหลักฐานว่า execute สำเร็จ |
 | `office_task_dependencies` | DAG edges ระหว่าง task ใน project เดียวกัน | composite FK จำกัด tenant/project; ปลดล็อก task เมื่อ prerequisite ทั้งหมดรายงาน `completed` |
 | `office_worker_credentials` | identity ของ worker สำหรับ project | token อายุสั้น, DB เก็บ hash, owner เพิกถอนได้; credential ไม่มี capability นอก Office task API |
 | `office_approvals` | คำขออนุมัติและผล metadata review | project-scoped, fingerprint/manifest, human decision, bounded review lease/checkpoints; review ไม่ execute งาน |
@@ -298,7 +298,7 @@ erDiagram
 | identity | `bearer_token_required`, `invalid_identity_token`, `invalid_identity_subject`, `identity_provider_not_configured`, `identity_provider_unavailable`, `user_not_provisioned`, `verified_email_required`, `too_many_authentication_failures`, `super_admin_required`, `database_not_configured` |
 | tenant | `tenant_not_found`, `tenant_role_insufficient`, `tenant_suspended`, `tenant_membership_exists`, `tenant_member_not_found`, `active_tenant_member_not_found`, `transfer_tenant_owner_before_removal`, `transfer_tenant_owner_before_role_change`, `user_not_found`, `user_not_active` |
 | project | `project_not_found`, `project_role_insufficient`, `project_archived`, `project_membership_exists`, `project_member_not_found`, `project_requires_an_active_owner`, `project_status_transition_not_allowed` |
-| office task | `invalid_idempotency_key`, `office_task_project_scope_mismatch`, `office_task_contract_invalid`, `office_task_expiry_invalid`, `idempotency_scope_conflict`, `office_task_dependency_not_found`, `office_task_dependency_unavailable`, `office_task_conflict`, `office_task_not_found`, `office_task_cancel_forbidden`, `office_task_not_cancellable`, `office_task_lease_lost` |
+| office task | `invalid_idempotency_key`, `office_task_project_scope_mismatch`, `office_task_contract_invalid`, `office_task_expiry_invalid`, `idempotency_scope_conflict`, `office_task_dependency_not_found`, `office_task_dependency_unavailable`, `office_task_dependency_fanout_limit`, `office_task_conflict`, `office_task_not_found`, `office_task_cancel_forbidden`, `office_task_not_cancellable`, `office_task_lease_lost` |
 | office worker | `office_worker_token_invalid`, `office_worker_token_expired`, `office_worker_credential_not_found` |
 | approvals | `project_repository_required`, `idempotency_scope_conflict`, `approval_not_found`, `self_approval_forbidden`, `approval_fingerprint_changed`, `approval_already_decided`, `approval_expired`, `requester_or_repository_changed`, `cancel_role_insufficient`, `approval_terminal`, `invalid_limit`, `artifact_storage_not_configured`, `artifact_storage_not_ready`, `artifact_storage_unavailable`, `artifact_approval_unavailable`, `artifact_content_type_required`, `artifact_manifest_digest_mismatch`, `artifact_size_invalid`, `artifact_digest_mismatch`, `artifact_must_be_text`, `artifact_content_sensitive`, `artifact_path_unsafe`, `artifact_not_found`, `artifact_unavailable`, `artifact_size_changed`, `artifact_digest_changed`, `artifact_not_regular_file`, `invalid_artifact_reference`, `invalid_artifact_kind` |
 | office review | `review_worker_inactive`, `review_approval_not_found`, `review_approval_unavailable`, `review_independent_actor_required`, `review_scope_changed`, `review_authority_revoked`, `review_terminal`, `review_already_leased`, `review_attempts_exhausted`, `review_claim_conflict`, `review_lease_lost`, `review_checkpoint_conflict`, `review_budget_exhausted` |
@@ -739,7 +739,7 @@ curl -fsS -H "Authorization: Bearer $TOKEN" "http://127.0.0.1:8000/api/v1/platfo
 python3 -m venv .venv && .venv/bin/pip install -r requirements-dev.lock
 .venv/bin/python -m ruff check apps/api scripts
 .venv/bin/python -m ruff format --check apps/api scripts
-.venv/bin/python -m pytest -q          # 429 tests, 6 skipped without Redis/PostgreSQL
+.venv/bin/python -m pytest -q          # 431 tests, 6 skipped without Redis/PostgreSQL
 .venv/bin/python -m pip check
 
 # dashboard (dependency อยู่ที่ root เพราะเป็น npm workspace)
@@ -821,7 +821,7 @@ flowchart LR
 | --- | --- | --- |
 | lint | `ruff check apps/api scripts` | import/รูปแบบ/ชื่อที่ผิด (รวม E501 100 คอลัมน์ ซึ่งเข้มกับข้อความไทยผสมอังกฤษ) |
 | format | `ruff format --check apps/api scripts` | ไฟล์ที่ไม่ได้ format (บังคับให้ diff ไม่ปนเรื่องจัดหน้า) |
-| unit + integration | `pytest -q` | 429 tests (6 skipped ในเครื่องที่ไม่มี Redis/PostgreSQL; CI มี service ทั้งคู่และเปิด `NO7_TEST_REDIS=1` ให้ชุดเทสต์ที่ต้องใช้ Redis จริงรัน) — รวม migrations บน PostgreSQL 16 จริงใน CI; ตัวเลขในเอกสารถูกตรวจโดย `test_readme_diagrams.py` |
+| unit + integration | `pytest -q` | 431 tests (6 skipped ในเครื่องที่ไม่มี Redis/PostgreSQL; CI มี service ทั้งคู่และเปิด `NO7_TEST_REDIS=1` ให้ชุดเทสต์ที่ต้องใช้ Redis จริงรัน) — รวม migrations บน PostgreSQL 16 จริงใน CI; ตัวเลขในเอกสารถูกตรวจโดย `test_readme_diagrams.py` |
 | surface | `test_route_surface.py` | route ใหม่/หาย หรือ route ที่เผื่อเปิดโดยไม่ต้องยืนยันตัวตน |
 | dependency hygiene | `pip check`, `npm audit --audit-level=moderate` | dependency ขัดกัน/CVE ระดับ moderate ขึ้นไป |
 | dashboard | `npm ci` → `npm run dashboard:test` → `npm run dashboard:build` | ตรรกะที่แตะ token/error code (`node --test`) + type check + bundle |
