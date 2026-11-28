@@ -301,7 +301,7 @@ async def verify_postgres_api_scope_and_concurrency(
 
 
 async def verify_postgres_office_claim_fencing(tenant_id, super_admin_id) -> None:
-    """Concurrent claims on PostgreSQL must reserve one task exactly once."""
+    """PostgreSQL must fence competing claims and serialize dependency fanout."""
     engine = create_async_engine(database_url())
     factory = async_sessionmaker(engine, expire_on_commit=False)
 
@@ -349,6 +349,30 @@ async def verify_postgres_office_claim_fencing(tenant_id, super_admin_id) -> Non
             )
             assert dependent.status_code == 201
             assert dependent.json()["state"] == "blocked"
+
+            fanout_parent = await client.post(
+                url,
+                json=payload,
+                headers={"Idempotency-Key": "postgres-fanout-parent-01"},
+            )
+            assert fanout_parent.status_code == 201
+            fanout_payload = {**payload, "depends_on": [fanout_parent.json()["id"]]}
+            fanout_requests = await asyncio.gather(
+                client.post(
+                    url,
+                    json=fanout_payload,
+                    headers={"Idempotency-Key": "postgres-fanout-child-a1"},
+                ),
+                client.post(
+                    url,
+                    json=fanout_payload,
+                    headers={"Idempotency-Key": "postgres-fanout-child-b1"},
+                ),
+            )
+            assert sorted(response.status_code for response in fanout_requests) == [201, 409]
+            refused = next(response for response in fanout_requests if response.status_code == 409)
+            assert refused.json()["detail"] == "office_task_dependency_fanout_limit"
+
             issued = await client.post(url + "/worker-credentials", json={"name": "pg-worker"})
             assert issued.status_code == 201
             headers = {"X-No7-Office-Worker": issued.json()["token"]}
@@ -391,7 +415,7 @@ async def verify_postgres_office_claim_fencing(tenant_id, super_admin_id) -> Non
         await engine.dispose()
 
 
-def test_postgres_migration_backfills_tenant_scope() -> None:
+def test_postgres_migration_backfills_tenant_scope(monkeypatch) -> None:
     if os.getenv("NO7_TEST_POSTGRES") != "1":
         pytest.skip("set NO7_TEST_POSTGRES=1 to run the disposable PostgreSQL migration test")
 
@@ -603,6 +627,9 @@ def test_postgres_migration_backfills_tenant_scope() -> None:
         finally:
             await connection.close()
 
+    from no7_api import office_tasks
+
+    monkeypatch.setattr(office_tasks, "MAX_TASK_DEPENDENTS", 1)
     tenant_id = asyncio.run(verify())
     asyncio.run(
         verify_postgres_api_scope_and_concurrency(
