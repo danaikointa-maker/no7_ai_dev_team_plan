@@ -332,3 +332,91 @@ def test_project_worker_credential_rejects_wrong_scope_expiry_and_bad_tokens() -
             assert expired.json()["detail"] == "office_worker_token_expired"
 
     asyncio.run(scenario())
+
+
+def test_office_worker_claims_one_task_and_expired_lease_gets_new_fence() -> None:
+    async def scenario():
+        async with project_test_app() as (client, _active, _user_a, _user_b, factory, tenant_id):
+            project = await client.post(
+                "/api/v1/projects", json={"tenant_id": str(tenant_id), "name": "Worker claim"}
+            )
+            project_id = project.json()["id"]
+            task_url = f"/api/v1/projects/{project_id}/office-tasks"
+            created = await client.post(
+                task_url,
+                json=task_request(project_id),
+                headers={"Idempotency-Key": "claim-task-000001"},
+            )
+            issued = await client.post(
+                task_url + "/worker-credentials", json={"name": "claim-worker"}
+            )
+            headers = {"X-No7-Office-Worker": issued.json()["token"]}
+
+            claimed = await client.post(
+                task_url + "/claim", json={"lease_seconds": 30}, headers=headers
+            )
+            assert claimed.status_code == 200
+            lease = claimed.json()
+            assert lease["id"] == created.json()["id"]
+            assert lease["lease_generation"] == 1
+            assert (await client.get(task_url + "?state=leased")).json()[0]["id"] == lease["id"]
+            assert (
+                await client.post(task_url + "/claim", json={}, headers=headers)
+            ).status_code == 204
+
+            async with factory() as session:
+                task = await session.get(OfficeTask, UUID(lease["id"]))
+                task.lease_expires_at = datetime.now(UTC) - timedelta(seconds=1)
+                await session.commit()
+            reclaimed = await client.post(task_url + "/claim", json={}, headers=headers)
+            assert reclaimed.status_code == 200
+            assert reclaimed.json()["lease_generation"] == 2
+
+            async with factory() as session:
+                actions = set(
+                    await session.scalars(
+                        select(AuditLog.action).where(AuditLog.action == "office.task_claimed")
+                    )
+                )
+            assert actions == {"office.task_claimed"}
+
+    asyncio.run(scenario())
+
+
+def test_office_task_claim_scope_expiry_and_owner_cancellation() -> None:
+    async def scenario():
+        async with project_test_app() as (client, _active, _user_a, _user_b, factory, tenant_id):
+            first = await client.post(
+                "/api/v1/projects", json={"tenant_id": str(tenant_id), "name": "Claim A"}
+            )
+            second = await client.post(
+                "/api/v1/projects", json={"tenant_id": str(tenant_id), "name": "Claim B"}
+            )
+            project_id = first.json()["id"]
+            other_id = second.json()["id"]
+            url = f"/api/v1/projects/{project_id}/office-tasks"
+            other_url = f"/api/v1/projects/{other_id}/office-tasks"
+            task = await client.post(
+                url,
+                json=task_request(project_id),
+                headers={"Idempotency-Key": "claim-cancel-0001"},
+            )
+            issued = await client.post(url + "/worker-credentials", json={"name": "scope-worker"})
+            headers = {"X-No7-Office-Worker": issued.json()["token"]}
+            assert (
+                await client.post(other_url + "/claim", json={}, headers=headers)
+            ).status_code == 401
+            assert (
+                await client.post(url + "/claim", json={"lease_seconds": 9}, headers=headers)
+            ).status_code == 422
+            claimed = await client.post(url + "/claim", json={}, headers=headers)
+            cancelled = await client.post(f"{url}/{task.json()['id']}/cancel")
+            assert claimed.status_code == 200
+            assert cancelled.status_code == 200
+            assert cancelled.json()["state"] == "cancelled"
+            async with factory() as session:
+                stored = await session.get(OfficeTask, UUID(task.json()["id"]))
+                assert stored.leased_by_credential_id is None
+                assert stored.lease_expires_at is None
+
+    asyncio.run(scenario())

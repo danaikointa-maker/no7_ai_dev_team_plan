@@ -1,5 +1,8 @@
 import asyncio
+import json
 import os
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
 from uuid import UUID, uuid4
 
 import asyncpg
@@ -11,8 +14,8 @@ from httpx import ASGITransport, AsyncClient
 from no7_api import main
 from no7_api.auth import get_current_user
 from no7_api.database import database_url, get_db_session
-from no7_api.models import AuditLog, ProjectMembership, TenantMembership, User
-from sqlalchemy import func, select
+from no7_api.models import AuditLog, OfficeTask, ProjectMembership, TenantMembership, User
+from sqlalchemy import func, select, text
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 
@@ -219,6 +222,73 @@ async def verify_postgres_api_scope_and_concurrency(
         await engine.dispose()
 
 
+async def verify_postgres_office_claim_fencing(tenant_id, super_admin_id) -> None:
+    """Concurrent claims on PostgreSQL must reserve one task exactly once."""
+    engine = create_async_engine(database_url())
+    factory = async_sessionmaker(engine, expire_on_commit=False)
+
+    async def override_db():
+        async with factory() as session:
+            yield session
+
+    async def override_user(request: Request) -> User | None:
+        user_id = UUID(request.headers.get("x-test-user", str(super_admin_id)))
+        async with factory() as session:
+            return await session.get(User, user_id)
+
+    main.app.dependency_overrides[get_db_session] = override_db
+    main.app.dependency_overrides[get_current_user] = override_user
+    project_id: UUID | None = None
+    try:
+        async with AsyncClient(
+            transport=ASGITransport(app=main.app),
+            base_url="http://test",
+            headers={"x-test-user": str(super_admin_id)},
+        ) as client:
+            created_project = await client.post(
+                "/api/v1/projects",
+                json={"tenant_id": str(tenant_id), "name": "Concurrent Office claim"},
+            )
+            assert created_project.status_code == 201
+            project_id = UUID(created_project.json()["id"])
+            url = f"/api/v1/projects/{project_id}/office-tasks"
+            payload = json.loads(
+                (
+                    Path(__file__).resolve().parents[3] / "examples" / "office-task-v1.json"
+                ).read_text(encoding="utf-8")
+            )
+            payload["project_id"] = str(project_id)
+            payload["expires_at"] = (datetime.now(UTC) + timedelta(minutes=10)).isoformat()
+            submitted = await client.post(
+                url, json=payload, headers={"Idempotency-Key": "postgres-claim-task-001"}
+            )
+            assert submitted.status_code == 201
+            issued = await client.post(url + "/worker-credentials", json={"name": "pg-worker"})
+            assert issued.status_code == 201
+            headers = {"X-No7-Office-Worker": issued.json()["token"]}
+            claims = await asyncio.gather(
+                client.post(url + "/claim", json={}, headers=headers),
+                client.post(url + "/claim", json={}, headers=headers),
+            )
+            assert sorted(response.status_code for response in claims) == [200, 204]
+            async with factory() as session:
+                task = await session.get(OfficeTask, UUID(submitted.json()["id"]))
+                assert task is not None
+                assert task.state == "leased"
+                assert task.lease_generation == 1
+                assert task.leased_by_credential_id == UUID(issued.json()["credential_id"])
+    finally:
+        if project_id is not None:
+            async with engine.begin() as connection:
+                await connection.execute(
+                    text("DELETE FROM projects WHERE id = :project_id"),
+                    {"project_id": project_id},
+                )
+        main.app.dependency_overrides.pop(get_db_session, None)
+        main.app.dependency_overrides.pop(get_current_user, None)
+        await engine.dispose()
+
+
 def test_postgres_migration_backfills_tenant_scope() -> None:
     if os.getenv("NO7_TEST_POSTGRES") != "1":
         pytest.skip("set NO7_TEST_POSTGRES=1 to run the disposable PostgreSQL migration test")
@@ -311,6 +381,18 @@ def test_postgres_migration_backfills_tenant_scope() -> None:
                 await connection.fetchval("SELECT to_regclass('public.office_worker_credentials')")
                 == "office_worker_credentials"
             )
+            lease_columns = {
+                row["column_name"]
+                for row in await connection.fetch(
+                    "SELECT column_name FROM information_schema.columns "
+                    "WHERE table_name = 'office_tasks'"
+                )
+            }
+            assert {
+                "lease_generation",
+                "leased_by_credential_id",
+                "lease_expires_at",
+            } <= lease_columns
 
             audit_indexes = {
                 row["indexname"]
@@ -373,6 +455,7 @@ def test_postgres_migration_backfills_tenant_scope() -> None:
             tenant_id, project_id, creator_id, member_id, outsider_id
         )
     )
+    asyncio.run(verify_postgres_office_claim_fencing(tenant_id, outsider_id))
     credential_id = uuid4()
 
     async def insert_and_remove_credential(remove: bool = False) -> None:
@@ -406,7 +489,7 @@ def test_postgres_migration_backfills_tenant_scope() -> None:
     with pytest.raises(RuntimeError, match="refusing to remove Office worker credential history"):
         command.downgrade(config, "20261128_07")
     asyncio.run(insert_and_remove_credential(remove=True))
-    command.downgrade(config, "20261128_07")
+    command.downgrade(config, "20261128_08")
 
     task_id = uuid4()
 
@@ -439,6 +522,30 @@ def test_postgres_migration_backfills_tenant_scope() -> None:
             await connection.close()
 
     asyncio.run(insert_and_remove_task())
+
+    async def set_task_state(state: str) -> None:
+        connection = await asyncpg.connect(
+            host=os.environ["NO7_DATABASE_HOST"],
+            port=int(os.getenv("NO7_DATABASE_PORT", "5432")),
+            user=os.environ["NO7_DATABASE_USER"],
+            password=os.environ["NO7_DATABASE_PASSWORD"],
+            database=os.environ["NO7_DATABASE_NAME"],
+        )
+        try:
+            await connection.execute(
+                "UPDATE office_tasks SET state = $1, lease_generation = 1, "
+                "lease_expires_at = NOW() + interval '1 minute' WHERE id = $2",
+                state,
+                task_id,
+            )
+        finally:
+            await connection.close()
+
+    asyncio.run(set_task_state("leased"))
+    with pytest.raises(RuntimeError, match="refusing to remove active Office task leases"):
+        command.downgrade(config, "20261128_07")
+    asyncio.run(set_task_state("queued"))
+    command.downgrade(config, "20261128_07")
     with pytest.raises(RuntimeError, match="refusing to remove non-empty office task backlog"):
         command.downgrade(config, "20261110_01")
     asyncio.run(insert_and_remove_task(remove=True))

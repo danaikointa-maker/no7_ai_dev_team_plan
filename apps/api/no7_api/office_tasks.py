@@ -14,7 +14,7 @@ from uuid import UUID, uuid4
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, Response, Security, status
 from fastapi.security import APIKeyHeader
 from jsonschema.exceptions import ValidationError
-from sqlalchemy import select
+from sqlalchemy import and_, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -34,6 +34,8 @@ from no7_api.pagination import DEFAULT_PAGE_SIZE, PageLimit, PageOffset
 from no7_api.policy import project_role
 from no7_api.redaction import attach_request_id, sanitize_audit_details
 from no7_api.schemas import (
+    OfficeTaskClaimRequest,
+    OfficeTaskLeaseRead,
     OfficeTaskRead,
     OfficeTaskSubmit,
     OfficeWorkerCredentialCreate,
@@ -100,6 +102,10 @@ def _read(task: OfficeTask) -> OfficeTaskRead:
     return OfficeTaskRead.model_validate(task)
 
 
+def _as_utc(value: datetime) -> datetime:
+    return value.replace(tzinfo=UTC) if value.tzinfo is None else value.astimezone(UTC)
+
+
 async def require_office_worker(
     project_id: UUID,
     session: Annotated[AsyncSession, Depends(get_db_session)],
@@ -119,9 +125,7 @@ async def require_office_worker(
     expected_hash = hashlib.sha256(token.encode("utf-8")).hexdigest()
     if not hmac.compare_digest(credential.token_hash, expected_hash):
         raise HTTPException(status_code=401, detail="office_worker_token_invalid")
-    expires_at = credential.expires_at
-    if expires_at.tzinfo is None:
-        expires_at = expires_at.replace(tzinfo=UTC)
+    expires_at = _as_utc(credential.expires_at)
     if expires_at <= datetime.now(UTC):
         raise HTTPException(status_code=401, detail="office_worker_token_expired")
     credential.last_used_at = utc_now()
@@ -246,6 +250,74 @@ async def read_office_worker_identity(
     )
 
 
+@router.post("/claim", response_model=OfficeTaskLeaseRead)
+async def claim_office_task(
+    project_id: UUID,
+    payload: OfficeTaskClaimRequest,
+    session: Annotated[AsyncSession, Depends(get_db_session)],
+    worker: Annotated[OfficeWorkerCredential, Depends(require_office_worker)],
+) -> OfficeTaskLeaseRead | Response:
+    """Reserve one queued task for this worker; this does not execute the task."""
+    now = utc_now()
+    task = await session.scalar(
+        select(OfficeTask)
+        .where(
+            OfficeTask.tenant_id == worker.tenant_id,
+            OfficeTask.project_id == project_id,
+            OfficeTask.expires_at > now,
+            or_(
+                OfficeTask.state == "queued",
+                and_(
+                    OfficeTask.state == "leased",
+                    OfficeTask.lease_expires_at.is_not(None),
+                    OfficeTask.lease_expires_at <= now,
+                ),
+            ),
+        )
+        .order_by(OfficeTask.created_at, OfficeTask.id)
+        .with_for_update(skip_locked=True)
+        .limit(1)
+    )
+    if task is None:
+        return Response(status_code=204)
+
+    task.state = "leased"
+    task.lease_generation += 1
+    task.leased_by_credential_id = worker.id
+    task.lease_expires_at = min(
+        now + timedelta(seconds=payload.lease_seconds), _as_utc(task.expires_at)
+    )
+    session.add(
+        AuditLog(
+            actor_user_id=None,
+            tenant_id=worker.tenant_id,
+            project_id=project_id,
+            action="office.task_claimed",
+            resource_type="office_task",
+            resource_id=str(task.id),
+            details=sanitize_audit_details(
+                attach_request_id(
+                    {
+                        "task_id": str(task.id),
+                        "worker_credential_id": str(worker.id),
+                        "lease_generation": task.lease_generation,
+                        "lease_expires_at": task.lease_expires_at.isoformat(),
+                    }
+                )
+            ),
+        )
+    )
+    await session.commit()
+    return OfficeTaskLeaseRead(
+        id=task.id,
+        project_id=task.project_id,
+        task_type=task.task_type,
+        task_contract=task.task_contract,
+        lease_generation=task.lease_generation,
+        lease_expires_at=task.lease_expires_at,
+    )
+
+
 @router.post("", response_model=OfficeTaskRead, status_code=status.HTTP_201_CREATED)
 async def submit_office_task(
     project_id: UUID,
@@ -359,7 +431,7 @@ async def list_office_tasks(
     session: Annotated[AsyncSession, Depends(get_db_session)],
     user: Annotated[User, Depends(get_current_user)],
     state_filter: Annotated[
-        Literal["queued", "blocked", "cancelled"] | None,
+        Literal["queued", "blocked", "leased", "cancelled"] | None,
         Query(alias="state", description="Filter tasks by their inert backlog state."),
     ] = None,
     limit: PageLimit = DEFAULT_PAGE_SIZE,
@@ -401,11 +473,13 @@ async def cancel_office_task(
         raise HTTPException(status_code=403, detail="office_task_cancel_forbidden")
     if task.state == "cancelled":
         return _read(task)
-    if task.state not in {"queued", "blocked"}:
+    if task.state not in {"queued", "blocked", "leased"}:
         raise HTTPException(status_code=409, detail="office_task_not_cancellable")
 
     task.state = "cancelled"
     task.cancelled_at = utc_now()
+    task.leased_by_credential_id = None
+    task.lease_expires_at = None
     session.add(
         _audit(
             user,

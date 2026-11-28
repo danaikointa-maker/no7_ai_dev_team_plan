@@ -1,4 +1,4 @@
-# No7 AI Dev Team V2 — Implementation Backlog
+﻿# No7 AI Dev Team V2 — Implementation Backlog
 
 สถานะเริ่มต้น: **Phase 0 reports complete; architecture approval pending.** แบ่งงานตาม dependency; Phase 1+ ยังไม่เริ่มจนกว่าเจ้าของงานยืนยัน target และ ADR.
 
@@ -511,7 +511,7 @@ Batch 6 needs an owner input or the target machine, in this order:
 The requested ownership split is recorded in `docs/VM100-DEVELOPMENT-OFFICE-BOUNDARY-V1.md`. Task schema validation and an inert persistent submit/list/cancel API are implemented on this branch. They store backlog records only; no agent or worker can claim or execute them.
 
 1. **P3-01 — Task contract:** **Partially implemented** — schema validation, bounded task kinds/capabilities/path scopes, project identity and expiry are enforced. Event versioning and expiry semantics at the scheduler remain open.
-2. **P3-02 — Durable Office queue:** **Partially implemented** — project-scoped persistence, dependency references, idempotent create, paged read and cancellation exist. Still required: fair bounded claim, lease/fencing, worker heartbeat, retry cap, expiry sweeper and PostgreSQL concurrency/reconciliation evidence; do not add a second approval queue.
+2. **P3-02 — Durable Office queue:** **Partially implemented** — project-scoped persistence, dependency references, idempotent create, paged read, cancellation and single-task expiring lease claim with a monotonically increasing fencing generation exist. Still required: heartbeat/complete/release, dependency unblocking, retry cap, expiry sweeper, fairness policy and PostgreSQL concurrency/reconciliation evidence; do not add a second approval queue. Lease reservation does not execute task content.
 3. **P3-03 — Worker identity:** **Partially implemented** — project owner can issue/revoke short-lived project-scoped token; only hash persists and expiry/revocation are checked. Still required: service secret injection/rotation procedure, mTLS or equivalent transport proof, usage/abuse limits, and scope revalidation on claim/heartbeat/artifact upload.
 4. **P3-04 — Isolated Linux worker:** start with read-only inspection, then patch proposal in per-run worktree and allowlisted tests; enforce budget, timeout, resource limit, evidence and cleanup.
 5. **P3-05 — Human review gate:** require hash-verified patch/evidence/rollback before approval, independent reviewer, CI proof and PR draft; merge/deploy remain separate approvals.

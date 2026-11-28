@@ -1,4 +1,4 @@
-# No7 AI Dev Team V2 — Implementation Package
+﻿# No7 AI Dev Team V2 — Implementation Package
 
 ชุดโครงสร้างและโค้ดตั้งต้นสำหรับ **VS Code + AI Coding Agents** เพื่อสร้าง "ทีมพัฒนาซอฟต์แวร์ AI" แบบหลายโปรเจกต์
 วันนี้โปรเจกต์นี้มี **registry ของ tenant/project, RBAC/OIDC แบบ fail-closed, audit log, แดชบอร์ดผู้ดูแล, failure limiter ที่ใช้ Redis ได้, `/metrics` และคิว task Office แบบบันทึก/อ่าน/ยกเลิก** ที่รันและทดสอบได้ในเครื่อง
@@ -48,7 +48,7 @@ PYTHONPATH=apps/api .venv/bin/python scripts/smoke_check.py \
   --check-dashboard --dashboard-url http://127.0.0.1:5173
 
 # 4) ทดสอบ
-.venv/bin/python -m pytest -q                    # 373 tests, 6 skipped without Redis/PostgreSQL
+.venv/bin/python -m pytest -q                    # 375 tests, 6 skipped without Redis/PostgreSQL
 npm run dashboard:test                           # 51 tests
 ```
 
@@ -61,7 +61,7 @@ npm run dashboard:test                           # 51 tests
 | --- | --- |
 | นี่คืออะไร | ฐานราก (foundation) ของแพลตฟอร์มจัดการหลายโปรเจกต์ + ทีม AI: identity, tenant/workspace, project registry, สิทธิ์, audit, dashboard, limiter, metrics และเครื่องมือ operator |
 | สถานะ | Phase 1 foundation + Phase 2 registry/RBAC/OIDC/audit และ inert Office task backlog API พร้อม short-lived worker identity foundation; ทดสอบบางส่วนในเครื่อง |
-| ยังไม่มีอะไร | scheduler/worker ที่ claim หรือ execute งานจริง, หน้า login/session, Compose ที่ยืนยันแล้วบน Proxmox, TLS/reverse proxy, metrics backend, log shipping, RLS, retention |
+| ยังไม่มีอะไร | heartbeat/completion/retry scheduler หรือ worker ที่ execute งานจริง, หน้า login/session, Compose ที่ยืนยันแล้วบน Proxmox, TLS/reverse proxy, metrics backend, log shipping, RLS, retention |
 | รันที่ไหนได้ | Linux VM (แนะนำ); ทุกพอร์ตผูกกับ loopback เท่านั้น — **ห้ามเปิดสู่อินเทอร์เน็ต** |
 | ใครใช้ไฟล์นี้ | operator ที่ต้องดูแล stack, developer ที่จะทำ Phase ถัดไป, และเจ้าของระบบที่ต้องอนุมัติ ADR |
 | ภาษา | เอกสาร/คอมมิต/PR เป็นภาษาไทย; โค้ด ตัวแปร และชื่อฟังก์ชันเป็นภาษาอังกฤษ |
@@ -215,7 +215,7 @@ apps/dashboard/           React + Vite
   src/operator.ts           helper บริสุทธิ์ที่ทดสอบได้ (header, error code, query, request id, identity)
   src/operator.test.ts      node --test (51 tests: operator, metrics, audit, paging)
 infra/compose.yaml        dev topology: postgres, redis, migrate, api, dashboard (loopback เท่านั้น)
-infra/migrations/         Alembic (head 20261128_08_office_worker_credentials)
+infra/migrations/         Alembic (head 20261128_09_office_task_leases)
 config/team.example.yaml  ตัวอย่าง team config (validator ทดสอบได้, ยังไม่ใช่ runtime config จริง)
 scripts/                  dev.sh, smoke_check.py, provision_user.py, onboard_project.py, db_maintenance.py
 docs/                     รายงาน Phase, ADR, runbook, security notes, backlog, คู่มือ bring-up
@@ -254,7 +254,7 @@ erDiagram
 | `tenant_memberships` | user ↔ tenant | `role ∈ {owner, admin, member}`, ไม่ซ้ำต่อคู่, มี `is_active` |
 | `projects` | โปรเจกต์ใน tenant | `status ∈ {registered, active, archived}`, `(tenant_id, id)` ไม่ซ้ำ |
 | `project_memberships` | user ↔ project | `role ∈ {owner, developer, reviewer, viewer}`, FK ประกอบบังคับให้ user ต้องเป็นสมาชิก tenant เดียวกัน |
-| `office_tasks` | Office task backlog ที่ยังไม่ถูก execute | scope ด้วย tenant/project, idempotency ต่อ requester, จำกัดชนิด/ความสามารถ, states `queued`/`blocked`/`cancelled`; ไม่มี worker claim/dispatch |
+| `office_tasks` | Office task backlog ที่ยังไม่ถูก execute | scope ด้วย tenant/project, idempotency ต่อ requester, จำกัดชนิด/ความสามารถ, states `queued`/`blocked`/`leased`/`cancelled`; claim เป็น lease reservation เท่านั้น ไม่มี executor |
 | `audit_logs` | ประวัติการเปลี่ยนแปลง | index ตาม tenant/project + เวลา + id, `details` ผ่าน `sanitize_audit_details` |
 
 **กติกาเชิงพฤติกรรมที่บังคับใช้แล้ว**
@@ -275,8 +275,8 @@ erDiagram
 | Tenant audit | `GET /api/v1/tenants/{id}/audit` | กรอง `action`, `actor_user_id`, `since`/`until` (รวมขอบทั้งสองด้าน), `request_id` |
 | Projects | `GET/POST /api/v1/projects`, `GET/PATCH /api/v1/projects/{id}`, `PATCH /api/v1/projects/{id}/status` | `?tenant_id=` สำหรับกรองในขอบเขตที่มองเห็น |
 | Project members | `GET/POST /api/v1/projects/{id}/members`, `PATCH/DELETE /api/v1/projects/{id}/members/{member_id}` | role 4 ระดับ |
-| Office task backlog | `POST/GET /api/v1/projects/{id}/office-tasks`, `POST /api/v1/projects/{id}/office-tasks/{task_id}/cancel` | Owner/developer ส่งงานด้วย `Idempotency-Key`; สมาชิกอ่าน; คิวเป็น inert backlog ยังไม่มี worker/claim/dispatch |
-| Office worker identity | `POST/GET /api/v1/projects/{id}/office-tasks/worker-credentials`, `POST /api/v1/projects/{id}/office-tasks/worker-credentials/{credential_id}/revoke`, `GET /api/v1/projects/{id}/office-tasks/worker-identity` | Owner ออก token อายุ 60–86400 วินาที เห็นค่าเพียงครั้งเดียว; รายการแสดง metadata ไม่มี token; DB เก็บ hash, identity ผูก project และเพิกถอนได้; ยังไม่มี claim/dispatch |
+| Office task backlog | `POST/GET /api/v1/projects/{id}/office-tasks`, `POST /api/v1/projects/{id}/office-tasks/claim`, `POST /api/v1/projects/{id}/office-tasks/{task_id}/cancel` | Owner/developer ส่งงานด้วย `Idempotency-Key`; สมาชิกอ่าน; worker ที่ผูก project ขอ lease ได้ครั้งละหนึ่ง task; lease หมดอายุแล้ว reclaim พร้อม generation ใหม่; reservation ยังไม่ execute |
+| Office worker identity | `POST/GET /api/v1/projects/{id}/office-tasks/worker-credentials`, `POST /api/v1/projects/{id}/office-tasks/worker-credentials/{credential_id}/revoke`, `GET /api/v1/projects/{id}/office-tasks/worker-identity` | Owner ออก token อายุ 60–86400 วินาที เห็นค่าเพียงครั้งเดียว; รายการแสดง metadata ไม่มี token; DB เก็บ hash, identity ผูก project และเพิกถอนได้; claim ตรวจ identity/scope แต่ยังไม่มี heartbeat/completion/dispatch |
 | Project audit | `GET /api/v1/projects/{id}/audit` | เหมือน tenant audit |
 | Platform (super admin) | `GET /api/v1/platform/tenants` (`?status=`), `GET /api/v1/platform/audit` | `403 super_admin_required` สำหรับคนอื่น |
 
@@ -651,7 +651,7 @@ docker compose -f infra/compose.yaml --env-file .env exec -T api alembic upgrade
 .venv/bin/python -m alembic upgrade head
 ```
 
-head ปัจจุบัน: `20261128_08_office_worker_credentials` — ถ้า `alembic heads` ให้มากกว่าหนึ่ง head ให้หยุดและแก้ก่อน อย่ารัน `upgrade` มั่ว
+head ปัจจุบัน: `20261128_09_office_task_leases` — ถ้า `alembic heads` ให้มากกว่าหนึ่ง head ให้หยุดและแก้ก่อน อย่ารัน `upgrade` มั่ว
 
 ## 10. โทโพโลยีของ Compose
 
@@ -727,7 +727,7 @@ curl -fsS -H "Authorization: Bearer $TOKEN" "http://127.0.0.1:8000/api/v1/platfo
 python3 -m venv .venv && .venv/bin/pip install -r requirements-dev.lock
 .venv/bin/python -m ruff check apps/api scripts
 .venv/bin/python -m ruff format --check apps/api scripts
-.venv/bin/python -m pytest -q          # 373 tests, 6 skipped without Redis/PostgreSQL
+.venv/bin/python -m pytest -q          # 375 tests, 6 skipped without Redis/PostgreSQL
 .venv/bin/python -m pip check
 
 # dashboard (dependency อยู่ที่ root เพราะเป็น npm workspace)
@@ -737,7 +737,7 @@ npm run dashboard:build                # tsc -b && vite build
 npm audit --audit-level=moderate
 ```
 
-> ตัวเลข `373 tests` ในหัวข้อ 2/12/13 ไม่ได้พิมพ์ค้างไว้เฉย ๆ — `test_readme_diagrams.py` เทียบกับจำนวนที่ pytest
+> ตัวเลข `375 tests` ในหัวข้อ 2/12/13 ไม่ได้พิมพ์ค้างไว้เฉย ๆ — `test_readme_diagrams.py` เทียบกับจำนวนที่ pytest
 > เก็บได้จริงในรอบนั้น (นับครั้งเดียวใน `conftest.py`) ดังนั้นคนที่เพิ่มหรือลบ test ต้องอัปเดตตัวเลขให้ตรง
 > ไม่งั้น CI จะ fail พร้อมบอกทั้งสองค่า; ถ้ารันแบบบางส่วน (`pytest -k`, ไฟล์เดียว) การเทียบนี้จะถูก skip
 
@@ -809,7 +809,7 @@ flowchart LR
 | --- | --- | --- |
 | lint | `ruff check apps/api scripts` | import/รูปแบบ/ชื่อที่ผิด (รวม E501 100 คอลัมน์ ซึ่งเข้มกับข้อความไทยผสมอังกฤษ) |
 | format | `ruff format --check apps/api scripts` | ไฟล์ที่ไม่ได้ format (บังคับให้ diff ไม่ปนเรื่องจัดหน้า) |
-| unit + integration | `pytest -q` | 373 tests (6 skipped ในเครื่องที่ไม่มี Redis/PostgreSQL; CI มี service ทั้งคู่และเปิด `NO7_TEST_REDIS=1` ให้ชุดเทสต์ที่ต้องใช้ Redis จริงรัน) — รวม migrations บน PostgreSQL 16 จริงใน CI; ตัวเลขในเอกสารถูกตรวจโดย `test_readme_diagrams.py` |
+| unit + integration | `pytest -q` | 375 tests (6 skipped ในเครื่องที่ไม่มี Redis/PostgreSQL; CI มี service ทั้งคู่และเปิด `NO7_TEST_REDIS=1` ให้ชุดเทสต์ที่ต้องใช้ Redis จริงรัน) — รวม migrations บน PostgreSQL 16 จริงใน CI; ตัวเลขในเอกสารถูกตรวจโดย `test_readme_diagrams.py` |
 | surface | `test_route_surface.py` | route ใหม่/หาย หรือ route ที่เผื่อเปิดโดยไม่ต้องยืนยันตัวตน |
 | dependency hygiene | `pip check`, `npm audit --audit-level=moderate` | dependency ขัดกัน/CVE ระดับ moderate ขึ้นไป |
 | dashboard | `npm ci` → `npm run dashboard:test` → `npm run dashboard:build` | ตรรกะที่แตะ token/error code (`node --test`) + type check + bundle |

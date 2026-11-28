@@ -312,6 +312,21 @@ class OfficeTaskRead(BaseModel):
     cancelled_at: datetime | None
 
 
+class OfficeTaskClaimRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    lease_seconds: int = Field(default=60, ge=10, le=300)
+
+
+class OfficeTaskLeaseRead(BaseModel):
+    id: UUID
+    project_id: UUID
+    task_type: str
+    task_contract: dict[str, Any]
+    lease_generation: int
+    lease_expires_at: datetime
+
+
 class OfficeWorkerCredentialCreate(BaseModel):
     model_config = ConfigDict(extra="forbid")
 

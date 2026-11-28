@@ -12,6 +12,7 @@ from sqlalchemy import (
     ForeignKey,
     ForeignKeyConstraint,
     Index,
+    Integer,
     String,
     Text,
     UniqueConstraint,
@@ -164,7 +165,7 @@ class ProjectMembership(Base):
 
 
 class OfficeTask(Base):
-    """A durable Office backlog entry; no worker or execution authority is attached here."""
+    """A durable Office task with optional reservation metadata, never execution authority."""
 
     __tablename__ = "office_tasks"
     __table_args__ = (
@@ -190,10 +191,24 @@ class OfficeTask(Base):
             name="ck_office_tasks_type",
         ),
         CheckConstraint(
-            "state IN ('queued', 'blocked', 'cancelled')",
+            "state IN ('queued', 'blocked', 'leased', 'cancelled')",
             name="ck_office_tasks_state",
         ),
         Index("ix_office_tasks_project_state_created", "project_id", "state", "created_at", "id"),
+        Index(
+            "ix_office_tasks_project_lease_expiry",
+            "project_id",
+            "state",
+            "lease_expires_at",
+            "created_at",
+            "id",
+        ),
+        ForeignKeyConstraint(
+            ["leased_by_credential_id"],
+            ["office_worker_credentials.id"],
+            ondelete="SET NULL",
+            name="fk_office_tasks_lease_credential",
+        ),
     )
 
     id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid.uuid4)
@@ -210,6 +225,13 @@ class OfficeTask(Base):
     )
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     cancelled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    lease_generation: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    leased_by_credential_id: Mapped[uuid.UUID | None] = mapped_column(
+        Uuid(as_uuid=True), nullable=True
+    )
+    lease_expires_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
 
 
 class OfficeWorkerCredential(Base):

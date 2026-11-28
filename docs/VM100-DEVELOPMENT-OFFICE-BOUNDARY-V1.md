@@ -1,4 +1,4 @@
-# VM100 AI Development Office และ Windows MT5 — ขอบเขตการทำงาน V1
+﻿# VM100 AI Development Office และ Windows MT5 — ขอบเขตการทำงาน V1
 
 วันที่: 2026-11-28  
 สถานะ: **เริ่มต้นแบบแผนสถาปัตยกรรม — ยังไม่ใช่ระบบที่ติดตั้งหรือเชื่อมต่อแล้ว**
@@ -65,7 +65,7 @@ Office workers ไม่เชื่อม Trading API หรือ MT5. ถ้�
 
 API backlog slice ที่เริ่มแล้วใช้ `POST/GET /api/v1/projects/{project_id}/office-tasks` และ `POST /api/v1/projects/{project_id}/office-tasks/{task_id}/cancel`. ผู้ส่งต้องเป็น project owner/developer, key ซ้ำกับเนื้อหาเดิมได้ task เดิม, key เดิมแต่ payload เปลี่ยนจะถูกปฏิเสธ; สมาชิกโปรเจกต์อ่าน backlog ได้. Expiry จำกัดไม่เกิน 7 วันและ dependencies ทำให้งานอยู่ `blocked`. ตัว validator ปฏิเสธ path traversal และชื่อไฟล์/โฟลเดอร์ secret ที่รู้จักบางแบบ; นี่ยังไม่แทน canonical-path enforcement และ OS sandbox ที่ worker ต้องทำซ้ำก่อนอ่าน/เขียนจริง.
 
-เพิ่ม identity credential สำหรับ worker แยกจาก human login: เฉพาะ project owner ออก token อายุ 60–86400 วินาทีได้, API แสดง token ครั้งเดียวพร้อม `Cache-Control: no-store`, DB เก็บเฉพาะ SHA256 hash, token ใช้ได้เฉพาะ project ใน path และ owner เพิกถอนได้. นี่เป็น credential foundation เท่านั้น; ยังไม่มี mTLS, secret manager, worker heartbeat/claim หรือ VM100 provisioning.
+เพิ่ม identity credential สำหรับ worker แยกจาก human login: เฉพาะ project owner ออก token อายุ 60–86400 วินาทีได้, API แสดง token ครั้งเดียวพร้อม `Cache-Control: no-store`, DB เก็บเฉพาะ SHA256 hash, token ใช้ได้เฉพาะ project ใน path และ owner เพิกถอนได้. Worker ขอ lease ได้ครั้งละหนึ่ง task; lease หมดอายุแล้ว reclaim ได้ด้วย generation ใหม่เพื่อ fencing. Claim เป็นเพียงการจอง task metadata ไม่ได้ execute เนื้อหา; ยังไม่มี heartbeat, completion, sandbox, mTLS, secret manager หรือ VM100 provisioning.
 
 ## ขอบเขตที่มีอยู่และที่ยังไม่มี
 
@@ -78,7 +78,7 @@ API backlog slice ที่เริ่มแล้วใช้ `POST/GET /api/v
 | เฟส | งาน | ผลส่งมอบ / เกณฑ์จบ |
 | --- | --- | --- |
 | 0 — ขอบเขตและ audit | ยืนยัน responsibility matrix, threat boundary, inventory API/worker/VM docs ที่มี | เอกสารนี้และ gap/status ที่อ้างหลักฐาน; ไม่มี runtime เปลี่ยน |
-| 1 — Task contract + inert queue API | ตรวจ schema ใน API, ผูก project scope/RBAC, บันทึกคำขอ, รองรับ idempotent submit/list/cancel | Contract validation และ persistent project-scoped backlog API เริ่มต้นแล้ว; ไม่มี worker claim/dispatch/execute, lease หรือ event stream จึงยังไม่ใช่ระบบมอบหมายงานอัตโนมัติ |
+| 1 — Task contract + inert queue API | ตรวจ schema ใน API, ผูก project scope/RBAC, บันทึกคำขอ, รองรับ idempotent submit/list/cancel และ claim lease | Contract validation และ persistent project-scoped backlog พร้อมการ reserve task แบบ lease เริ่มต้นแล้ว; ไม่มี heartbeat/completion/dispatch/execute หรือ event stream จึงยังไม่ใช่ระบบมอบหมายงานอัตโนมัติ |
 | 2 — Identity/connectivity | worker identity แยก human identity, provisioning/revocation/rotation, outbound HTTPS/mTLS และ auth tests | mock/integration acceptance; ยังไม่เปิด VM/public ingress ก่อน security review |
 | 3 — Worker sandbox | read-only project inspect ก่อน; จากนั้น branch/worktree patch, tool/path allowlist, budget, cancellation, audit, artifact verification | isolated Linux worker demo; ไม่มี arbitrary host shell หรือ access secret |
 | 4 — Human review/QA | แสดง patch/evidence/rollback, require complete artifacts, independent reviewer, CI evidence และ PR draft | reviewer ยืนยันหลักฐาน; ห้าม auto-merge/deploy |
