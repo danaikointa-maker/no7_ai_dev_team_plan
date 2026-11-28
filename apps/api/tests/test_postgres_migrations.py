@@ -281,6 +281,13 @@ async def verify_postgres_office_claim_fencing(tenant_id, super_admin_id) -> Non
         if project_id is not None:
             async with engine.begin() as connection:
                 await connection.execute(
+                    text(
+                        "DELETE FROM audit_logs WHERE project_id = :project_id "
+                        "AND action = 'office.task_claimed'"
+                    ),
+                    {"project_id": project_id},
+                )
+                await connection.execute(
                     text("DELETE FROM projects WHERE id = :project_id"),
                     {"project_id": project_id},
                 )
