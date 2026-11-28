@@ -57,7 +57,7 @@ def poll_reviews(
     result = {"cycles": 0, "reviews": 0, "conflicts": 0}
     for cycle in range(cycles):
         try:
-            response = client.get(path, params={"limit": 50})
+            response = client.get(path, params={"limit": 10, "review_candidates": "true"})
             if response.status_code != 200 or len(response.content) > 2_000_000:
                 raise WorkerStopped("approval_list_unavailable")
             rows = response.json()

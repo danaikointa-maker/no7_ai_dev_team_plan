@@ -18,6 +18,8 @@ def test_poll_only_reviews_scoped_queued_metadata_and_obeys_budget():
     def handler(request):
         calls.append((request.method, request.url.path))
         if request.method == "GET":
+            assert request.url.params["limit"] == "10"
+            assert request.url.params["review_candidates"] == "true"
             return httpx.Response(
                 200,
                 json=[
@@ -62,6 +64,8 @@ def test_ambiguous_post_stops_without_retry():
 
     def handler(request):
         if request.method == "GET":
+            assert request.url.params["limit"] == "10"
+            assert request.url.params["review_candidates"] == "true"
             return httpx.Response(
                 200,
                 json=[

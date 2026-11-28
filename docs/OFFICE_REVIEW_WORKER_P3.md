@@ -42,3 +42,9 @@ Next P3 slice: verified immutable artifacts/diff viewer; dedicated worker princi
 - Windows-compatible broad regression before those four additive tests: **326 passed, 7 skipped** in 15.96s; explicit exclusions are the unchanged POSIX-only backup, shell and preflight modules recorded in slice 1. No security assertion was weakened to pass Windows.
 - Full source collection is 404 tests; README count updated. Ruff lint and formatting checks pass across API/scripts and the new migration; `git diff --check` passes.
 - PostgreSQL concurrency/CI, actual worker identity, authenticated browser and VM100 rollout remain NOT TESTED. PR stays Draft; no merge/deployment is claimed.
+
+### Final queue fairness recheck
+
+- Polling uses `review_candidates=true&limit=10`, filters queued/non-expired review work on the server and selects oldest first. Completed history remains visible through the ordinary list; it cannot starve pending reviews.
+- Latest Windows-compatible regression including all final endpoint/fairness tests: **330 passed, 7 skipped in 16.97s** (same explicit POSIX exclusions above). Ruff checks pass. This supersedes the earlier 326-test run.
+- Hosted CI for commit `0cc30e3` (run `46158218242`) remains FAILURE; no PostgreSQL PASS is claimed. Keep Draft and investigate runner evidence before merge.

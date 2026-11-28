@@ -70,6 +70,11 @@ def test_review_api_is_bounded_readonly_and_no_replay():
                 f"{path}/{row['id']}/review", json={"fingerprint": row["fingerprint"]}
             )
             assert result.status_code == 200, result.text
+            candidates = await client.get(path, params={"review_candidates": "true"})
+            assert candidates.status_code == 200 and candidates.json() == []
+            history = await client.get(path)
+            assert len(history.json()) == 1 and history.json()[0]["review_state"] == "completed"
+
             assert result.json() == dict(
                 kind="manifest_consistency_only",
                 paths_checked=2,

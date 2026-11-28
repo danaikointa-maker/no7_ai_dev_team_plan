@@ -158,18 +158,29 @@ async def request_approval(
 
 
 @router.get("")
-async def list_approvals(project_id: UUID, session: Session, user: Actor, limit: int = 50):
+async def list_approvals(
+    project_id: UUID,
+    session: Session,
+    user: Actor,
+    limit: int = 50,
+    review_candidates: bool = False,
+):
     await require_project_role(
         session, project_id, user, {"owner", "developer", "reviewer", "super_admin"}
     )
     if not 1 <= limit <= 100:
         raise HTTPException(status_code=422, detail="invalid_limit")
-    rows = await session.scalars(
-        select(OfficeApproval)
-        .where(OfficeApproval.project_id == project_id)
-        .order_by(OfficeApproval.created_at.desc(), OfficeApproval.id)
-        .limit(limit)
-    )
+    query = select(OfficeApproval).where(OfficeApproval.project_id == project_id)
+    if review_candidates:
+        query = query.where(
+            OfficeApproval.state == "queued",
+            OfficeApproval.review_state.in_(["idle", "running"]),
+            OfficeApproval.expires_at > clock(),
+        )
+        query = query.order_by(OfficeApproval.created_at, OfficeApproval.id)
+    else:
+        query = query.order_by(OfficeApproval.created_at.desc(), OfficeApproval.id)
+    rows = await session.scalars(query.limit(limit))
     return [public(row) for row in rows]
 
 
