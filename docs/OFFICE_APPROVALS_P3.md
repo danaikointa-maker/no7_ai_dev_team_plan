@@ -32,7 +32,8 @@ Artifact hashes เป็นค่าที่ผู้ขออ้างอิ�
 - Ruff lint/format ผ่าน; dependency install ตาม lock ใน isolated Windows venv โดยตัด uvloop ออกจากสำเนา test requirements เท่านั้น; lock เดิมไม่เปลี่ยน
 - Full Windows run ครั้งแรก: 340 passed / 33 failed / 6 skipped ก่อนแก้ doc count/refusal codes และปรับกฎ Dashboard ตาม feature ใหม่ หลาย failures อยู่ใน tests POSIX chmod/private backup, POSIX shell และ preflight ซึ่ง Windows ไม่รองรับ; ไม่ลดมาตรการความปลอดภัยเพื่อทำให้ผ่าน
 - Windows regression หลังแก้ feature/docs: **306 passed, 7 skipped** โดยยกเว้น test modules เดิม `test_db_maintenance.py`, `test_dev_script.py`, `test_preflight.py` ที่ต้องการ POSIX; ไม่ได้แก้/ลด security assertions ใน modules เหล่านี้
-- PostgreSQL migration + parallel request/decision test เพิ่มใน CI จริง: รอ hosted result; ไม่อ้าง concurrency PASS จาก SQLite
+- Windows-compatible regression หลังแก้: **306 passed / 7 skipped** โดย exclude POSIX backup/shell/preflight modules อย่างชัดเจน; ไม่แก้หรือปิดมาตรการความปลอดภัยของ modules เหล่านั้น
+- Hosted CI run 46157036714 รายงาน **FAILURE** ทั้ง python/dashboard ก่อนมี step summary; log endpoint ตอบ BlobNotFound จึงยังระบุสาเหตุไม่ได้ และไม่อ้างว่าทดสอบ PostgreSQL/concurrency ผ่าน ต้องแก้ runner/CI หรือได้ log ก่อน merge
 - Authenticated browser interaction/accessibility, OIDC/VM100 deployment และ worker execution: **NOT TESTED**
 
 ## ทดลองหลัง review
