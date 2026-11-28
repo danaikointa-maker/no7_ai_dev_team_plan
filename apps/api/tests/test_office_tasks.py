@@ -2,8 +2,9 @@ import asyncio
 import json
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from uuid import UUID
 
-from no7_api.models import AuditLog, OfficeTask
+from no7_api.models import AuditLog, OfficeTask, OfficeWorkerCredential
 from sqlalchemy import func, select
 from test_projects import project_test_app
 
@@ -208,5 +209,126 @@ def test_office_task_idempotency_conflict() -> None:
             conflict = await client.post(url, json=changed, headers=headers)
             assert conflict.status_code == 409
             assert conflict.json()["detail"] == "idempotency_scope_conflict"
+
+    asyncio.run(scenario())
+
+
+def test_project_worker_credential_is_scoped_hashed_expiring_and_revocable() -> None:
+    async def scenario():
+        async with project_test_app() as (
+            client,
+            active_user,
+            user_a,
+            user_b,
+            factory,
+            tenant_id,
+        ):
+            project = await client.post(
+                "/api/v1/projects", json={"tenant_id": str(tenant_id), "name": "Worker identity"}
+            )
+            project_id = project.json()["id"]
+            task_url = f"/api/v1/projects/{project_id}/office-tasks"
+            issued = await client.post(
+                task_url + "/worker-credentials",
+                json={"name": "vm100-office-worker", "ttl_seconds": 600},
+            )
+            assert issued.status_code == 201
+            assert issued.headers["cache-control"] == "no-store"
+            credential = issued.json()
+            assert credential["token"].startswith("no7ow1.")
+            worker_headers = {"X-No7-Office-Worker": credential["token"]}
+            listed_credentials = await client.get(task_url + "/worker-credentials")
+            assert listed_credentials.status_code == 200
+            assert listed_credentials.json()[0]["id"] == credential["credential_id"]
+            assert "token" not in listed_credentials.json()[0]
+
+            identity = await client.get(task_url + "/worker-identity", headers=worker_headers)
+            assert identity.status_code == 200
+            assert identity.json()["credential_id"] == credential["credential_id"]
+            assert identity.json()["project_id"] == project_id
+
+            async with factory() as session:
+                stored = await session.get(
+                    OfficeWorkerCredential, UUID(credential["credential_id"])
+                )
+                assert stored.token_hash != credential["token"]
+                assert len(stored.token_hash) == 64
+                audit_details = list(
+                    await session.scalars(
+                        select(AuditLog.details).where(
+                            AuditLog.action == "office.worker_credential_issued"
+                        )
+                    )
+                )
+                assert credential["token"] not in json.dumps(audit_details)
+                assert stored.last_used_at is not None
+
+            await client.post(
+                f"/api/v1/tenants/{tenant_id}/members",
+                json={"user_id": str(user_b.id), "role": "member"},
+            )
+            await client.post(
+                f"/api/v1/projects/{project_id}/members",
+                json={"user_id": str(user_b.id), "role": "developer"},
+            )
+            active_user["id"] = user_b.id
+            assert (
+                await client.post(
+                    task_url + "/worker-credentials",
+                    json={"name": "unauthorized", "ttl_seconds": 600},
+                )
+            ).status_code == 403
+
+            active_user["id"] = user_a.id
+            revoked = await client.post(
+                f"{task_url}/worker-credentials/{credential['credential_id']}/revoke"
+            )
+            assert revoked.status_code == 204
+            assert (
+                await client.get(task_url + "/worker-identity", headers=worker_headers)
+            ).status_code == 401
+
+    asyncio.run(scenario())
+
+
+def test_project_worker_credential_rejects_wrong_scope_expiry_and_bad_tokens() -> None:
+    async def scenario():
+        async with project_test_app() as (client, _active, _user_a, _user_b, factory, tenant_id):
+            first = await client.post(
+                "/api/v1/projects", json={"tenant_id": str(tenant_id), "name": "Worker A"}
+            )
+            second = await client.post(
+                "/api/v1/projects", json={"tenant_id": str(tenant_id), "name": "Worker B"}
+            )
+            project_id = first.json()["id"]
+            other_id = second.json()["id"]
+            task_url = f"/api/v1/projects/{project_id}/office-tasks"
+            issued = await client.post(
+                task_url + "/worker-credentials", json={"name": "expiring", "ttl_seconds": 60}
+            )
+            token = issued.json()["token"]
+            assert (
+                await client.get(
+                    f"/api/v1/projects/{other_id}/office-tasks/worker-identity",
+                    headers={"X-No7-Office-Worker": token},
+                )
+            ).status_code == 401
+            assert (
+                await client.get(
+                    task_url + "/worker-identity",
+                    headers={"X-No7-Office-Worker": "no7ow1.invalid"},
+                )
+            ).status_code == 401
+
+            credential_id = issued.json()["credential_id"]
+            async with factory() as session:
+                record = await session.get(OfficeWorkerCredential, UUID(credential_id))
+                record.expires_at = datetime.now(UTC) - timedelta(seconds=1)
+                await session.commit()
+            expired = await client.get(
+                task_url + "/worker-identity", headers={"X-No7-Office-Worker": token}
+            )
+            assert expired.status_code == 401
+            assert expired.json()["detail"] == "office_worker_token_expired"
 
     asyncio.run(scenario())

@@ -312,6 +312,48 @@ class OfficeTaskRead(BaseModel):
     cancelled_at: datetime | None
 
 
+class OfficeWorkerCredentialCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    name: str = Field(min_length=1, max_length=80)
+    ttl_seconds: int = Field(default=3600, ge=60, le=86400)
+
+    @field_validator("name")
+    @classmethod
+    def normalize_worker_name(cls, value: str) -> str:
+        value = value.strip()
+        if not value:
+            raise ValueError("worker name cannot be blank")
+        return value
+
+
+class OfficeWorkerCredentialIssued(BaseModel):
+    credential_id: UUID
+    project_id: UUID
+    name: str
+    token: str
+    expires_at: datetime
+
+
+class OfficeWorkerIdentityRead(BaseModel):
+    credential_id: UUID
+    project_id: UUID
+    name: str
+    expires_at: datetime
+
+
+class OfficeWorkerCredentialSummary(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: UUID
+    project_id: UUID
+    name: str
+    created_at: datetime
+    expires_at: datetime
+    revoked_at: datetime | None
+    last_used_at: datetime | None
+
+
 class ProjectMemberCreate(BaseModel):
     model_config = ConfigDict(extra="forbid")
 

@@ -512,7 +512,7 @@ The requested ownership split is recorded in `docs/VM100-DEVELOPMENT-OFFICE-BOUN
 
 1. **P3-01 — Task contract:** **Partially implemented** — schema validation, bounded task kinds/capabilities/path scopes, project identity and expiry are enforced. Event versioning and expiry semantics at the scheduler remain open.
 2. **P3-02 — Durable Office queue:** **Partially implemented** — project-scoped persistence, dependency references, idempotent create, paged read and cancellation exist. Still required: fair bounded claim, lease/fencing, worker heartbeat, retry cap, expiry sweeper and PostgreSQL concurrency/reconciliation evidence; do not add a second approval queue.
-3. **P3-03 — Worker identity:** provision/revoke short-lived service identity and use outbound HTTPS/mTLS; prove project/task scope is checked again on claim, heartbeat and artifact upload.
+3. **P3-03 — Worker identity:** **Partially implemented** — project owner can issue/revoke short-lived project-scoped token; only hash persists and expiry/revocation are checked. Still required: service secret injection/rotation procedure, mTLS or equivalent transport proof, usage/abuse limits, and scope revalidation on claim/heartbeat/artifact upload.
 4. **P3-04 — Isolated Linux worker:** start with read-only inspection, then patch proposal in per-run worktree and allowlisted tests; enforce budget, timeout, resource limit, evidence and cleanup.
 5. **P3-05 — Human review gate:** require hash-verified patch/evidence/rollback before approval, independent reviewer, CI proof and PR draft; merge/deploy remain separate approvals.
 

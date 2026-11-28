@@ -307,6 +307,10 @@ def test_postgres_migration_backfills_tenant_scope() -> None:
                 await connection.fetchval("SELECT to_regclass('public.office_tasks')")
                 == "office_tasks"
             )
+            assert (
+                await connection.fetchval("SELECT to_regclass('public.office_worker_credentials')")
+                == "office_worker_credentials"
+            )
 
             audit_indexes = {
                 row["indexname"]
@@ -369,6 +373,41 @@ def test_postgres_migration_backfills_tenant_scope() -> None:
             tenant_id, project_id, creator_id, member_id, outsider_id
         )
     )
+    credential_id = uuid4()
+
+    async def insert_and_remove_credential(remove: bool = False) -> None:
+        connection = await asyncpg.connect(
+            host=os.environ["NO7_DATABASE_HOST"],
+            port=int(os.getenv("NO7_DATABASE_PORT", "5432")),
+            user=os.environ["NO7_DATABASE_USER"],
+            password=os.environ["NO7_DATABASE_PASSWORD"],
+            database=os.environ["NO7_DATABASE_NAME"],
+        )
+        try:
+            if remove:
+                await connection.execute(
+                    "DELETE FROM office_worker_credentials WHERE id = $1", credential_id
+                )
+            else:
+                await connection.execute(
+                    "INSERT INTO office_worker_credentials "
+                    "(id, tenant_id, project_id, created_by, token_hash, name, expires_at) "
+                    "VALUES ($1, $2, $3, $4, $5, 'migration-proof', NOW() + interval '1 hour')",
+                    credential_id,
+                    tenant_id,
+                    project_id,
+                    creator_id,
+                    "a" * 64,
+                )
+        finally:
+            await connection.close()
+
+    asyncio.run(insert_and_remove_credential())
+    with pytest.raises(RuntimeError, match="refusing to remove Office worker credential history"):
+        command.downgrade(config, "20261128_07")
+    asyncio.run(insert_and_remove_credential(remove=True))
+    command.downgrade(config, "20261128_07")
+
     task_id = uuid4()
 
     async def insert_and_remove_task(remove: bool = False) -> None:

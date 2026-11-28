@@ -3,13 +3,16 @@
 from __future__ import annotations
 
 import hashlib
+import hmac
 import json
 import re
+import secrets
 from datetime import UTC, datetime, timedelta
 from typing import Annotated, Literal
 from uuid import UUID, uuid4
 
-from fastapi import APIRouter, Depends, Header, HTTPException, Query, Response, status
+from fastapi import APIRouter, Depends, Header, HTTPException, Query, Response, Security, status
+from fastapi.security import APIKeyHeader
 from jsonschema.exceptions import ValidationError
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
@@ -18,25 +21,45 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from no7_api.auth import get_current_user
 from no7_api.contracts import validate_office_task
 from no7_api.database import get_db_session
-from no7_api.models import AuditLog, OfficeTask, Project, Tenant, User, utc_now
+from no7_api.models import (
+    AuditLog,
+    OfficeTask,
+    OfficeWorkerCredential,
+    Project,
+    Tenant,
+    User,
+    utc_now,
+)
 from no7_api.pagination import DEFAULT_PAGE_SIZE, PageLimit, PageOffset
 from no7_api.policy import project_role
 from no7_api.redaction import attach_request_id, sanitize_audit_details
-from no7_api.schemas import OfficeTaskRead, OfficeTaskSubmit
+from no7_api.schemas import (
+    OfficeTaskRead,
+    OfficeTaskSubmit,
+    OfficeWorkerCredentialCreate,
+    OfficeWorkerCredentialIssued,
+    OfficeWorkerCredentialSummary,
+    OfficeWorkerIdentityRead,
+)
 
 router = APIRouter(prefix="/api/v1/projects/{project_id}/office-tasks", tags=["office-tasks"])
 IDEMPOTENCY_KEY_PATTERN = re.compile(r"\A[A-Za-z0-9._:-]{16,128}\Z")
+WORKER_TOKEN_PATTERN = re.compile(r"\Ano7ow1\.([0-9a-f-]{36})\.([A-Za-z0-9_-]{40,64})\Z")
+office_worker_header = APIKeyHeader(
+    name="X-No7-Office-Worker", scheme_name="OfficeWorkerToken", auto_error=False
+)
 MAX_TASK_LIFETIME = timedelta(days=7)
 
 
 def _audit(actor: User, project: Project, action: str, details: dict) -> AuditLog:
+    is_task = "task_id" in details
     return AuditLog(
         actor_user_id=actor.id,
         tenant_id=project.tenant_id,
         project_id=project.id,
         action=action,
-        resource_type="office_task",
-        resource_id=str(details.get("task_id", "")),
+        resource_type="office_task" if is_task else "office_worker_credential",
+        resource_id=str(details.get("task_id", details.get("credential_id", ""))),
         details=sanitize_audit_details(attach_request_id(details)),
     )
 
@@ -75,6 +98,152 @@ def _fingerprint(payload: OfficeTaskSubmit) -> tuple[dict, str]:
 
 def _read(task: OfficeTask) -> OfficeTaskRead:
     return OfficeTaskRead.model_validate(task)
+
+
+async def require_office_worker(
+    project_id: UUID,
+    session: Annotated[AsyncSession, Depends(get_db_session)],
+    token: Annotated[str | None, Security(office_worker_header)],
+) -> OfficeWorkerCredential:
+    match = WORKER_TOKEN_PATTERN.fullmatch(token or "")
+    if match is None:
+        raise HTTPException(status_code=401, detail="office_worker_token_invalid")
+    credential = await session.scalar(
+        select(OfficeWorkerCredential).where(
+            OfficeWorkerCredential.id == UUID(match.group(1)),
+            OfficeWorkerCredential.project_id == project_id,
+        )
+    )
+    if credential is None or credential.revoked_at is not None:
+        raise HTTPException(status_code=401, detail="office_worker_token_invalid")
+    expected_hash = hashlib.sha256(token.encode("utf-8")).hexdigest()
+    if not hmac.compare_digest(credential.token_hash, expected_hash):
+        raise HTTPException(status_code=401, detail="office_worker_token_invalid")
+    expires_at = credential.expires_at
+    if expires_at.tzinfo is None:
+        expires_at = expires_at.replace(tzinfo=UTC)
+    if expires_at <= datetime.now(UTC):
+        raise HTTPException(status_code=401, detail="office_worker_token_expired")
+    credential.last_used_at = utc_now()
+    await session.commit()
+    return credential
+
+
+@router.post("/worker-credentials", response_model=OfficeWorkerCredentialIssued, status_code=201)
+async def issue_office_worker_credential(
+    project_id: UUID,
+    payload: OfficeWorkerCredentialCreate,
+    session: Annotated[AsyncSession, Depends(get_db_session)],
+    user: Annotated[User, Depends(get_current_user)],
+    response: Response,
+) -> OfficeWorkerCredentialIssued:
+    project, role = await _locked_project_role(session, project_id, user)
+    if role not in {"owner", "super_admin"}:
+        raise HTTPException(status_code=403, detail="project_role_insufficient")
+    if project.status == "archived":
+        raise HTTPException(status_code=409, detail="project_archived")
+    credential_id = uuid4()
+    token = f"no7ow1.{credential_id}.{secrets.token_urlsafe(32)}"
+    expires_at = utc_now() + timedelta(seconds=payload.ttl_seconds)
+    credential = OfficeWorkerCredential(
+        id=credential_id,
+        tenant_id=project.tenant_id,
+        project_id=project_id,
+        created_by=user.id,
+        token_hash=hashlib.sha256(token.encode("utf-8")).hexdigest(),
+        name=payload.name,
+        expires_at=expires_at,
+    )
+    session.add(credential)
+    session.add(
+        _audit(
+            user,
+            project,
+            "office.worker_credential_issued",
+            {"credential_id": str(credential_id), "name": payload.name},
+        )
+    )
+    await session.commit()
+    response.headers["Cache-Control"] = "no-store"
+    response.headers["Pragma"] = "no-cache"
+    return OfficeWorkerCredentialIssued(
+        credential_id=credential_id,
+        project_id=project_id,
+        name=payload.name,
+        token=token,
+        expires_at=expires_at,
+    )
+
+
+@router.get("/worker-credentials", response_model=list[OfficeWorkerCredentialSummary])
+async def list_office_worker_credentials(
+    project_id: UUID,
+    session: Annotated[AsyncSession, Depends(get_db_session)],
+    user: Annotated[User, Depends(get_current_user)],
+    limit: PageLimit = DEFAULT_PAGE_SIZE,
+    offset: PageOffset = 0,
+) -> list[OfficeWorkerCredentialSummary]:
+    project, role = await _visible_project_role(session, project_id, user)
+    if role not in {"owner", "super_admin"}:
+        raise HTTPException(status_code=403, detail="project_role_insufficient")
+    credentials = await session.scalars(
+        select(OfficeWorkerCredential)
+        .where(
+            OfficeWorkerCredential.tenant_id == project.tenant_id,
+            OfficeWorkerCredential.project_id == project_id,
+        )
+        .order_by(OfficeWorkerCredential.created_at.desc(), OfficeWorkerCredential.id)
+        .limit(limit)
+        .offset(offset)
+    )
+    return [OfficeWorkerCredentialSummary.model_validate(entry) for entry in credentials.all()]
+
+
+@router.post("/worker-credentials/{credential_id}/revoke", status_code=204)
+async def revoke_office_worker_credential(
+    project_id: UUID,
+    credential_id: UUID,
+    session: Annotated[AsyncSession, Depends(get_db_session)],
+    user: Annotated[User, Depends(get_current_user)],
+) -> Response:
+    project, role = await _locked_project_role(session, project_id, user)
+    if role not in {"owner", "super_admin"}:
+        raise HTTPException(status_code=403, detail="project_role_insufficient")
+    credential = await session.scalar(
+        select(OfficeWorkerCredential)
+        .where(
+            OfficeWorkerCredential.project_id == project_id,
+            OfficeWorkerCredential.id == credential_id,
+        )
+        .with_for_update()
+    )
+    if credential is None:
+        raise HTTPException(status_code=404, detail="office_worker_credential_not_found")
+    if credential.revoked_at is None:
+        credential.revoked_at = utc_now()
+        session.add(
+            _audit(
+                user,
+                project,
+                "office.worker_credential_revoked",
+                {"credential_id": str(credential_id)},
+            )
+        )
+        await session.commit()
+    return Response(status_code=204)
+
+
+@router.get("/worker-identity", response_model=OfficeWorkerIdentityRead)
+async def read_office_worker_identity(
+    project_id: UUID,
+    worker: Annotated[OfficeWorkerCredential, Depends(require_office_worker)],
+) -> OfficeWorkerIdentityRead:
+    return OfficeWorkerIdentityRead(
+        credential_id=worker.id,
+        project_id=worker.project_id,
+        name=worker.name,
+        expires_at=worker.expires_at,
+    )
 
 
 @router.post("", response_model=OfficeTaskRead, status_code=status.HTTP_201_CREATED)
