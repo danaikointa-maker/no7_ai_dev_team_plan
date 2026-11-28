@@ -32,7 +32,7 @@ flowchart TD
     migrated -->|"no"| fixmig["read logs migrate: fix the migration or the connection, never skip the gate"]
     migrated -->|"yes"| ready2{"api /health/ready = 200"}
     ready2 -->|"no"| fixapi["the dependencies map names the failing dependency"]
-    ready2 -->|"yes"| head["2. alembic current = 20261128_09_office_task_leases"]
+    ready2 -->|"yes"| head["2. alembic current = 20261128_11_office_task_leases"]
     head --> smoke2["3. smoke_check.py --check-migrations inside the api container"]
     smoke2 --> dash2["4. dashboard on 5173 shows the same readiness"]
     dash2 --> evidence["6. save the evidence file outside Git"]
@@ -56,7 +56,7 @@ Run everything from the repository root on the VM. Nothing here belongs on the P
 
 - Linux VM with Docker Engine 24+ and the Compose v2 plugin (`docker compose version` must print `v2.x`;
   the standalone `docker-compose` binary is not supported).
-- About 2 vCPU, 4 GB RAM and 20 GB free disk for images plus the two named volumes.
+- About 2 vCPU, 4 GB RAM and 20 GB free disk for images plus the three named volumes.
 - The checkout is at a reviewed commit. Record it first:
 
   ```bash
@@ -92,9 +92,10 @@ Run everything from the repository root on the VM. Nothing here belongs on the P
   `NO7_CONFIG_PATH: /app/config/team.example.yaml` — the example file shipped in the image, never a real
   team file; mounting one is a deliberate change, not a default.
 
-- State lives in two named volumes, `no7-postgres-data` and `no7-redis-data`, on one bridge network
-  `no7-private`. Nothing is bind-mounted from the host, so deleting the volumes (§5) is the only way to
-  lose the dev database.
+- State lives in three named volumes: `no7-postgres-data`, `no7-redis-data`, and `no7-artifact-data`, on
+  one bridge network `no7-private`. The API mounts the artifact volume at `/var/lib/no7/artifacts`;
+  approval artifacts persist separately from PostgreSQL rows. Nothing is bind-mounted from the host, so
+  deleting the volumes (§5) removes the development database and artifact bytes.
 
 ## 1. Bring the stack up
 
@@ -127,9 +128,9 @@ docker compose -f infra/compose.yaml --env-file .env exec -T postgres \
   psql -U no7 -d no7 -c 'select version_num from alembic_version;'
 ```
 
-Expected: the `run` prints nothing new (or `Running upgrade ... -> 20261128_09_office_task_leases` on a
+Expected: the `run` prints nothing new (or `Running upgrade ... -> 20261128_11_office_task_leases` on a
 fresh volume), and the query returns exactly one row equal to the script head in
-`infra/migrations/versions/` — currently `20261128_09`. Re-running `alembic upgrade head` is idempotent; it
+`infra/migrations/versions/` — currently `20261128_11`. Re-running `alembic upgrade head` is idempotent; it
 is the safe way to re-check after pulling new migrations. A second row, an empty table, or a revision you
 cannot find in `infra/migrations/versions/` stops the bring-up: do not run the smoke check "to see".
 
@@ -213,7 +214,7 @@ drawing zeros, so a production default is never mistaken for "no traffic".
 ## 5. Stop or reset
 
 ```bash
-docker compose -f infra/compose.yaml --env-file .env down        # keeps both named volumes
+docker compose -f infra/compose.yaml --env-file .env down        # keeps all three named volumes
 docker compose -f infra/compose.yaml --env-file .env down -v     # DELETES no7-postgres-data and no7-redis-data
 ```
 

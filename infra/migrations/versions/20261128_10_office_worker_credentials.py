@@ -1,7 +1,7 @@
 """Add short-lived, project-scoped Office worker identities.
 
-Revision ID: 20261128_08
-Revises: 20261128_07
+Revision ID: 20261128_10
+Revises: 20261128_09
 """
 
 from collections.abc import Sequence
@@ -10,8 +10,8 @@ import sqlalchemy as sa
 from alembic import op
 from sqlalchemy.dialects.postgresql import UUID
 
-revision: str = "20261128_08"
-down_revision: str | None = "20261128_07"
+revision: str = "20261128_10"
+down_revision: str | None = "20261128_09"
 branch_labels: Sequence[str] | None = None
 depends_on: Sequence[str] | None = None
 

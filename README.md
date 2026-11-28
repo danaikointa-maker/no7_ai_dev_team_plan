@@ -60,8 +60,8 @@ npm run dashboard:test                           # 51 tests
 | คำถาม | คำตอบสั้น ๆ |
 | --- | --- |
 | นี่คืออะไร | ฐานราก (foundation) ของแพลตฟอร์มจัดการหลายโปรเจกต์ + ทีม AI: identity, tenant/workspace, project registry, สิทธิ์, audit, dashboard, limiter, metrics และเครื่องมือ operator |
-| สถานะ | Phase 1 foundation + Phase 2 registry/RBAC/OIDC/audit และ inert Office task backlog API พร้อม short-lived worker identity foundation; ทดสอบบางส่วนในเครื่อง |
-| ยังไม่มีอะไร | heartbeat/completion/retry scheduler หรือ worker ที่ execute งานจริง, หน้า login/session, Compose ที่ยืนยันแล้วบน Proxmox, TLS/reverse proxy, metrics backend, log shipping, RLS, retention |
+| สถานะ | Phase 1 foundation + Phase 2 registry/RBAC/OIDC/audit, Office task backlog/lease และ approval inbox พร้อม bounded metadata review; ยังไม่มี worker ที่ execute งานจริง |
+| ยังไม่มีอะไร | task completion/retry scheduler, source-code worker, หน้า login/session, Compose ที่ยืนยันแล้วบน Proxmox, TLS/reverse proxy, metrics backend, log shipping, RLS, retention |
 | รันที่ไหนได้ | Linux VM (แนะนำ); ทุกพอร์ตผูกกับ loopback เท่านั้น — **ห้ามเปิดสู่อินเทอร์เน็ต** |
 | ใครใช้ไฟล์นี้ | operator ที่ต้องดูแล stack, developer ที่จะทำ Phase ถัดไป, และเจ้าของระบบที่ต้องอนุมัติ ADR |
 | ภาษา | เอกสาร/คอมมิต/PR เป็นภาษาไทย; โค้ด ตัวแปร และชื่อฟังก์ชันเป็นภาษาอังกฤษ |
@@ -215,7 +215,7 @@ apps/dashboard/           React + Vite
   src/operator.ts           helper บริสุทธิ์ที่ทดสอบได้ (header, error code, query, request id, identity)
   src/operator.test.ts      node --test (51 tests: operator, metrics, audit, paging)
 infra/compose.yaml        dev topology: postgres, redis, migrate, api, dashboard (loopback เท่านั้น)
-infra/migrations/         Alembic (head 20261128_09_office_task_leases)
+infra/migrations/         Alembic (head 20261128_11_office_task_leases)
 config/team.example.yaml  ตัวอย่าง team config (validator ทดสอบได้, ยังไม่ใช่ runtime config จริง)
 scripts/                  dev.sh, smoke_check.py, provision_user.py, onboard_project.py, db_maintenance.py
 docs/                     รายงาน Phase, ADR, runbook, security notes, backlog, คู่มือ bring-up
@@ -255,6 +255,7 @@ erDiagram
 | `projects` | โปรเจกต์ใน tenant | `status ∈ {registered, active, archived}`, `(tenant_id, id)` ไม่ซ้ำ |
 | `project_memberships` | user ↔ project | `role ∈ {owner, developer, reviewer, viewer}`, FK ประกอบบังคับให้ user ต้องเป็นสมาชิก tenant เดียวกัน |
 | `office_tasks` | Office task backlog ที่ยังไม่ถูก execute | scope ด้วย tenant/project, idempotency ต่อ requester, จำกัดชนิด/ความสามารถ, states `queued`/`blocked`/`leased`/`cancelled`; claim เป็น lease reservation เท่านั้น ไม่มี executor |
+| `office_approvals` | คำขออนุมัติและผล metadata review | project-scoped, fingerprint/manifest, human decision, bounded review lease/checkpoints; review ไม่ execute งาน |
 | `audit_logs` | ประวัติการเปลี่ยนแปลง | index ตาม tenant/project + เวลา + id, `details` ผ่าน `sanitize_audit_details` |
 
 **กติกาเชิงพฤติกรรมที่บังคับใช้แล้ว**
@@ -276,7 +277,8 @@ erDiagram
 | Projects | `GET/POST /api/v1/projects`, `GET/PATCH /api/v1/projects/{id}`, `PATCH /api/v1/projects/{id}/status` | `?tenant_id=` สำหรับกรองในขอบเขตที่มองเห็น |
 | Project members | `GET/POST /api/v1/projects/{id}/members`, `PATCH/DELETE /api/v1/projects/{id}/members/{member_id}` | role 4 ระดับ |
 | Office task backlog | `POST/GET /api/v1/projects/{id}/office-tasks`, `POST /api/v1/projects/{id}/office-tasks/claim`, `POST /api/v1/projects/{id}/office-tasks/{task_id}/heartbeat`, `POST /api/v1/projects/{id}/office-tasks/{task_id}/release`, `POST /api/v1/projects/{id}/office-tasks/{task_id}/cancel` | Owner/developer ส่งงานด้วย `Idempotency-Key`; สมาชิกอ่าน; worker ที่ผูก project ขอ lease ได้ครั้งละหนึ่ง task; heartbeat/release ต้องใช้ generation ปัจจุบัน; ปล่อย lease แล้ว task กลับคิวพร้อม generation ใหม่; reservation ยังไม่ execute |
-| Office worker identity | `POST/GET /api/v1/projects/{id}/office-tasks/worker-credentials`, `POST /api/v1/projects/{id}/office-tasks/worker-credentials/{credential_id}/revoke`, `GET /api/v1/projects/{id}/office-tasks/worker-identity` | Owner ออก token อายุ 60–86400 วินาที เห็นค่าเพียงครั้งเดียว; รายการแสดง metadata ไม่มี token; DB เก็บ hash, identity ผูก project และเพิกถอนได้; claim ตรวจ identity/scope แต่ยังไม่มี heartbeat/completion/dispatch |
+| Office worker identity | `POST/GET /api/v1/projects/{id}/office-tasks/worker-credentials`, `POST /api/v1/projects/{id}/office-tasks/worker-credentials/{credential_id}/revoke`, `GET /api/v1/projects/{id}/office-tasks/worker-identity` | Owner ออก token อายุ 60–86400 วินาที เห็นค่าเพียงครั้งเดียว; รายการแสดง metadata ไม่มี token; DB เก็บ hash, identity ผูก project และเพิกถอนได้; claim/heartbeat/release ตรวจ identity และ fencing generation; ยังไม่มี completion/dispatch |
+| Office approvals | `GET/POST /api/v1/projects/{id}/approvals`, `POST /api/v1/projects/{id}/approvals/{approval_id}/decision`, `POST /api/v1/projects/{id}/approvals/{approval_id}/cancel`, `POST /api/v1/projects/{id}/approvals/{approval_id}/review`, `PUT/GET /api/v1/projects/{id}/approvals/{approval_id}/artifacts/{kind}` | Owner/developer สร้างคำขอ; owner อิสระเป็นผู้ตัดสินใจ; reviewer ทำได้เฉพาะ metadata review ที่มีขอบเขต; artifact ใช้ content-addressed storage และตรวจ digest; approval/รีวิวไม่สั่ง shell, deploy หรือเทรด |
 | Project audit | `GET /api/v1/projects/{id}/audit` | เหมือน tenant audit |
 | Platform (super admin) | `GET /api/v1/platform/tenants` (`?status=`), `GET /api/v1/platform/audit` | `403 super_admin_required` สำหรับคนอื่น |
 
@@ -293,6 +295,8 @@ erDiagram
 | project | `project_not_found`, `project_role_insufficient`, `project_archived`, `project_membership_exists`, `project_member_not_found`, `project_requires_an_active_owner`, `project_status_transition_not_allowed` |
 | office task | `invalid_idempotency_key`, `office_task_project_scope_mismatch`, `office_task_contract_invalid`, `office_task_expiry_invalid`, `idempotency_scope_conflict`, `office_task_dependency_not_found`, `office_task_dependency_cancelled`, `office_task_conflict`, `office_task_not_found`, `office_task_cancel_forbidden`, `office_task_not_cancellable`, `office_task_lease_lost` |
 | office worker | `office_worker_token_invalid`, `office_worker_token_expired`, `office_worker_credential_not_found` |
+| approvals | `project_repository_required`, `idempotency_scope_conflict`, `approval_not_found`, `self_approval_forbidden`, `approval_fingerprint_changed`, `approval_already_decided`, `approval_expired`, `requester_or_repository_changed`, `cancel_role_insufficient`, `approval_terminal`, `invalid_limit`, `artifact_storage_not_configured`, `artifact_storage_not_ready`, `artifact_storage_unavailable`, `artifact_approval_unavailable`, `artifact_content_type_required`, `artifact_manifest_digest_mismatch`, `artifact_size_invalid`, `artifact_digest_mismatch`, `artifact_must_be_text`, `artifact_content_sensitive`, `artifact_path_unsafe`, `artifact_not_found`, `artifact_unavailable`, `artifact_size_changed`, `artifact_digest_changed`, `artifact_not_regular_file`, `invalid_artifact_reference`, `invalid_artifact_kind` |
+| office review | `review_worker_inactive`, `review_approval_not_found`, `review_approval_unavailable`, `review_independent_actor_required`, `review_scope_changed`, `review_authority_revoked`, `review_terminal`, `review_already_leased`, `review_attempts_exhausted`, `review_claim_conflict`, `review_lease_lost`, `review_checkpoint_conflict`, `review_budget_exhausted` |
 | audit | `invalid_audit_window` (เช่น `since` อยู่หลัง `until`) |
 
 ## 7. แดชบอร์ด
@@ -640,7 +644,10 @@ flowchart LR
 | `NO7_REDIS_URL` | Redis (`redis://…`) — ใช้ทั้ง readiness และ **failure limiter แบบใช้ร่วมกันทุก process** | ว่าง = limiter เป็นแบบ in-process |
 | `NO7_OIDC_ISSUER` / `NO7_OIDC_AUDIENCE` / `NO7_OIDC_JWKS_URL` | ตรวจ bearer token; ต้องครบทั้งสาม | ว่าง = ปฏิเสธทุกคำขอที่ต้องยืนยันตัวตน |
 | `NO7_CONFIG_PATH` | team config ที่ตรวจตอน startup | `config/team.example.yaml` |
+| `NO7_ARTIFACT_ROOT` | absolute root สำหรับ immutable approval artifact; API ปิด upload/read เมื่อไม่ได้ตั้ง | ไม่มี; fail-closed |
 | `NO7_POSTGRES_PASSWORD` | ใช้โดย Compose เท่านั้น | — (ต้องตั้งเอง) |
+
+`scripts/office_review_worker.py` เป็น client แบบ bounded สำหรับ metadata review เท่านั้น; วิธีใช้และข้อกำหนดด้าน credential อยู่ใน [P3 review worker](docs/OFFICE_REVIEW_WORKER_P3.md)
 
 ### 9.6 Migration
 
@@ -651,7 +658,7 @@ docker compose -f infra/compose.yaml --env-file .env exec -T api alembic upgrade
 .venv/bin/python -m alembic upgrade head
 ```
 
-head ปัจจุบัน: `20261128_09_office_task_leases` — ถ้า `alembic heads` ให้มากกว่าหนึ่ง head ให้หยุดและแก้ก่อน อย่ารัน `upgrade` มั่ว
+head ปัจจุบัน: `20261128_11_office_task_leases` — ถ้า `alembic heads` ให้มากกว่าหนึ่ง head ให้หยุดและแก้ก่อน อย่ารัน `upgrade` มั่ว
 
 ## 10. โทโพโลยีของ Compose
 
@@ -960,7 +967,7 @@ p95/p99, metrics backend หรือ alerting ไม่ใช่ช่องโ
 ## 16. ข้อจำกัดที่ยังไม่ปิด (do not claim)
 
 - **OIDC จริง + หน้า login/session** — ไม่มี IdP ที่ตั้งค่าแล้ว ไม่มีหน้า login; การวาง token เองเป็นขั้นตอน manual
-- **Worker/orchestration** — มี inert project-scoped Office backlog API เท่านั้น; ยังไม่มี scheduler/claim/lease/worker, model routing, skills, memory, approval execution gate หรือ event ingestion
+- **Worker/orchestration** — มี project-scoped backlog และ fenced lease reservation; review worker ตรวจเฉพาะความสอดคล้องของ manifest และไม่อ่าน source/รันคำสั่ง. ยังไม่มี scheduler, source-code worker, model routing, skills, memory หรือ event ingestion; approval ไม่ได้อนุญาต execution
 - **Compose/PostgreSQL 16 บน Proxmox** — ยังไม่ได้รัน end-to-end; backup→restore drill ก็ยังไม่ได้ทำ
 - **Pilot repository (D-05)** — ยังไม่มี repo จริงที่ onboard; `onboard_project.py` เป็น read-only inspection เท่านั้น
 - **Distributed rate limiter บนเครื่องเป้าหมาย** — โค้ด Redis ถูกเลือกอัตโนมัติเมื่อตั้ง `NO7_REDIS_URL` และ
@@ -989,6 +996,8 @@ p95/p99, metrics backend หรือ alerting ไม่ใช่ช่องโ
 | `docs/DEV_DATABASE_BACKUP.md` | backup/verify/restore สำหรับ development เท่านั้น พร้อม safety gate |
 | `docs/PROJECT_ONBOARDING.md` | ขอบเขตของ onboarding ที่มีอยู่ (read-only) |
 | `docs/VM100-DEVELOPMENT-OFFICE-BOUNDARY-V1.md` | แบ่งหน้าที่ AI Development Office บน VM100 ออกจาก Trading Officers/MT5 บน Windows พร้อมขอบเขตข้อมูล, worker, approval และลำดับเฟส; เป็นแผน ยังไม่ใช่การติดตั้ง |
+| `docs/OFFICE_APPROVALS_P3.md` | approval inbox, immutable artifact store, human decision gate และข้อจำกัดของ P3 slice 1 |
+| `docs/OFFICE_REVIEW_WORKER_P3.md` | ขอบเขต metadata-only review worker, lease/fencing, การตั้งค่าแบบไม่เปิดเผย token และหลักฐาน/ข้อจำกัดการทดสอบ |
 | `config/office-task-v1.schema.json` | สัญญา task ร่าง Office v1; มี validator/helper tests แต่ยังไม่เชื่อม API หรือมอบหมายงานจริง |
 
 ## 18. สถานะ ADR

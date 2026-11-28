@@ -8,6 +8,24 @@ Scope reminder: production deployment, agent execution and the OIDC login UI are
 Until an approved identity provider and the Proxmox staging VM are available, the API is exercised with
 `NO7_ENVIRONMENT=development` and the Compose stack in `infra/compose.yaml`.
 
+## 0. Bounded Office metadata review
+
+The review client checks manifest consistency only. It does not read repository files, run tests, call an
+LLM, write code or execute an approval. Provision its API origin and project-scoped reviewer credential via
+the operator's secret injection process; never put the credential in a command, URL, log or repository.
+The client requires HTTPS except for an explicit local-only development run:
+
+```bash
+PYTHONPATH=apps/api .venv/bin/python scripts/office_review_worker.py \
+  --project-id 00000000-0000-4000-8000-000000000000 --cycles 1 --interval 5
+PYTHONPATH=apps/api .venv/bin/python scripts/office_review_worker.py \
+  --project-id 00000000-0000-4000-8000-000000000000 --cycles 1 --interval 5 --allow-loopback-http
+```
+
+The second command is for loopback-only development endpoints. Keep polling bounded (at most 300 cycles,
+1–30 seconds between rounds); a transport-ambiguous POST stops without retry. Review details and known
+limitations are in [OFFICE_REVIEW_WORKER_P3.md](OFFICE_REVIEW_WORKER_P3.md).
+
 ## 1. Health and status
 
 ```bash

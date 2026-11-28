@@ -69,6 +69,16 @@
 - **สถานะการนำไปใช้:** ยังไม่มีโค้ดลบ/prune ในระบบ และจะไม่มีการลบข้อมูลใด ๆ ก่อนเจ้าของระบบอนุมัติ
   ข้อ (1)–(5) ข้างต้นและมีขั้นตอน export ที่ออกแบบแล้ว — `audit-age` เป็นเพียงเครื่องมือวัด
 
+## ADR-007: Immutable review artifacts (implementation foundation)
+
+- **สถานะ:** Proposed — storage root, backup/retention, deployment mount และ operational owner ยังไม่ผ่าน acceptance; ห้ามถือว่า API หรือ production storage พร้อม
+- **บริบท:** Approval manifest อ้าง patch/evidence/rollback ด้วย SHA256 แต่ยังไม่มีหลักฐาน byte content ให้ reviewer ตรวจ ขณะที่แผนกำหนด artifact แยกจาก PostgreSQL
+- **ข้อเสนอ:** ใช้ persistent filesystem volume ที่ operator กำหนด แยกจาก DB; จัดเก็บตาม project UUID / approval UUID / artifact kind / SHA256; create-only, ไม่เขียนทับ, ตรวจ digest ตอนอ่าน และไม่ยอมรับ path จาก caller. Slice แรกจำกัดเป็น UTF-8 text ไม่เกิน 64 KiB ต่อ artifact เพื่ออยู่ใต้ request-body guard เดิม. API ชั้นถัดไปต้องตรวจ OIDC และ project role ก่อนอ่าน/เขียน และต้อง audit ทุก mutation
+- **ขอบเขตความปลอดภัย:** Storage primitive ไม่ทำ authorization, ไม่ตีความ/execute content และไม่รับรอง signature. Diff viewer ต้อง escape text, จำกัดการแสดงผลและคืน `nosniff`; artifact endpoint ต้องผูก metadata กับ project/approval, เทียบ digest manifest ก่อน approve และ fail closed เมื่อ root ไม่ได้ provision
+- **ทางเลือก:** เก็บ bytes ใน PostgreSQL; เพิ่ม object-storage service ใหม่; อ้าง external URLs. ยังไม่เลือก external service เพราะใน repo ไม่มี provider, credentials, backup หรือ data-retention contract ที่ตรวจสอบแล้ว
+- **ผลกระทบ:** ต้อง provision volume, backup/restore test, retention/cleanup policy และ migration/API/UI integration ก่อนใช้งานจริง. Orphan content-addressed files อาจเกิดหาก DB commit ล้มเหลว; ห้ามเพิ่ม garbage collection จนมี retention/approval rule ที่อนุมัติ
+- **สถานะการนำไปใช้:** มี filesystem primitive และ project-scoped upload/read API ที่เทียบ digest กับ approval manifest; Compose development มี named volume `no7-artifact-data`; Dashboard แสดง preview เป็น plain text ที่ escape โดย React. ยังไม่มี metadata table แยก, approval completeness gate, syntax-aware diff viewer, backup/restore drill, retention, production mount หรือ deployment
+
 ## Cross-cutting invariants
 
 1. Backend เป็น source of truth; animation เป็น visualization เท่านั้น.

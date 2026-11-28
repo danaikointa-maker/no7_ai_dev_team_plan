@@ -22,6 +22,7 @@ class Settings(BaseSettings):
     oidc_audience: str | None = None
     oidc_jwks_url: str | None = None
     config_path: str = "config/team.example.yaml"
+    artifact_root: str | None = None
 
     @field_validator("redis_url", mode="before")
     @classmethod
@@ -45,6 +46,13 @@ class Settings(BaseSettings):
         if isinstance(value, str) and not value.strip():
             return None
         return value
+
+    @field_validator("artifact_root", mode="before")
+    @classmethod
+    def blank_artifact_root_means_unconfigured(cls, value: Any) -> Any:
+        if isinstance(value, str) and not value.strip():
+            return None
+        return value.strip() if isinstance(value, str) else value
 
 
 @lru_cache

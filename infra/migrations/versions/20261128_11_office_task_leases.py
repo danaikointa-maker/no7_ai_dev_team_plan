@@ -1,7 +1,7 @@
 """Add fenced, expiring Office task leases.
 
-Revision ID: 20261128_09
-Revises: 20261128_08
+Revision ID: 20261128_11
+Revises: 20261128_10
 """
 
 from collections.abc import Sequence
@@ -10,8 +10,8 @@ import sqlalchemy as sa
 from alembic import op
 from sqlalchemy.dialects.postgresql import UUID
 
-revision: str = "20261128_09"
-down_revision: str | None = "20261128_08"
+revision: str = "20261128_11"
+down_revision: str | None = "20261128_10"
 branch_labels: Sequence[str] | None = None
 depends_on: Sequence[str] | None = None
 
