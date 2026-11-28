@@ -39,6 +39,7 @@ from no7_api.schemas import (
     OfficeTaskHeartbeatRequest,
     OfficeTaskLeaseRead,
     OfficeTaskRead,
+    OfficeTaskReleaseRequest,
     OfficeTaskSubmit,
     OfficeWorkerCredentialCreate,
     OfficeWorkerCredentialIssued,
@@ -380,6 +381,65 @@ async def heartbeat_office_task_lease(
         lease_generation=task.lease_generation,
         lease_expires_at=task.lease_expires_at,
     )
+
+
+@router.post("/{task_id}/release", response_model=OfficeTaskRead)
+async def release_office_task_lease(
+    project_id: UUID,
+    task_id: UUID,
+    payload: OfficeTaskReleaseRequest,
+    session: Annotated[AsyncSession, Depends(get_db_session)],
+    worker: Annotated[OfficeWorkerCredential, Depends(require_office_worker)],
+) -> OfficeTaskRead:
+    worker = await _lock_active_worker(session, project_id, worker.id)
+    task = await session.scalar(
+        select(OfficeTask)
+        .where(
+            OfficeTask.tenant_id == worker.tenant_id,
+            OfficeTask.project_id == project_id,
+            OfficeTask.id == task_id,
+        )
+        .with_for_update()
+    )
+    now = utc_now()
+    if (
+        task is None
+        or task.state != "leased"
+        or task.leased_by_credential_id != worker.id
+        or task.lease_generation != payload.lease_generation
+        or task.lease_expires_at is None
+        or _as_utc(task.lease_expires_at) <= now
+        or _as_utc(task.expires_at) <= now
+    ):
+        raise HTTPException(status_code=409, detail="office_task_lease_lost")
+
+    task.state = "queued"
+    task.lease_generation += 1
+    task.leased_by_credential_id = None
+    task.lease_expires_at = None
+    session.add(
+        AuditLog(
+            actor_user_id=None,
+            tenant_id=worker.tenant_id,
+            project_id=project_id,
+            action="office.task_released",
+            resource_type="office_task",
+            resource_id=str(task.id),
+            details=sanitize_audit_details(
+                attach_request_id(
+                    {
+                        "task_id": str(task.id),
+                        "worker_credential_id": str(worker.id),
+                        "lease_generation": task.lease_generation,
+                        "reason": payload.reason,
+                    }
+                )
+            ),
+        )
+    )
+    await session.commit()
+    await session.refresh(task)
+    return _read(task)
 
 
 @router.post("", response_model=OfficeTaskRead, status_code=status.HTTP_201_CREATED)

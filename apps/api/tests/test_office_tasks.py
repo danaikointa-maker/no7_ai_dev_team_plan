@@ -400,6 +400,30 @@ def test_office_worker_claims_one_task_and_expired_lease_gets_new_fence() -> Non
                 )
             assert actions == {"office.task_claimed"}
 
+            released = await client.post(
+                f"{task_url}/{lease['id']}/release",
+                json={"lease_generation": 2, "reason": "test_yield"},
+                headers=headers,
+            )
+            assert released.status_code == 200
+            assert released.json()["state"] == "queued"
+            async with factory() as session:
+                task = await session.get(OfficeTask, UUID(lease["id"]))
+                assert task.lease_generation == 3
+                assert task.leased_by_credential_id is None
+                assert task.lease_expires_at is None
+            reclaimed_after_release = await client.post(
+                task_url + "/claim", json={}, headers=headers
+            )
+            assert reclaimed_after_release.status_code == 200
+            assert reclaimed_after_release.json()["lease_generation"] == 4
+            stale_release = await client.post(
+                f"{task_url}/{lease['id']}/release",
+                json={"lease_generation": 2},
+                headers=headers,
+            )
+            assert stale_release.status_code == 409
+
     asyncio.run(scenario())
 
 

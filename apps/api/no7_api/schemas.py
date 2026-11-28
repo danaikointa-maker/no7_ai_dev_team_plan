@@ -340,6 +340,13 @@ class OfficeTaskHeartbeatRead(BaseModel):
     lease_expires_at: datetime
 
 
+class OfficeTaskReleaseRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    lease_generation: int = Field(ge=1)
+    reason: str = Field(default="worker_released", min_length=1, max_length=120)
+
+
 class OfficeWorkerCredentialCreate(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
