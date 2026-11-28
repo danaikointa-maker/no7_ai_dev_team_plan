@@ -3,7 +3,7 @@ from pathlib import Path
 
 import pytest
 from jsonschema.exceptions import ValidationError
-from no7_api.contracts import load_team_config, validate_event
+from no7_api.contracts import load_team_config, validate_event, validate_office_task
 
 ROOT = Path(__file__).resolve().parents[3]
 
@@ -18,6 +18,35 @@ def test_event_schema_rejects_unknown_or_invalid_fields() -> None:
     event["unexpected"] = True
     with pytest.raises(ValidationError):
         validate_event(event)
+
+
+def test_office_task_example_matches_schema() -> None:
+    task = json.loads((ROOT / "examples" / "office-task-v1.json").read_text(encoding="utf-8"))
+    validate_office_task(task)
+
+
+def test_office_task_rejects_trading_capabilities_and_unsafe_paths() -> None:
+    task = json.loads((ROOT / "examples" / "office-task-v1.json").read_text(encoding="utf-8"))
+    task["requested_capabilities"].append("mt5.order.send")
+    with pytest.raises(ValidationError):
+        validate_office_task(task)
+
+    task = json.loads((ROOT / "examples" / "office-task-v1.json").read_text(encoding="utf-8"))
+    task["resource_scope"]["allowed_paths"] = ["../../.env"]
+    with pytest.raises(ValidationError):
+        validate_office_task(task)
+
+
+def test_office_task_rejects_unknown_fields_and_invalid_identity() -> None:
+    task = json.loads((ROOT / "examples" / "office-task-v1.json").read_text(encoding="utf-8"))
+    task["mt5_account"] = "demo"
+    with pytest.raises(ValidationError):
+        validate_office_task(task)
+
+    task = json.loads((ROOT / "examples" / "office-task-v1.json").read_text(encoding="utf-8"))
+    task["project_id"] = "not-a-uuid"
+    with pytest.raises(ValidationError):
+        validate_office_task(task)
 
 
 def test_example_team_config_loads() -> None:

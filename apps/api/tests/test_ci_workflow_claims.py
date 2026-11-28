@@ -167,7 +167,11 @@ def test_the_dashboard_job_runs_the_documented_sequence_in_order() -> None:
 def test_the_manifest_parsing_step_covers_the_files_the_repository_ships() -> None:
     commands = "\n".join(run_commands())
 
-    for relative in ("config/event-schema.json", "config/project-manifest.schema.json"):
+    for relative in (
+        "config/event-schema.json",
+        "config/project-manifest.schema.json",
+        "config/office-task-v1.schema.json",
+    ):
         assert (ROOT / relative).is_file(), relative
         assert relative in commands, relative
     assert "infra/compose.yaml" in commands

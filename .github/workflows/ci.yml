@@ -99,6 +99,7 @@ jobs:
       - run: PYTHONPATH=apps/api NO7_DATABASE_HOST=localhost NO7_DATABASE_USER=no7 NO7_DATABASE_PASSWORD=test-only NO7_DATABASE_NAME=no7 alembic upgrade head --sql > /tmp/no7-migrations.sql
       - run: python -m json.tool config/event-schema.json > /dev/null
       - run: python -m json.tool config/project-manifest.schema.json > /dev/null
+      - run: python -m json.tool config/office-task-v1.schema.json > /dev/null
       - run: python -c "import yaml; yaml.safe_load(open('infra/compose.yaml'))"
       - name: Create the database schema
         run: PYTHONPATH=apps/api alembic upgrade head

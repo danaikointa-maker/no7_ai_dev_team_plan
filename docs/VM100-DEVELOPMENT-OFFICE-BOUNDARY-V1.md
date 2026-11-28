@@ -74,7 +74,7 @@ Office workers ไม่เชื่อม Trading API หรือ MT5. ถ้�
 | เฟส | งาน | ผลส่งมอบ / เกณฑ์จบ |
 | --- | --- | --- |
 | 0 — ขอบเขตและ audit | ยืนยัน responsibility matrix, threat boundary, inventory API/worker/VM docs ที่มี | เอกสารนี้และ gap/status ที่อ้างหลักฐาน; ไม่มี runtime เปลี่ยน |
-| 1 — Task contract | นิยาม task schema, allowed capabilities, states, lease, event/versioning, failure/timeout และ idempotency โดย reuse API/database ที่มี | JSON Schema เริ่มต้นอยู่ใน `config/office-task-v1.schema.json`; ยังไม่ถูกผูกกับ API และยังไม่ผ่าน contract tests จึงยังห้ามใช้มอบหมายงานจริง |
+| 1 — Task contract | นิยาม task schema, allowed capabilities, states, lease, event/versioning, failure/timeout และ idempotency โดย reuse API/database ที่มี | มี JSON Schema และ validator helper พร้อม tests; ยังไม่มี API route ที่เรียก validator, จัดเก็บ task หรือมอบหมายให้ worker จึงยังห้ามใช้ส่งงานจริง |
 | 2 — Identity/connectivity | worker identity แยก human identity, provisioning/revocation/rotation, outbound HTTPS/mTLS และ auth tests | mock/integration acceptance; ยังไม่เปิด VM/public ingress ก่อน security review |
 | 3 — Worker sandbox | read-only project inspect ก่อน; จากนั้น branch/worktree patch, tool/path allowlist, budget, cancellation, audit, artifact verification | isolated Linux worker demo; ไม่มี arbitrary host shell หรือ access secret |
 | 4 — Human review/QA | แสดง patch/evidence/rollback, require complete artifacts, independent reviewer, CI evidence และ PR draft | reviewer ยืนยันหลักฐาน; ห้าม auto-merge/deploy |
