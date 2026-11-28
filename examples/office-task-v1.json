@@ -1,6 +1,5 @@
 {
   "schema_version": 1,
-  "task_id": "71e6b7b8-64ae-4f57-8fc6-53dddeab4ab1",
   "project_id": "d0d442b7-8d6e-4f8b-9d83-fc852ef045b2",
   "title": "Review market-data freshness handling",
   "task_type": "quality_review",
@@ -14,7 +13,5 @@
     "max_attempts": 1,
     "max_output_bytes": 1048576
   },
-  "created_at": "2026-11-28T00:00:00Z",
-  "expires_at": "2026-11-28T00:15:00Z",
-  "correlation_id": "620c41a9-1b6d-4b8a-bffa-e2ace884c48c"
+  "expires_at": "2026-11-29T00:15:00Z"
 }

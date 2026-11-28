@@ -7,7 +7,6 @@
   "additionalProperties": false,
   "required": [
     "schema_version",
-    "task_id",
     "project_id",
     "title",
     "task_type",
@@ -15,12 +14,10 @@
     "resource_scope",
     "depends_on",
     "limits",
-    "created_at",
     "expires_at"
   ],
   "properties": {
     "schema_version": {"const": 1},
-    "task_id": {"type": "string", "format": "uuid"},
     "project_id": {"type": "string", "format": "uuid"},
     "title": {"type": "string", "minLength": 1, "maxLength": 160},
     "task_type": {
@@ -68,8 +65,6 @@
         "max_output_bytes": {"type": "integer", "minimum": 1, "maximum": 10485760}
       }
     },
-    "created_at": {"type": "string", "format": "date-time"},
-    "expires_at": {"type": "string", "format": "date-time"},
-    "correlation_id": {"type": "string", "format": "uuid"}
+    "expires_at": {"type": "string", "format": "date-time"}
   }
 }

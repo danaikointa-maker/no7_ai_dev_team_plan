@@ -1,4 +1,5 @@
 import json
+import re
 from pathlib import Path
 from typing import Any
 
@@ -6,6 +7,10 @@ import yaml
 from jsonschema import Draft202012Validator, FormatChecker
 
 ROOT = Path(__file__).resolve().parents[3]
+SENSITIVE_OFFICE_PATH = re.compile(
+    r"(?i)(?:^|/)(?:\.env[^/]*|\.git|\.ssh|secrets?|credentials?|"
+    r"id_(?:rsa|ed25519)[^/]*|[^/]*\.(?:pem|key))(?:/|$)"
+)
 
 
 def validate_event(event: dict[str, Any], schema_path: Path | None = None) -> None:
@@ -25,6 +30,9 @@ def validate_office_task(task: dict[str, Any], schema_path: Path | None = None) 
     schema = json.loads(path.read_text(encoding="utf-8"))
     Draft202012Validator.check_schema(schema)
     Draft202012Validator(schema, format_checker=FormatChecker()).validate(task)
+    paths = task.get("resource_scope", {}).get("allowed_paths", [])
+    if any(SENSITIVE_OFFICE_PATH.search(path) for path in paths):
+        raise ValueError("office task scope contains a restricted secret path")
 
 
 def load_team_config(path: Path | None = None) -> dict[str, Any]:

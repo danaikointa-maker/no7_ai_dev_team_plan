@@ -303,6 +303,10 @@ def test_postgres_migration_backfills_tenant_scope() -> None:
                 "WHERE table_name = 'audit_logs' AND column_name = 'actor_user_id'"
             )
             assert actor_nullable == "YES"
+            assert (
+                await connection.fetchval("SELECT to_regclass('public.office_tasks')")
+                == "office_tasks"
+            )
 
             audit_indexes = {
                 row["indexname"]
@@ -365,6 +369,40 @@ def test_postgres_migration_backfills_tenant_scope() -> None:
             tenant_id, project_id, creator_id, member_id, outsider_id
         )
     )
+    task_id = uuid4()
+
+    async def insert_and_remove_task(remove: bool = False) -> None:
+        connection = await asyncpg.connect(
+            host=os.environ["NO7_DATABASE_HOST"],
+            port=int(os.getenv("NO7_DATABASE_PORT", "5432")),
+            user=os.environ["NO7_DATABASE_USER"],
+            password=os.environ["NO7_DATABASE_PASSWORD"],
+            database=os.environ["NO7_DATABASE_NAME"],
+        )
+        try:
+            if remove:
+                await connection.execute("DELETE FROM office_tasks WHERE id = $1", task_id)
+            else:
+                await connection.execute(
+                    "INSERT INTO office_tasks "
+                    "(id, tenant_id, project_id, requester_id, idempotency_key, "
+                    "request_fingerprint, task_type, state, task_contract, expires_at) "
+                    "VALUES ($1, $2, $3, $4, $5, $6, 'documentation', 'queued', '{}', "
+                    "NOW() + interval '1 hour')",
+                    task_id,
+                    tenant_id,
+                    project_id,
+                    creator_id,
+                    "migration-downgrade-proof",
+                    "0" * 64,
+                )
+        finally:
+            await connection.close()
+
+    asyncio.run(insert_and_remove_task())
+    with pytest.raises(RuntimeError, match="refusing to remove non-empty office task backlog"):
+        command.downgrade(config, "20261110_01")
+    asyncio.run(insert_and_remove_task(remove=True))
     command.downgrade(config, "20261110_01")
 
 

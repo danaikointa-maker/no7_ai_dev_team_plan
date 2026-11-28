@@ -163,6 +163,55 @@ class ProjectMembership(Base):
     project: Mapped[Project] = relationship(back_populates="memberships")
 
 
+class OfficeTask(Base):
+    """A durable Office backlog entry; no worker or execution authority is attached here."""
+
+    __tablename__ = "office_tasks"
+    __table_args__ = (
+        UniqueConstraint("tenant_id", "project_id", "id", name="uq_office_tasks_scope_id"),
+        UniqueConstraint(
+            "tenant_id",
+            "project_id",
+            "requester_id",
+            "idempotency_key",
+            name="uq_office_tasks_idempotency",
+        ),
+        ForeignKeyConstraint(
+            ["tenant_id", "project_id"],
+            ["projects.tenant_id", "projects.id"],
+            ondelete="CASCADE",
+            name="fk_office_tasks_tenant_project",
+        ),
+        ForeignKeyConstraint(
+            ["requester_id"], ["users.id"], ondelete="RESTRICT", name="fk_office_tasks_requester"
+        ),
+        CheckConstraint(
+            "task_type IN ('software', 'quality_review', 'documentation', 'creative_video')",
+            name="ck_office_tasks_type",
+        ),
+        CheckConstraint(
+            "state IN ('queued', 'blocked', 'cancelled')",
+            name="ck_office_tasks_state",
+        ),
+        Index("ix_office_tasks_project_state_created", "project_id", "state", "created_at", "id"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    tenant_id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
+    project_id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
+    requester_id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
+    idempotency_key: Mapped[str] = mapped_column(String(128), nullable=False)
+    request_fingerprint: Mapped[str] = mapped_column(String(64), nullable=False)
+    task_type: Mapped[str] = mapped_column(String(32), nullable=False)
+    state: Mapped[str] = mapped_column(String(32), nullable=False)
+    task_contract: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utc_now, server_default=func.now()
+    )
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    cancelled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
 class AuditLog(Base):
     __tablename__ = "audit_logs"
     __table_args__ = (

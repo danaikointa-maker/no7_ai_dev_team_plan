@@ -1,0 +1,212 @@
+import asyncio
+import json
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
+
+from no7_api.models import AuditLog, OfficeTask
+from sqlalchemy import func, select
+from test_projects import project_test_app
+
+ROOT = Path(__file__).resolve().parents[3]
+
+
+def task_request(project_id: str, *, depends_on: list[str] | None = None) -> dict:
+    payload = json.loads((ROOT / "examples" / "office-task-v1.json").read_text(encoding="utf-8"))
+    payload["project_id"] = project_id
+    payload["expires_at"] = (datetime.now(UTC) + timedelta(minutes=10)).isoformat()
+    payload["depends_on"] = depends_on or []
+    return payload
+
+
+def test_office_task_create_list_cancel_and_audit() -> None:
+    async def scenario():
+        async with project_test_app() as (client, _active, _user_a, _user_b, factory, tenant_id):
+            project_response = await client.post(
+                "/api/v1/projects", json={"tenant_id": str(tenant_id), "name": "Office task"}
+            )
+            project_id = project_response.json()["id"]
+            url = f"/api/v1/projects/{project_id}/office-tasks"
+            headers = {"Idempotency-Key": "request-00000001"}
+            payload = task_request(project_id)
+            created = await client.post(url, json=payload, headers=headers)
+            assert created.status_code == 201
+            task = created.json()
+            assert task["state"] == "queued"
+            assert task["task_type"] == "quality_review"
+            assert task["requester_id"] == str(_user_a.id)
+            assert task["task_contract"]["requested_capabilities"] == ["repo.read"]
+
+            replay = await client.post(url, json=payload, headers=headers)
+            assert replay.status_code == 200
+            assert replay.json()["id"] == task["id"]
+            assert (await client.get(url + "?state=queued")).json()[0]["id"] == task["id"]
+
+            cancelled = await client.post(f"{url}/{task['id']}/cancel")
+            assert cancelled.status_code == 200
+            assert cancelled.json()["state"] == "cancelled"
+            assert cancelled.json()["cancelled_at"] is not None
+            assert (await client.post(f"{url}/{task['id']}/cancel")).json()["state"] == "cancelled"
+            assert (await client.get(url + "?state=queued")).json() == []
+
+            async with factory() as session:
+                assert await session.scalar(select(func.count()).select_from(OfficeTask)) == 1
+                actions = set(
+                    await session.scalars(
+                        select(AuditLog.action).where(AuditLog.resource_type == "office_task")
+                    )
+                )
+                assert actions == {"office.task_queued", "office.task_cancelled"}
+
+    asyncio.run(scenario())
+
+
+def test_office_task_rejects_unsafe_scope_and_expiry() -> None:
+    async def scenario():
+        async with project_test_app() as (client, _active, *_rest):
+            tenant_id = _rest[-1]
+            project = await client.post(
+                "/api/v1/projects", json={"tenant_id": str(tenant_id), "name": "Contract"}
+            )
+            project_id = project.json()["id"]
+            url = f"/api/v1/projects/{project_id}/office-tasks"
+            headers = {"Idempotency-Key": "request-unsafe-01"}
+
+            payload = task_request(project_id)
+            payload["resource_scope"]["allowed_paths"] = ["../../.env"]
+            assert (await client.post(url, json=payload, headers=headers)).status_code == 422
+
+            payload = task_request(project_id)
+            payload["resource_scope"]["allowed_paths"] = ["workspace/.env.production"]
+            assert (
+                await client.post(
+                    url, json=payload, headers={"Idempotency-Key": "request-unsafe-path"}
+                )
+            ).status_code == 422
+
+            payload = task_request(project_id)
+            payload["requested_capabilities"] = ["mt5.order.send"]
+            assert (
+                await client.post(
+                    url, json=payload, headers={"Idempotency-Key": "request-unsafe-02"}
+                )
+            ).status_code == 422
+
+            payload = task_request(project_id)
+            payload["expires_at"] = (datetime.now(UTC) - timedelta(seconds=1)).isoformat()
+            assert (
+                await client.post(
+                    url, json=payload, headers={"Idempotency-Key": "request-unsafe-03"}
+                )
+            ).status_code == 422
+
+    asyncio.run(scenario())
+
+
+def test_office_task_is_project_scoped_and_viewer_cannot_submit_or_cancel() -> None:
+    async def scenario():
+        async with project_test_app() as (
+            client,
+            active_user,
+            user_a,
+            user_b,
+            _factory,
+            tenant_id,
+        ):
+            first = await client.post(
+                "/api/v1/projects", json={"tenant_id": str(tenant_id), "name": "First"}
+            )
+            first_id = first.json()["id"]
+            second = await client.post(
+                "/api/v1/projects", json={"tenant_id": str(tenant_id), "name": "Second"}
+            )
+            second_id = second.json()["id"]
+            await client.post(
+                f"/api/v1/tenants/{tenant_id}/members",
+                json={"user_id": str(user_b.id), "role": "member"},
+            )
+            await client.post(
+                f"/api/v1/projects/{first_id}/members",
+                json={"user_id": str(user_b.id), "role": "viewer"},
+            )
+            url = f"/api/v1/projects/{first_id}/office-tasks"
+            created = await client.post(
+                url,
+                json=task_request(first_id),
+                headers={"Idempotency-Key": "request-owner-0001"},
+            )
+            task_id = created.json()["id"]
+
+            active_user["id"] = user_b.id
+            assert (await client.get(url)).status_code == 200
+            assert (
+                await client.post(
+                    url,
+                    json=task_request(first_id),
+                    headers={"Idempotency-Key": "request-viewer-001"},
+                )
+            ).status_code == 403
+            assert (await client.post(f"{url}/{task_id}/cancel")).status_code == 403
+            assert (
+                await client.get(f"/api/v1/projects/{second_id}/office-tasks")
+            ).status_code == 404
+
+            active_user["id"] = user_a.id
+            assert (await client.get(f"/api/v1/projects/{second_id}/office-tasks")).json() == []
+
+    asyncio.run(scenario())
+
+
+def test_office_task_dependencies_are_same_project_and_blocked() -> None:
+    async def scenario():
+        async with project_test_app() as (client, _active, _user_a, _user_b, _factory, tenant_id):
+            project = await client.post(
+                "/api/v1/projects", json={"tenant_id": str(tenant_id), "name": "DAG"}
+            )
+            project_id = project.json()["id"]
+            url = f"/api/v1/projects/{project_id}/office-tasks"
+            parent = await client.post(
+                url,
+                json=task_request(project_id),
+                headers={"Idempotency-Key": "request-parent-001"},
+            )
+            child = await client.post(
+                url,
+                json=task_request(project_id, depends_on=[parent.json()["id"]]),
+                headers={"Idempotency-Key": "request-child-0001"},
+            )
+            assert child.status_code == 201
+            assert child.json()["state"] == "blocked"
+
+            other_project = await client.post(
+                "/api/v1/projects", json={"tenant_id": str(tenant_id), "name": "Other DAG"}
+            )
+            other_id = other_project.json()["id"]
+            bad_dependency = await client.post(
+                url,
+                json=task_request(project_id, depends_on=[parent.json()["id"], other_id]),
+                headers={"Idempotency-Key": "request-cross-project"},
+            )
+            assert bad_dependency.status_code == 422
+
+    asyncio.run(scenario())
+
+
+def test_office_task_idempotency_conflict() -> None:
+    async def scenario():
+        async with project_test_app() as (client, _active, _user_a, _user_b, _factory, tenant_id):
+            project = await client.post(
+                "/api/v1/projects", json={"tenant_id": str(tenant_id), "name": "Idempotency"}
+            )
+            project_id = project.json()["id"]
+            url = f"/api/v1/projects/{project_id}/office-tasks"
+            headers = {"Idempotency-Key": "request-conflict-1"}
+            assert (
+                await client.post(url, json=task_request(project_id), headers=headers)
+            ).status_code == 201
+            changed = task_request(project_id)
+            changed["title"] = "Different content"
+            conflict = await client.post(url, json=changed, headers=headers)
+            assert conflict.status_code == 409
+            assert conflict.json()["detail"] == "idempotency_scope_conflict"
+
+    asyncio.run(scenario())

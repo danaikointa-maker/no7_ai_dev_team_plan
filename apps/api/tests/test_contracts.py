@@ -32,6 +32,11 @@ def test_office_task_rejects_trading_capabilities_and_unsafe_paths() -> None:
         validate_office_task(task)
 
     task = json.loads((ROOT / "examples" / "office-task-v1.json").read_text(encoding="utf-8"))
+    task["resource_scope"]["allowed_paths"] = ["workspace/.env.production"]
+    with pytest.raises(ValueError, match="restricted secret path"):
+        validate_office_task(task)
+
+    task = json.loads((ROOT / "examples" / "office-task-v1.json").read_text(encoding="utf-8"))
     task["resource_scope"]["allowed_paths"] = ["../../.env"]
     with pytest.raises(ValidationError):
         validate_office_task(task)

@@ -508,10 +508,10 @@ Batch 6 needs an owner input or the target machine, in this order:
 
 ### VM100 Development Office / Windows Trading Pro boundary (user-directed scope)
 
-The requested ownership split is recorded in `docs/VM100-DEVELOPMENT-OFFICE-BOUNDARY-V1.md`. The first queue schema draft is `config/office-task-v1.schema.json`; it is not API-enforced and must not be used to dispatch real work yet.
+The requested ownership split is recorded in `docs/VM100-DEVELOPMENT-OFFICE-BOUNDARY-V1.md`. Task schema validation and an inert persistent submit/list/cancel API are implemented on this branch. They store backlog records only; no agent or worker can claim or execute them.
 
-1. **P3-01 — Task contract:** validate schema at API boundaries; add task states, allowed path/tool scopes and event contract. Reject unknown capability and any broker/MT5/order capability.
-2. **P3-02 — Durable Office queue:** extend existing PostgreSQL/API patterns for project-scoped jobs, dependency DAG, idempotent create, fair bounded claim, lease/fencing, cancellation and retry cap; do not add a second approval queue.
+1. **P3-01 — Task contract:** **Partially implemented** — schema validation, bounded task kinds/capabilities/path scopes, project identity and expiry are enforced. Event versioning and expiry semantics at the scheduler remain open.
+2. **P3-02 — Durable Office queue:** **Partially implemented** — project-scoped persistence, dependency references, idempotent create, paged read and cancellation exist. Still required: fair bounded claim, lease/fencing, worker heartbeat, retry cap, expiry sweeper and PostgreSQL concurrency/reconciliation evidence; do not add a second approval queue.
 3. **P3-03 — Worker identity:** provision/revoke short-lived service identity and use outbound HTTPS/mTLS; prove project/task scope is checked again on claim, heartbeat and artifact upload.
 4. **P3-04 — Isolated Linux worker:** start with read-only inspection, then patch proposal in per-run worktree and allowlisted tests; enforce budget, timeout, resource limit, evidence and cleanup.
 5. **P3-05 — Human review gate:** require hash-verified patch/evidence/rollback before approval, independent reviewer, CI proof and PR draft; merge/deploy remain separate approvals.

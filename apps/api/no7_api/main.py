@@ -18,6 +18,7 @@ from no7_api.auth import (
 from no7_api.contracts import load_team_config
 from no7_api.metrics import metrics
 from no7_api.models import User
+from no7_api.office_tasks import router as office_tasks_router
 from no7_api.platform import router as platform_router
 from no7_api.projects import router as projects_router
 from no7_api.request_context import RequestContextMiddleware
@@ -142,6 +143,7 @@ app = FastAPI(
     openapi_url="/openapi.json" if _DOCS_URL else None,
 )
 app.include_router(projects_router)
+app.include_router(office_tasks_router)
 app.include_router(platform_router)
 app.include_router(tenants_router)
 

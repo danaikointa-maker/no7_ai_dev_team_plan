@@ -269,6 +269,49 @@ class ProjectRead(BaseModel):
     role: str | None
 
 
+class OfficeTaskLimits(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    max_runtime_seconds: int = Field(ge=1, le=3600)
+    max_attempts: int = Field(ge=1, le=3)
+    max_output_bytes: int | None = Field(default=None, ge=1, le=10485760)
+
+
+class OfficeTaskResourceScope(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    allowed_paths: list[str] = Field(max_length=100)
+
+
+class OfficeTaskSubmit(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    schema_version: Literal[1]
+    project_id: UUID
+    title: str = Field(min_length=1, max_length=160)
+    task_type: Literal["software", "quality_review", "documentation", "creative_video"]
+    requested_capabilities: list[str] = Field(max_length=4)
+    resource_scope: OfficeTaskResourceScope
+    depends_on: list[UUID] = Field(max_length=100)
+    limits: OfficeTaskLimits
+    expires_at: datetime
+
+
+class OfficeTaskRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: UUID
+    tenant_id: UUID
+    project_id: UUID
+    requester_id: UUID
+    task_type: str
+    state: str
+    task_contract: dict[str, Any]
+    created_at: datetime
+    expires_at: datetime
+    cancelled_at: datetime | None
+
+
 class ProjectMemberCreate(BaseModel):
     model_config = ConfigDict(extra="forbid")
 

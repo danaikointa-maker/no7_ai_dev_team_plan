@@ -63,18 +63,20 @@ Office workers ไม่เชื่อม Trading API หรือ MT5. ถ้�
 6. `agent.youridea168.com` เป็น hostname เป้าหมายของ Office API เท่านั้น จนกว่าจะยืนยัน DNS, Cloudflare Tunnel, Access, TLS, loopback origin และ app RBAC. ห้าม route dev port, debug/metrics ที่ไม่ป้องกัน หรือ MT5 command bridge ออกสาธารณะ.
 7. ทุกการเชื่อมต่อข้ามเครื่องต้องมี versioned API/schema, request ID, expiry, replay protection, rate/size limits, redaction และ explicit stale/offline status.
 
+API backlog slice ที่เริ่มแล้วใช้ `POST/GET /api/v1/projects/{project_id}/office-tasks` และ `POST /api/v1/projects/{project_id}/office-tasks/{task_id}/cancel`. ผู้ส่งต้องเป็น project owner/developer, key ซ้ำกับเนื้อหาเดิมได้ task เดิม, key เดิมแต่ payload เปลี่ยนจะถูกปฏิเสธ; สมาชิกโปรเจกต์อ่าน backlog ได้. Expiry จำกัดไม่เกิน 7 วันและ dependencies ทำให้งานอยู่ `blocked`. ตัว validator ปฏิเสธ path traversal และชื่อไฟล์/โฟลเดอร์ secret ที่รู้จักบางแบบ; นี่ยังไม่แทน canonical-path enforcement และ OS sandbox ที่ worker ต้องทำซ้ำก่อนอ่าน/เขียนจริง.
+
 ## ขอบเขตที่มีอยู่และที่ยังไม่มี
 
-ณ เริ่มเอกสารนี้ AI Development Office มี tenant/project registry, OIDC/RBAC/audit foundations, approval queue, metadata-only review worker, immutable text artifact store และ text preview ใน branch PR #155. ส่วนเหล่านี้เป็น code ที่ยังอยู่ใน Draft PR; ไม่ถือว่า merge หรือ production-ready.
+ปัจจุบัน AI Development Office มี tenant/project registry, OIDC/RBAC/audit foundations และ inert Office task backlog API สำหรับ submit/list/cancel. Approval queue, bounded metadata review, immutable artifact store และ artifact preview อยู่ในงานแยก PR #155; ยังไม่ถือว่า merge หรือ production-ready.
 
-ยังไม่มีหลักฐานว่า VM100 รัน Office stack, public domain/Cloudflare ใช้งานได้, service identity/mTLS ถูก provision, worker อ่าน/แก้ repository หรือรัน tests จริง, coding task ถูกจัดคิวข้ามเครื่อง, Windows Office worker ถูกติดตั้ง หรือมีการเชื่อม Office กับ Trading Pro. Approval queue ปัจจุบันไม่ใช่ coding-job scheduler.
+ยังไม่มีหลักฐานว่า VM100 รัน Office stack, public domain/Cloudflare ใช้งานได้, service identity/mTLS ถูก provision, worker อ่าน/แก้ repository หรือรัน tests จริง, coding task ถูกมอบหมายข้ามเครื่อง, Windows Office worker ถูกติดตั้ง หรือมีการเชื่อม Office กับ Trading Pro. Task API ยังไม่มี claim/lease/worker; approval queue เป็นคนละส่วนกับ backlog นี้.
 
 ## แผนเริ่มงานเป็นเฟส
 
 | เฟส | งาน | ผลส่งมอบ / เกณฑ์จบ |
 | --- | --- | --- |
 | 0 — ขอบเขตและ audit | ยืนยัน responsibility matrix, threat boundary, inventory API/worker/VM docs ที่มี | เอกสารนี้และ gap/status ที่อ้างหลักฐาน; ไม่มี runtime เปลี่ยน |
-| 1 — Task contract | นิยาม task schema, allowed capabilities, states, lease, event/versioning, failure/timeout และ idempotency โดย reuse API/database ที่มี | มี JSON Schema และ validator helper พร้อม tests; ยังไม่มี API route ที่เรียก validator, จัดเก็บ task หรือมอบหมายให้ worker จึงยังห้ามใช้ส่งงานจริง |
+| 1 — Task contract + inert queue API | ตรวจ schema ใน API, ผูก project scope/RBAC, บันทึกคำขอ, รองรับ idempotent submit/list/cancel | Contract validation และ persistent project-scoped backlog API เริ่มต้นแล้ว; ไม่มี worker claim/dispatch/execute, lease หรือ event stream จึงยังไม่ใช่ระบบมอบหมายงานอัตโนมัติ |
 | 2 — Identity/connectivity | worker identity แยก human identity, provisioning/revocation/rotation, outbound HTTPS/mTLS และ auth tests | mock/integration acceptance; ยังไม่เปิด VM/public ingress ก่อน security review |
 | 3 — Worker sandbox | read-only project inspect ก่อน; จากนั้น branch/worktree patch, tool/path allowlist, budget, cancellation, audit, artifact verification | isolated Linux worker demo; ไม่มี arbitrary host shell หรือ access secret |
 | 4 — Human review/QA | แสดง patch/evidence/rollback, require complete artifacts, independent reviewer, CI evidence และ PR draft | reviewer ยืนยันหลักฐาน; ห้าม auto-merge/deploy |

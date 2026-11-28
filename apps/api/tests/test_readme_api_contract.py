@@ -134,5 +134,5 @@ def test_the_documented_code_groups_cover_four_domains() -> None:
     ]
 
     assert len(rows) >= 4, f"the refusal-code table has {len(rows)} row(s)"
-    for domain in ("identity", "tenant", "project", "audit"):
+    for domain in ("identity", "tenant", "project", "office task", "audit"):
         assert any(f"| {domain} |" in row for row in rows), f"no {domain} row in the code table"
