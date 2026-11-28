@@ -1,0 +1,138 @@
+"""Small immutable text-artifact store primitive; callers must authorize project scope first."""
+
+import hashlib
+import os
+import stat
+from dataclasses import dataclass
+from pathlib import Path
+from uuid import UUID
+
+MAX_ARTIFACT_BYTES = 64 * 1024
+ARTIFACT_KINDS = frozenset({"patch", "evidence", "rollback"})
+
+
+class ArtifactStoreError(ValueError):
+    """Stable storage refusal suitable for conversion to an API error code."""
+
+
+@dataclass(frozen=True)
+class ArtifactReference:
+    project_id: UUID
+    approval_id: UUID
+    kind: str
+    sha256: str
+    size_bytes: int
+
+
+class ImmutableArtifactStore:
+    """Content-addressed storage for bounded UTF-8 review artifacts.
+
+    The root is operator configured and must be mounted on persistent storage by the runtime.
+    This class grants no project access by itself and never executes artifact content.
+    """
+
+    def __init__(self, root: str | Path):
+        raw_root = Path(root).expanduser()
+        if not raw_root.is_absolute():
+            raise ArtifactStoreError("artifact_root_must_be_absolute")
+        self.root = raw_root.resolve()
+
+    @staticmethod
+    def _validate(project_id: UUID, approval_id: UUID, kind: str) -> None:
+        if not isinstance(project_id, UUID) or not isinstance(approval_id, UUID):
+            raise ArtifactStoreError("invalid_artifact_scope")
+        if kind not in ARTIFACT_KINDS:
+            raise ArtifactStoreError("invalid_artifact_kind")
+
+    def _path(self, reference: ArtifactReference) -> Path:
+        return (
+            self.root
+            / str(reference.project_id)
+            / str(reference.approval_id)
+            / reference.kind
+            / reference.sha256
+        )
+
+    def put(
+        self,
+        *,
+        project_id: UUID,
+        approval_id: UUID,
+        kind: str,
+        content: bytes,
+        expected_sha256: str,
+    ) -> ArtifactReference:
+        self._validate(project_id, approval_id, kind)
+        if not isinstance(content, bytes) or not 1 <= len(content) <= MAX_ARTIFACT_BYTES:
+            raise ArtifactStoreError("artifact_size_invalid")
+        try:
+            text = content.decode("utf-8", errors="strict")
+        except UnicodeDecodeError as exc:
+            raise ArtifactStoreError("artifact_must_be_text") from exc
+        if "\x00" in text:
+            raise ArtifactStoreError("artifact_must_be_text")
+        digest = hashlib.sha256(content).hexdigest()
+        if not isinstance(expected_sha256, str) or digest != expected_sha256:
+            raise ArtifactStoreError("artifact_digest_mismatch")
+        reference = ArtifactReference(project_id, approval_id, kind, digest, len(content))
+        target = self._path(reference)
+
+        # The configured root is trusted operator state; reject symlinks below it so an
+        # untrusted worktree cannot redirect artifact writes outside the store.
+        self.root.mkdir(parents=True, exist_ok=True)
+        parent = self.root
+        for part in target.parent.relative_to(self.root).parts:
+            parent = parent / part
+            parent.mkdir(exist_ok=True)
+            if parent.is_symlink() or not parent.resolve().is_relative_to(self.root):
+                raise ArtifactStoreError("artifact_path_unsafe")
+
+        flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_BINARY", 0)
+        flags |= getattr(os, "O_NOFOLLOW", 0)
+        try:
+            descriptor = os.open(target, flags, 0o600)
+        except FileExistsError:
+            self.read(reference)
+            return reference
+        try:
+            with os.fdopen(descriptor, "wb") as stream:
+                stream.write(content)
+                stream.flush()
+                os.fsync(stream.fileno())
+        except Exception:
+            target.unlink(missing_ok=True)
+            raise
+        return reference
+
+    def read(self, reference: ArtifactReference) -> bytes:
+        self._validate(reference.project_id, reference.approval_id, reference.kind)
+        if (
+            len(reference.sha256) != 64
+            or any(char not in "0123456789abcdef" for char in reference.sha256)
+            or not 1 <= reference.size_bytes <= MAX_ARTIFACT_BYTES
+        ):
+            raise ArtifactStoreError("invalid_artifact_reference")
+        target = self._path(reference)
+        try:
+            if target.is_symlink() or not target.resolve(strict=True).is_relative_to(self.root):
+                raise ArtifactStoreError("artifact_path_unsafe")
+            flags = os.O_RDONLY | getattr(os, "O_BINARY", 0) | getattr(os, "O_NOFOLLOW", 0)
+            descriptor = os.open(target, flags)
+            with os.fdopen(descriptor, "rb") as stream:
+                if not stat.S_ISREG(os.fstat(stream.fileno()).st_mode):
+                    raise ArtifactStoreError("artifact_not_regular_file")
+                content = stream.read(MAX_ARTIFACT_BYTES + 1)
+        except FileNotFoundError as exc:
+            raise ArtifactStoreError("artifact_not_found") from exc
+        except OSError as exc:
+            raise ArtifactStoreError("artifact_unavailable") from exc
+        if len(content) != reference.size_bytes or len(content) > MAX_ARTIFACT_BYTES:
+            raise ArtifactStoreError("artifact_size_changed")
+        try:
+            if "\x00" in content.decode("utf-8", errors="strict"):
+                raise ArtifactStoreError("artifact_must_be_text")
+        except UnicodeDecodeError as exc:
+            raise ArtifactStoreError("artifact_must_be_text") from exc
+        if hashlib.sha256(content).hexdigest() != reference.sha256:
+            raise ArtifactStoreError("artifact_digest_changed")
+        return content

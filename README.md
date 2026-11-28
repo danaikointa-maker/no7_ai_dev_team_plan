@@ -1052,7 +1052,7 @@ flowchart TD
 
 ### Office review client (source pilot only)
 
-ต้อง provision OIDC และ project reviewer ก่อน; รายละเอียดตัวตนและ secret injection อยู่ใน [Office review worker](docs/OFFICE_REVIEW_WORKER_P3.md) ตัวนี้ตรวจ metadata ไม่เขียนโค้ดหรือ deploy และยังไม่ได้เริ่มบน VM100
+ต้อง provision OIDC และ project reviewer ก่อน; รายละเอียดตัวตนและ secret injection อยู่ใน [Office review worker](docs/OFFICE_REVIEW_WORKER_P3.md) ตัวนี้ตรวจ metadata ไม่เขียนโค้ดหรือ deploy และยังไม่ได้เริ่มบน VM100. สัญญาเก็บไฟล์ artifact แบบ content-addressed ที่ยัง Proposed และ storage primitive แบบ offline ดู [ADR-007](docs/ARCHITECTURE_DECISIONS.md#adr-007-immutable-review-artifacts-implementation-foundation); ยังไม่มี upload API หรือ diff viewer
 
 ```bash
 python scripts/office_review_worker.py --project-id 00000000-0000-0000-0000-000000000001 --cycles 30 --interval 5

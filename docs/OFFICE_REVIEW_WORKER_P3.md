@@ -36,7 +36,7 @@ The PostgreSQL integration test now races two review requests against the same q
 
 Keep approval and review audit evidence when reverting API/client code. Non-empty review migration downgrade deliberately refuses; archive under separate authorization first. Do not clear review state automatically to get rollback to pass.
 
-Next P3 slice: verified immutable artifacts/diff viewer; dedicated worker principals and grant lifecycle; isolated repository reader and test runner with OS sandbox/resource budgets, lease fencing at the actual tool boundary and independent reviewer. Operational dispatch must recheck all authorization immediately before side effects and reconcile ambiguity. Those capabilities are absent here.
+Next P3 work: finish the immutable artifact API, metadata binding, and escaped diff viewer on top of the offline store primitive in ADR-007; then dedicated worker principals and grant lifecycle; isolated repository reader and test runner with OS sandbox/resource budgets, lease fencing at the actual tool boundary and independent reviewer. Operational dispatch must recheck all authorization immediately before side effects and reconcile ambiguity. Those capabilities are absent here.
 
 ## Latest local evidence — 2026-11-28
 
@@ -57,3 +57,10 @@ Next P3 slice: verified immutable artifacts/diff viewer; dedicated worker princi
 - The UI validates the response shape and refuses reports claiming artifact-content verification or execution. API authorization remains authoritative; non-reviewers receive the existing refusal.
 - Dashboard contract test now allows only the decision and bounded metadata-review POST adapters.
 - Hosted CI for current PR head `50852073` (run `46158346420`) again failed both jobs before reporting any steps; the GitHub log endpoint returned `BlobNotFound`. Root cause remains unknown; do not infer a source failure or a runner outage from absent logs. Recheck CI after this commit.
+
+### Immutable store foundation — 2026-11-28
+
+- Added `apps/api/no7_api/artifact_store.py`: absolute operator-configured root, project/approval/kind/SHA256 addressing, create-only writes, UTF-8 text and 64 KiB bounds, digest verification on both write and read, and symlink/traversal refusal below the configured root.
+- Added isolated storage tests for idempotent content addressing, digest mismatch/tamper, size, text, kind, relative root, and symlink refusal.
+- ADR-007 records the storage contract as Proposed. This primitive is not connected to routes, database metadata, the approval decision, or the Dashboard. It does not provide authorization or make a deployed system ready.
+- Hosted CI for commit `f26474b` (run `46159097210`) again failed both jobs without job steps/logs. Root cause remains unknown; keep PR Draft and recheck after this change.
