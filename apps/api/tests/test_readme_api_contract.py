@@ -81,6 +81,9 @@ def emitted_codes() -> set[str]:
             second = node.args[1] if len(node.args) > 1 else None
             if "auth_failure" in name and isinstance(second, ast.Constant):
                 values.append(second.value)
+            # The review adapter centralizes HTTPException creation in refusal(code).
+            if name == "refusal" and node.args and isinstance(node.args[0], ast.Constant):
+                values.append(node.args[0].value)
             codes |= {value for value in values if isinstance(value, str)}
     return codes
 

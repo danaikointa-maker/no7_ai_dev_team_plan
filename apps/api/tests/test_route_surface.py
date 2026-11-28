@@ -38,6 +38,7 @@ EXPECTED_SURFACE = [
     ("POST", "/api/v1/projects/{project_id}/approvals"),
     ("POST", "/api/v1/projects/{project_id}/approvals/{approval_id}/cancel"),
     ("POST", "/api/v1/projects/{project_id}/approvals/{approval_id}/decision"),
+    ("POST", "/api/v1/projects/{project_id}/approvals/{approval_id}/review"),
     ("POST", "/api/v1/projects/{project_id}/members"),
     ("POST", "/api/v1/tenants"),
     ("POST", "/api/v1/tenants/{tenant_id}/members"),

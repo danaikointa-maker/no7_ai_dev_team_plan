@@ -500,6 +500,8 @@ Batch 6 needs an owner input or the target machine, in this order:
 
 ## P3 — Phase 3: orchestration MVP
 
+P3 slice 2 (2026-11-28): bounded metadata review worker, lease/fencing/checkpoint and polling client implemented in source; see [scope and evidence](OFFICE_REVIEW_WORKER_P3.md). No coding/operational dispatch or target rollout; PostgreSQL/CI acceptance pending.
+
 P3 slice 1 (2026-11-28): approval inbox + durable queued intents + Dashboard decision dialog implemented in source; see [test evidence and rollback](OFFICE_APPROVALS_P3.md). Worker claim/leases/dispatch and target rollout remain NOT IMPLEMENTED/NOT TESTED.
 
 - Task DAG/state machine, bounded scheduler, quota/budget, agents registry.

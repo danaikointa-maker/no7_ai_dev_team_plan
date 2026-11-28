@@ -12,6 +12,7 @@ from sqlalchemy import (
     ForeignKey,
     ForeignKeyConstraint,
     Index,
+    Integer,
     String,
     Text,
     UniqueConstraint,
@@ -232,3 +233,16 @@ class OfficeApproval(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     decided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+    review_state: Mapped[str] = mapped_column(String(16), default="idle", server_default="idle")
+    review_worker_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("users.id", ondelete="RESTRICT"), nullable=True
+    )
+    review_generation: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    review_fence: Mapped[uuid.UUID | None] = mapped_column(Uuid(as_uuid=True), nullable=True)
+    review_attempts: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    review_cursor: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    review_lease_until: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    review_report: Mapped[dict[str, Any] | None] = mapped_column(JSON, nullable=True)

@@ -91,6 +91,9 @@ def public(row: OfficeApproval) -> dict:
         "expires_at": row.expires_at,
         "decided_at": row.decided_at,
         "execution_enabled": False,
+        "review_state": row.review_state,
+        "review_cursor": row.review_cursor,
+        "review_report": row.review_report,
     }
 
 
@@ -249,3 +252,24 @@ async def cancel(project_id: UUID, approval_id: UUID, session: Session, user: Ac
     await session.commit()
     await session.refresh(row)
     return public(row)
+
+
+class ReviewStart(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    fingerprint: str = Field(pattern=r"^[a-f0-9]{64}$")
+
+
+@router.post("/{approval_id}/review")
+async def review_once(
+    project_id: UUID, approval_id: UUID, payload: ReviewStart, session: Session, user: Actor
+):
+    """Bounded metadata review under a reviewer identity, never operational dispatch."""
+    from no7_api.office_review import run_review_once
+
+    return await run_review_once(
+        session,
+        project_id=project_id,
+        approval_id=approval_id,
+        worker_id=user.id,
+        fingerprint=payload.fingerprint,
+    )

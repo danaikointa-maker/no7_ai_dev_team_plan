@@ -91,6 +91,40 @@ async def verify_postgres_api_scope_and_concurrency(
                 stored = await session.get(OfficeApproval, UUID(approval["id"]))
                 assert stored.state == "queued"
                 # Preserve application evidence by blocking non-empty rollback.
+            async with factory() as session:
+                reviewer = User(oidc_subject=f"review|{uuid4()}", email=f"{uuid4()}@example.test")
+                session.add(reviewer)
+                await session.flush()
+                session.add(
+                    TenantMembership(tenant_id=tenant_id, user_id=reviewer.id, role="member")
+                )
+                await session.flush()
+                session.add(
+                    ProjectMembership(
+                        tenant_id=tenant_id,
+                        project_id=project_id,
+                        user_id=reviewer.id,
+                        role="reviewer",
+                    )
+                )
+                await session.commit()
+            inspections = await asyncio.gather(
+                *[
+                    client.post(
+                        inbox + f"/{approval['id']}/review",
+                        json={"fingerprint": approval["fingerprint"]},
+                        headers={"x-test-user": str(reviewer.id)},
+                    )
+                    for _ in range(2)
+                ]
+            )
+            assert sorted(response.status_code for response in inspections) == [200, 409]
+            completed = next(
+                response.json() for response in inspections if response.status_code == 200
+            )
+            assert completed["execution_enabled"] is False
+            assert completed["artifact_content_verified"] is False
+
             from sqlalchemy import delete
 
             async with factory() as session:
