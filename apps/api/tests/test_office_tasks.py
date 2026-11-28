@@ -559,6 +559,70 @@ def test_office_task_attempt_cap_dead_letters_expired_and_released_leases() -> N
     asyncio.run(scenario())
 
 
+def test_office_task_expiry_sweeper_expires_a_bounded_project_batch_and_fences_leases() -> None:
+    async def scenario():
+        async with project_test_app() as (client, _active, _user_a, _user_b, factory, tenant_id):
+            project = await client.post(
+                "/api/v1/projects", json={"tenant_id": str(tenant_id), "name": "Expiry sweep"}
+            )
+            project_id = project.json()["id"]
+            task_url = f"/api/v1/projects/{project_id}/office-tasks"
+            created = []
+            for key in ("expiry-sweep-queued-0001", "expiry-sweep-leased-0001"):
+                response = await client.post(
+                    task_url,
+                    json=task_request(project_id),
+                    headers={"Idempotency-Key": key},
+                )
+                assert response.status_code == 201
+                created.append(response.json())
+
+            issued = await client.post(
+                task_url + "/worker-credentials", json={"name": "expiry-worker"}
+            )
+            headers = {"X-No7-Office-Worker": issued.json()["token"]}
+            lease = await client.post(task_url + "/claim", json={}, headers=headers)
+            assert lease.status_code == 200
+            leased_id = lease.json()["id"]
+
+            async with factory() as session:
+                for task_id in created:
+                    task = await session.get(OfficeTask, UUID(task_id["id"]))
+                    task.expires_at = datetime.now(UTC) - timedelta(seconds=1)
+                await session.commit()
+
+            swept = await client.post(task_url + "/expire", headers=headers)
+            assert swept.status_code == 200
+            assert swept.json() == {"expired_count": 2, "has_more": False}
+            assert (await client.post(task_url + "/expire", headers=headers)).json() == {
+                "expired_count": 0,
+                "has_more": False,
+            }
+            assert {
+                row["id"] for row in (await client.get(task_url + "?state=expired")).json()
+            } == {row["id"] for row in created}
+            stale_heartbeat = await client.post(
+                f"{task_url}/{leased_id}/heartbeat",
+                json={"lease_generation": lease.json()["lease_generation"]},
+                headers=headers,
+            )
+            assert stale_heartbeat.status_code == 409
+            async with factory() as session:
+                task = await session.get(OfficeTask, UUID(leased_id))
+                assert task.state == "expired"
+                assert task.lease_generation == lease.json()["lease_generation"] + 1
+                assert task.leased_by_credential_id is None
+                assert task.lease_expires_at is None
+                assert (
+                    await session.scalar(
+                        select(func.count()).where(AuditLog.action == "office.task_expired")
+                    )
+                    == 2
+                )
+
+    asyncio.run(scenario())
+
+
 def test_office_task_claim_scope_expiry_and_owner_cancellation() -> None:
     async def scenario():
         async with project_test_app() as (client, _active, _user_a, _user_b, factory, tenant_id):

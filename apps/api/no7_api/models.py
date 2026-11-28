@@ -192,7 +192,8 @@ class OfficeTask(Base):
             name="ck_office_tasks_type",
         ),
         CheckConstraint(
-            "state IN ('queued', 'blocked', 'leased', 'completed', 'cancelled', 'dead_letter')",
+            "state IN ('queued', 'blocked', 'leased', 'completed', 'cancelled', "
+            "'dead_letter', 'expired')",
             name="ck_office_tasks_state",
         ),
         CheckConstraint("attempt_count >= 0", name="ck_office_tasks_attempt_count"),

@@ -37,6 +37,7 @@ from no7_api.redaction import attach_request_id, sanitize_audit_details
 from no7_api.schemas import (
     OfficeTaskClaimRequest,
     OfficeTaskCompleteRequest,
+    OfficeTaskExpiryRead,
     OfficeTaskHeartbeatRead,
     OfficeTaskHeartbeatRequest,
     OfficeTaskLeaseRead,
@@ -56,6 +57,7 @@ office_worker_header = APIKeyHeader(
     name="X-No7-Office-Worker", scheme_name="OfficeWorkerToken", auto_error=False
 )
 MAX_TASK_LIFETIME = timedelta(days=7)
+EXPIRY_SWEEP_BATCH_SIZE = 100
 
 
 def _audit(actor: User, project: Project, action: str, details: dict) -> AuditLog:
@@ -623,6 +625,67 @@ async def complete_office_task(
     return _read(task)
 
 
+@router.post("/expire", response_model=OfficeTaskExpiryRead)
+async def expire_office_tasks(
+    project_id: UUID,
+    session: Annotated[AsyncSession, Depends(get_db_session)],
+    worker: Annotated[OfficeWorkerCredential, Depends(require_office_worker)],
+) -> OfficeTaskExpiryRead:
+    """Expire one bounded page of overdue tasks; a scheduler may safely call this repeatedly."""
+    now = utc_now()
+    tasks = await session.scalars(
+        select(OfficeTask)
+        .where(
+            OfficeTask.tenant_id == worker.tenant_id,
+            OfficeTask.project_id == project_id,
+            OfficeTask.expires_at <= now,
+            OfficeTask.state.in_(("queued", "blocked", "leased")),
+        )
+        .order_by(OfficeTask.expires_at, OfficeTask.id)
+        .with_for_update(skip_locked=True)
+        .limit(EXPIRY_SWEEP_BATCH_SIZE)
+    )
+    expired = tasks.all()
+    for task in expired:
+        prior_state = task.state
+        task.state = "expired"
+        task.lease_generation += 1
+        task.leased_by_credential_id = None
+        task.lease_expires_at = None
+        session.add(
+            AuditLog(
+                actor_user_id=None,
+                tenant_id=worker.tenant_id,
+                project_id=project_id,
+                action="office.task_expired",
+                resource_type="office_task",
+                resource_id=str(task.id),
+                details=sanitize_audit_details(
+                    attach_request_id(
+                        {
+                            "task_id": str(task.id),
+                            "previous_state": prior_state,
+                            "lease_generation": task.lease_generation,
+                        }
+                    )
+                ),
+            )
+        )
+
+    has_more = await session.scalar(
+        select(OfficeTask.id)
+        .where(
+            OfficeTask.tenant_id == worker.tenant_id,
+            OfficeTask.project_id == project_id,
+            OfficeTask.expires_at <= now,
+            OfficeTask.state.in_(("queued", "blocked", "leased")),
+        )
+        .limit(1)
+    )
+    await session.commit()
+    return OfficeTaskExpiryRead(expired_count=len(expired), has_more=has_more is not None)
+
+
 @router.post("", response_model=OfficeTaskRead, status_code=status.HTTP_201_CREATED)
 async def submit_office_task(
     project_id: UUID,
@@ -683,8 +746,8 @@ async def submit_office_task(
         )
         if len(dependency_rows) != len(dependencies):
             raise HTTPException(status_code=422, detail="office_task_dependency_not_found")
-        if any(task.state == "cancelled" for task in dependency_rows):
-            raise HTTPException(status_code=409, detail="office_task_dependency_cancelled")
+        if any(task.state in {"cancelled", "expired", "dead_letter"} for task in dependency_rows):
+            raise HTTPException(status_code=409, detail="office_task_dependency_unavailable")
 
     task_id = uuid4()
     task = OfficeTask(
@@ -746,7 +809,8 @@ async def list_office_tasks(
     session: Annotated[AsyncSession, Depends(get_db_session)],
     user: Annotated[User, Depends(get_current_user)],
     state_filter: Annotated[
-        Literal["queued", "blocked", "leased", "completed", "cancelled", "dead_letter"] | None,
+        Literal["queued", "blocked", "leased", "completed", "cancelled", "dead_letter", "expired"]
+        | None,
         Query(alias="state", description="Filter tasks by their inert backlog state."),
     ] = None,
     limit: PageLimit = DEFAULT_PAGE_SIZE,

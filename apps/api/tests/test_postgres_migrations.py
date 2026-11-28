@@ -687,6 +687,9 @@ def test_postgres_migration_backfills_tenant_scope() -> None:
             await connection.close()
 
     asyncio.run(insert_and_remove_task())
+    asyncio.run(set_task_state("expired"))
+    with pytest.raises(RuntimeError, match="refusing to remove Office task expiry history"):
+        command.downgrade(config, "20261128_13")
     asyncio.run(set_task_state("completed"))
     with pytest.raises(
         RuntimeError, match="refusing to remove Office task completion/dependency history"

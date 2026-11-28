@@ -356,6 +356,11 @@ class OfficeTaskCompleteRequest(BaseModel):
     lease_generation: int = Field(ge=1)
 
 
+class OfficeTaskExpiryRead(BaseModel):
+    expired_count: int
+    has_more: bool
+
+
 class OfficeWorkerCredentialCreate(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
