@@ -29,3 +29,10 @@
   font-size: 0.85rem;
   color: var(--text-muted, #9fb0c9);
 }
+
+.approval-dialog { max-width: min(620px, 90vw); max-height: 85vh; overflow: auto;
+  background: #152030; color: #edf2fa; border: 1px solid #6b819b; border-radius: 12px; padding: 24px; }
+.approval-dialog::backdrop { background: #000a; }
+.approval-dialog dd { margin: 4px 0 12px; overflow-wrap: anywhere; }
+.approval-dialog dt { font-weight: 600; }
+.approval-dialog button { padding: 8px; cursor: pointer; }

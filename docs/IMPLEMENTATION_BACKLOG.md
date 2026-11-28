@@ -500,6 +500,8 @@ Batch 6 needs an owner input or the target machine, in this order:
 
 ## P3 — Phase 3: orchestration MVP
 
+P3 slice 1 (2026-11-28): approval inbox + durable queued intents + Dashboard decision dialog implemented in source; see [test evidence and rollback](OFFICE_APPROVALS_P3.md). Worker claim/leases/dispatch and target rollout remain NOT IMPLEMENTED/NOT TESTED.
+
 - Task DAG/state machine, bounded scheduler, quota/budget, agents registry.
 - Queue assignment, heartbeats, cancellation, retry cap/timeouts/dead-letter.
 - Read-only planner/reviewer adapter only; risky actions blocked pending approval.

@@ -9,6 +9,7 @@ from fastapi.responses import JSONResponse, Response
 from redis.asyncio import Redis
 
 from no7_api import __version__
+from no7_api.approvals import router as approvals_router
 from no7_api.auth import (
     get_current_user,
     install_failure_limiter,
@@ -142,6 +143,7 @@ app = FastAPI(
     openapi_url="/openapi.json" if _DOCS_URL else None,
 )
 app.include_router(projects_router)
+app.include_router(approvals_router)
 app.include_router(platform_router)
 app.include_router(tenants_router)
 

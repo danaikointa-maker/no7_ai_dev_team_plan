@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 
+import ApprovalInbox from './ApprovalInbox.tsx'
+
 import { pageStep } from './paging.ts'
 import {
   bearerHeaders,
@@ -924,7 +926,7 @@ export default function App() {
                       <td>{project.name}<span className="registry-id">{project.id.slice(0, 8)}</span></td>
                       <td>{project.status}</td>
                       <td>{project.role ?? 'tenant admin'}</td>
-                      <td>{createdDay(project.created_at)}</td>
+                      <td>{createdDay(project.created_at)}{session && <ApprovalInbox projectId={project.id} token={session.token} />}</td>
                     </tr>
                   ))}
                 </tbody>
