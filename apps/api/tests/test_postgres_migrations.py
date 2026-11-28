@@ -675,8 +675,9 @@ def test_postgres_migration_backfills_tenant_scope() -> None:
             database=os.environ["NO7_DATABASE_NAME"],
         )
         try:
+            # Alembic rolls the whole downgrade command back, including earlier revisions.
             assert await connection.fetchval("SELECT version_num FROM alembic_version") == (
-                "20261110_06"
+                "20261128_08"
             )
             assert (
                 await connection.fetchval(
