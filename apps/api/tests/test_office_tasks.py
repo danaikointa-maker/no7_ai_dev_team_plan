@@ -623,6 +623,52 @@ def test_office_task_expiry_sweeper_expires_a_bounded_project_batch_and_fences_l
     asyncio.run(scenario())
 
 
+def test_office_worker_claims_oldest_available_task_first_with_stable_tie_break() -> None:
+    async def scenario():
+        async with project_test_app() as (client, _active, _user_a, _user_b, factory, tenant_id):
+            project = await client.post(
+                "/api/v1/projects", json={"tenant_id": str(tenant_id), "name": "FIFO queue"}
+            )
+            project_id = project.json()["id"]
+            task_url = f"/api/v1/projects/{project_id}/office-tasks"
+            created = []
+            for key in (
+                "fifo-task-older-000001",
+                "fifo-task-tie-a-000001",
+                "fifo-task-tie-b-000001",
+            ):
+                response = await client.post(
+                    task_url,
+                    json=task_request(project_id),
+                    headers={"Idempotency-Key": key},
+                )
+                assert response.status_code == 201
+                created.append(response.json())
+            async with factory() as session:
+                older = await session.get(OfficeTask, UUID(created[0]["id"]))
+                tied = [await session.get(OfficeTask, UUID(row["id"])) for row in created[1:]]
+                now = datetime.now(UTC)
+                older.created_at = now - timedelta(minutes=2)
+                for task in tied:
+                    task.created_at = now - timedelta(minutes=1)
+                await session.commit()
+
+            issued = await client.post(
+                task_url + "/worker-credentials", json={"name": "fifo-worker"}
+            )
+            headers = {"X-No7-Office-Worker": issued.json()["token"]}
+            first = await client.post(task_url + "/claim", json={}, headers=headers)
+            claims = [first]
+            claims.extend(
+                [await client.post(task_url + "/claim", json={}, headers=headers) for _ in range(2)]
+            )
+            assert all(response.status_code == 200 for response in claims)
+            expected = [created[0]["id"], *sorted(row["id"] for row in created[1:])]
+            assert [response.json()["id"] for response in claims] == expected
+
+    asyncio.run(scenario())
+
+
 def test_office_task_claim_scope_expiry_and_owner_cancellation() -> None:
     async def scenario():
         async with project_test_app() as (client, _active, _user_a, _user_b, factory, tenant_id):

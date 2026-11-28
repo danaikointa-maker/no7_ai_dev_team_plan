@@ -83,7 +83,7 @@ API backlog ใช้ `POST/GET /api/v1/projects/{project_id}/office-tasks`, can
 | 3 — Worker sandbox | read-only project inspect ก่อน; จากนั้น branch/worktree patch, tool/path allowlist, budget, cancellation, audit, artifact verification | isolated Linux worker demo; ไม่มี arbitrary host shell หรือ access secret |
 | 4 — Human review/QA | แสดง patch/evidence/rollback, require complete artifacts, independent reviewer, CI evidence และ PR draft | reviewer ยืนยันหลักฐาน; ห้าม auto-merge/deploy |
 | 5 — Creative Office | job profiles สำหรับเอกสาร/ภาพ/วิดีโอ, media storage/retention, license/provenance และ resource budget | pipeline แยก permission/type/data retention จาก coding worker |
-| 6 — Dashboard/parallel operations | task board และ office view ใช้สถานะเดียว; concurrency/resource locks, fairness, periodic expiry runner และ stop | parallel tests + reconnect/replay; งานชนกันไม่เขียน worktree เดียวกัน |
+| 6 — Dashboard/parallel operations | task board และ office view ใช้สถานะเดียว; concurrency/resource locks, cross-project scheduler fairness, periodic expiry runner และ stop | parallel tests + reconnect/replay; งานชนกันไม่เขียน worktree เดียวกัน |
 | 7 — VM100 staging | backup/restore, OIDC, secrets, observability, Cloudflare Access/TLS, smoke/security/load/rollback | operator evidence ระบุ commit/config/commands; owner review ก่อน deploy |
 | 8 — Windows boundary validation | พิสูจน์ Office worker (ถ้าต้องการ) แยก OS identity/path/process จาก MT5; contract ปฏิเสธ broker/order capability | negative tests ยืนยันไม่มี read/write ไปยัง trading state; MT5 Demo acceptance แยกต่างหาก |
 
