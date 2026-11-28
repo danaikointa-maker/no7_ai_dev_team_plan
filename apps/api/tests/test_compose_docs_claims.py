@@ -135,7 +135,7 @@ def test_named_volumes_network_and_required_password_are_documented() -> None:
     declared = compose()
     text = page()
 
-    assert set(declared["volumes"]) == {"no7-postgres-data", "no7-redis-data"}
+    assert set(declared["volumes"]) == {"no7-postgres-data", "no7-redis-data", "no7-artifact-data"}
     assert set(declared["networks"]) == {"no7-private"}
     for volume in declared["volumes"]:
         assert volume in text, volume

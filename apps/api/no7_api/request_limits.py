@@ -1,8 +1,8 @@
 """Bound request bodies before FastAPI parses them.
 
-The API only accepts small JSON documents, so a request body above the limit is
-rejected with 413 instead of being buffered and parsed. This keeps a client from
-making the process hold an unbounded payload.
+The API accepts small JSON documents and bounded text-artifact uploads. A request
+body above the shared limit is rejected with 413 instead of being buffered and
+parsed, so a client cannot make the process hold an unbounded payload.
 """
 
 from typing import Any

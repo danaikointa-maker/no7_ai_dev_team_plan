@@ -12,6 +12,7 @@ from sqlalchemy import (
     ForeignKey,
     ForeignKeyConstraint,
     Index,
+    Integer,
     String,
     Text,
     UniqueConstraint,
@@ -196,3 +197,52 @@ class AuditLog(Base):
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=utc_now, server_default=func.now(), index=True
     )
+
+
+class OfficeApproval(Base):
+    """One durable approval and queued work item; no executable command payload."""
+
+    __tablename__ = "office_approvals"
+    __table_args__ = (
+        UniqueConstraint(
+            "project_id", "requested_by", "idempotency_key", name="uq_office_approval_request"
+        ),
+        ForeignKeyConstraint(
+            ["tenant_id", "project_id"],
+            ["projects.tenant_id", "projects.id"],
+            ondelete="RESTRICT",
+            name="fk_office_approval_project",
+        ),
+        CheckConstraint(
+            "state IN ('pending', 'queued', 'rejected', 'expired', 'cancelled')",
+            name="ck_office_approval_state",
+        ),
+        Index("ix_office_approval_queue", "project_id", "state", "created_at"),
+    )
+    id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    tenant_id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True))
+    project_id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True))
+    requested_by: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"))
+    decided_by: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("users.id", ondelete="RESTRICT"), nullable=True
+    )
+    idempotency_key: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True))
+    manifest: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False)
+    fingerprint: Mapped[str] = mapped_column(String(64), nullable=False)
+    state: Mapped[str] = mapped_column(String(16), default="pending", nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    decided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+    review_state: Mapped[str] = mapped_column(String(16), default="idle", server_default="idle")
+    review_worker_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("users.id", ondelete="RESTRICT"), nullable=True
+    )
+    review_generation: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    review_fence: Mapped[uuid.UUID | None] = mapped_column(Uuid(as_uuid=True), nullable=True)
+    review_attempts: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    review_cursor: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    review_lease_until: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    review_report: Mapped[dict[str, Any] | None] = mapped_column(JSON, nullable=True)

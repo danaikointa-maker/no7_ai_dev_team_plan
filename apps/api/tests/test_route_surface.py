@@ -17,6 +17,8 @@ EXPECTED_SURFACE = [
     ("GET", "/api/v1/platform/tenants"),
     ("GET", "/api/v1/projects"),
     ("GET", "/api/v1/projects/{project_id}"),
+    ("GET", "/api/v1/projects/{project_id}/approvals"),
+    ("GET", "/api/v1/projects/{project_id}/approvals/{approval_id}/artifacts/{kind}"),
     ("GET", "/api/v1/projects/{project_id}/audit"),
     ("GET", "/api/v1/projects/{project_id}/members"),
     ("GET", "/api/v1/status"),
@@ -34,10 +36,15 @@ EXPECTED_SURFACE = [
     ("PATCH", "/api/v1/tenants/{tenant_id}/members/{member_id}"),
     ("PATCH", "/api/v1/tenants/{tenant_id}/status"),
     ("POST", "/api/v1/projects"),
+    ("POST", "/api/v1/projects/{project_id}/approvals"),
+    ("POST", "/api/v1/projects/{project_id}/approvals/{approval_id}/cancel"),
+    ("POST", "/api/v1/projects/{project_id}/approvals/{approval_id}/decision"),
+    ("POST", "/api/v1/projects/{project_id}/approvals/{approval_id}/review"),
     ("POST", "/api/v1/projects/{project_id}/members"),
     ("POST", "/api/v1/tenants"),
     ("POST", "/api/v1/tenants/{tenant_id}/members"),
     ("POST", "/api/v1/tenants/{tenant_id}/transfer-owner"),
+    ("PUT", "/api/v1/projects/{project_id}/approvals/{approval_id}/artifacts/{kind}"),
 ]
 
 # These are the only endpoints that may answer without a credential.

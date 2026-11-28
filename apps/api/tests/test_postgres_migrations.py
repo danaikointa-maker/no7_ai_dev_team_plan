@@ -57,6 +57,83 @@ async def verify_postgres_api_scope_and_concurrency(
             )
             assert added_owner.status_code == 201
 
+            # PostgreSQL row locks must serialize duplicate requests/approval clicks.
+            from no7_api.models import OfficeApproval
+            from test_office_approvals import payload
+
+            configured = await client.patch(
+                f"/api/v1/projects/{project_id}",
+                json={"repository_url": "https://github.com/acme/office-test"},
+            )
+            assert configured.status_code == 200
+            inbox = f"/api/v1/projects/{project_id}/approvals"
+            request_body = payload()
+            requests = await asyncio.gather(
+                *[
+                    client.post(inbox, json=request_body, headers={"x-test-user": str(member_id)})
+                    for _ in range(2)
+                ]
+            )
+            assert [response.status_code for response in requests] == [201, 201]
+            approval = requests[0].json()
+            assert requests[1].json()["id"] == approval["id"]
+            decisions = await asyncio.gather(
+                *[
+                    client.post(
+                        inbox + f"/{approval['id']}/decision",
+                        json={"decision": "approve", "fingerprint": approval["fingerprint"]},
+                    )
+                    for _ in range(2)
+                ]
+            )
+            assert sorted(response.status_code for response in decisions) == [200, 409]
+            async with factory() as session:
+                stored = await session.get(OfficeApproval, UUID(approval["id"]))
+                assert stored.state == "queued"
+                # Preserve application evidence by blocking non-empty rollback.
+            async with factory() as session:
+                reviewer = User(oidc_subject=f"review|{uuid4()}", email=f"{uuid4()}@example.test")
+                session.add(reviewer)
+                await session.flush()
+                session.add(
+                    TenantMembership(tenant_id=tenant_id, user_id=reviewer.id, role="member")
+                )
+                await session.flush()
+                session.add(
+                    ProjectMembership(
+                        tenant_id=tenant_id,
+                        project_id=project_id,
+                        user_id=reviewer.id,
+                        role="reviewer",
+                    )
+                )
+                await session.commit()
+            inspections = await asyncio.gather(
+                *[
+                    client.post(
+                        inbox + f"/{approval['id']}/review",
+                        json={"fingerprint": approval["fingerprint"]},
+                        headers={"x-test-user": str(reviewer.id)},
+                    )
+                    for _ in range(2)
+                ]
+            )
+            assert sorted(response.status_code for response in inspections) == [200, 409]
+            completed = next(
+                response.json() for response in inspections if response.status_code == 200
+            )
+            assert completed["execution_enabled"] is False
+            assert completed["artifact_content_verified"] is False
+
+            from sqlalchemy import delete
+
+            async with factory() as session:
+                # Test-only cleanup allows the migration test below to downgrade.
+                await session.execute(
+                    delete(OfficeApproval).where(OfficeApproval.id == UUID(approval["id"]))
+                )
+                await session.commit()
+
             concurrent_removals = await asyncio.gather(
                 client.delete(
                     f"/api/v1/projects/{project_id}/members/{member_id}",
