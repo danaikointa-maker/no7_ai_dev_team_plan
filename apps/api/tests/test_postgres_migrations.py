@@ -16,6 +16,7 @@ from no7_api.auth import get_current_user
 from no7_api.database import database_url, get_db_session
 from no7_api.models import AuditLog, OfficeTask, ProjectMembership, TenantMembership, User
 from sqlalchemy import func, select, text
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 
@@ -659,7 +660,34 @@ def test_postgres_migration_backfills_tenant_scope() -> None:
         command.downgrade(config, "20261128_08")
     asyncio.run(insert_and_remove_task(remove=True))
     command.downgrade(config, "20261128_08")
-    command.downgrade(config, "20261110_01")
+    # The API paths above intentionally write platform audit rows without an actor.
+    # Downgrading 20261110_06 would make actor_user_id NOT NULL and must refuse to
+    # strand those rows. Keep the disposable database at the last compatible schema.
+    with pytest.raises(IntegrityError, match="actor_user_id"):
+        command.downgrade(config, "20261110_01")
+
+    async def verify_guarded_downgrade() -> None:
+        connection = await asyncpg.connect(
+            host=os.environ["NO7_DATABASE_HOST"],
+            port=int(os.getenv("NO7_DATABASE_PORT", "5432")),
+            user=os.environ["NO7_DATABASE_USER"],
+            password=os.environ["NO7_DATABASE_PASSWORD"],
+            database=os.environ["NO7_DATABASE_NAME"],
+        )
+        try:
+            assert await connection.fetchval("SELECT version_num FROM alembic_version") == (
+                "20261110_06"
+            )
+            assert (
+                await connection.fetchval(
+                    "SELECT COUNT(*) FROM audit_logs WHERE actor_user_id IS NULL"
+                )
+                > 0
+            )
+        finally:
+            await connection.close()
+
+    asyncio.run(verify_guarded_downgrade())
 
 
 def test_audit_composite_indexes_are_declared_on_the_model() -> None:
