@@ -119,7 +119,10 @@ def test_review_api_is_bounded_readonly_and_no_replay(tmp_path, monkeypatch):
     asyncio.run(scenario())
 
 
-def test_review_required_task_waits_for_linked_acceptance_before_unblocking(tmp_path, monkeypatch):
+@pytest.mark.parametrize("review_decision", ["accepted", "changes_requested"])
+def test_review_required_task_waits_for_linked_acceptance_before_unblocking(
+    tmp_path, monkeypatch, review_decision
+):
     async def scenario():
         async with review_app(tmp_path, monkeypatch) as (
             client,
@@ -191,19 +194,25 @@ def test_review_required_task_waits_for_linked_acceptance_before_unblocking(tmp_
                 json={"fingerprint": approval["fingerprint"]},
             )
             assert metadata.status_code == 200, metadata.text
-            accepted = await client.post(
+            decision = await client.post(
                 f"{path}/{approval['id']}/review-decision",
                 json={
                     "fingerprint": approval["fingerprint"],
-                    "decision": "accepted",
+                    "decision": review_decision,
                     "inspected_artifacts": True,
                 },
             )
-            assert accepted.status_code == 200, accepted.text
-            completed = await client.get(task_url, params={"state": "completed"})
-            assert [row["id"] for row in completed.json()] == [task.json()["id"]]
-            queued_child = await client.get(task_url, params={"state": "queued"})
-            assert [row["id"] for row in queued_child.json()] == [child.json()["id"]]
+            assert decision.status_code == 200, decision.text
+            if review_decision == "accepted":
+                completed = await client.get(task_url, params={"state": "completed"})
+                assert [row["id"] for row in completed.json()] == [task.json()["id"]]
+                queued_child = await client.get(task_url, params={"state": "queued"})
+                assert [row["id"] for row in queued_child.json()] == [child.json()["id"]]
+            else:
+                still_review = await client.get(task_url, params={"state": "review"})
+                assert [row["id"] for row in still_review.json()] == [task.json()["id"]]
+                blocked_child = await client.get(task_url, params={"state": "blocked"})
+                assert [row["id"] for row in blocked_child.json()] == [child.json()["id"]]
 
     asyncio.run(scenario())
 

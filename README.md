@@ -1,8 +1,8 @@
 # No7 AI Dev Team V2 — Implementation Package
 
 ชุดโครงสร้างและโค้ดตั้งต้นสำหรับ **VS Code + AI Coding Agents** เพื่อสร้าง "ทีมพัฒนาซอฟต์แวร์ AI" แบบหลายโปรเจกต์
-วันนี้โปรเจกต์นี้มี **registry ของ tenant/project, RBAC/OIDC แบบ fail-closed, audit log, แดชบอร์ดผู้ดูแล, failure limiter ที่ใช้ Redis ได้, `/metrics` และคิว task Office แบบบันทึก/อ่าน/ยกเลิก** ที่รันและทดสอบได้ในเครื่อง
-แต่ยัง **ไม่ใช่** ระบบที่ติดตั้งเสร็จแล้ว: คิว task ยังไม่มี scheduler/worker ที่ claim หรือ execute งาน, ยังไม่มีหน้า login และยังไม่ได้ยืนยัน Compose บนเครื่องเป้าหมาย
+วันนี้โปรเจกต์นี้มี **registry ของ tenant/project, RBAC/OIDC แบบ fail-closed, audit log, แดชบอร์ดผู้ดูแล, failure limiter ที่ใช้ Redis ได้, `/metrics`, durable Office task queue/leases/completion reports และ approval พร้อม independent review gate** ที่รันและทดสอบได้ในเครื่อง
+แต่ยัง **ไม่ใช่** ระบบที่ติดตั้งเสร็จแล้ว: ยังไม่มี worker ที่ติดตั้งเพื่อแก้หรือรันโค้ดจริง, ไม่มี scheduler ที่รับรองบน VM100, ยังไม่มีหน้า login และยังไม่ได้ยืนยัน Compose บนเครื่องเป้าหมาย
 
 > ทุกอย่างที่ไฟล์นี้อ้างว่าทำแล้ว ตรวจสอบได้ด้วยคำสั่งในหัวข้อ [การทดสอบและ CI](#12-การทดสอบและ-ci)
 > รายการในหัวข้อ [ข้อจำกัดที่ยังไม่ปิด](#16-ข้อจำกัดที่ยังไม่ปิด-do-not-claim) คือสิ่งที่ **ยังไม่ได้ทำ** — กรุณาอย่าถือว่ามี
@@ -48,7 +48,7 @@ PYTHONPATH=apps/api .venv/bin/python scripts/smoke_check.py \
   --check-dashboard --dashboard-url http://127.0.0.1:5173
 
 # 4) ทดสอบ
-.venv/bin/python -m pytest -q                    # 470 tests, 6 skipped without Redis/PostgreSQL
+.venv/bin/python -m pytest -q                    # 471 tests, 6 skipped without Redis/PostgreSQL
 npm run dashboard:test                           # 62 tests
 ```
 
@@ -60,8 +60,8 @@ npm run dashboard:test                           # 62 tests
 | คำถาม | คำตอบสั้น ๆ |
 | --- | --- |
 | นี่คืออะไร | ฐานราก (foundation) ของแพลตฟอร์มจัดการหลายโปรเจกต์ + ทีม AI: identity, tenant/workspace, project registry, สิทธิ์, audit, dashboard, limiter, metrics และเครื่องมือ operator |
-| สถานะ | Phase 1 foundation + Phase 2 registry/RBAC/OIDC/audit, Office task backlog/lease และ approval inbox พร้อม bounded metadata review; ยังไม่มี worker ที่ execute งานจริง |
-| ยังไม่มีอะไร | task completion/retry scheduler, source-code worker, หน้า login/session, Compose ที่ยืนยันแล้วบน Proxmox, TLS/reverse proxy, metrics backend, log shipping, RLS, retention |
+| สถานะ | Phase 1 foundation + Phase 2 registry/RBAC/OIDC/audit, Office task backlog/lease/report, approval inbox และ optional task review gate; ยังไม่มี worker ที่ execute งานจริง |
+| ยังไม่มีอะไร | scheduler ที่ติดตั้งและรับรองบน VM100, isolated source-code worker, หน้า login/session, Compose ที่ยืนยันแล้วบน Proxmox, TLS/reverse proxy, metrics backend, log shipping, RLS, retention |
 | รันที่ไหนได้ | Linux VM (แนะนำ); ทุกพอร์ตผูกกับ loopback เท่านั้น — **ห้ามเปิดสู่อินเทอร์เน็ต** |
 | ใครใช้ไฟล์นี้ | operator ที่ต้องดูแล stack, developer ที่จะทำ Phase ถัดไป, และเจ้าของระบบที่ต้องอนุมัติ ADR |
 | ภาษา | เอกสาร/คอมมิต/PR เป็นภาษาไทย; โค้ด ตัวแปร และชื่อฟังก์ชันเป็นภาษาอังกฤษ |
@@ -744,7 +744,7 @@ curl -fsS -H "Authorization: Bearer $TOKEN" "http://127.0.0.1:8000/api/v1/platfo
 python3 -m venv .venv && .venv/bin/pip install -r requirements-dev.lock
 .venv/bin/python -m ruff check apps/api scripts
 .venv/bin/python -m ruff format --check apps/api scripts
-.venv/bin/python -m pytest -q          # 470 tests, 6 skipped without Redis/PostgreSQL
+.venv/bin/python -m pytest -q          # 471 tests, 6 skipped without Redis/PostgreSQL
 .venv/bin/python -m pip check
 
 # dashboard (dependency อยู่ที่ root เพราะเป็น npm workspace)
@@ -826,7 +826,7 @@ flowchart LR
 | --- | --- | --- |
 | lint | `ruff check apps/api scripts` | import/รูปแบบ/ชื่อที่ผิด (รวม E501 100 คอลัมน์ ซึ่งเข้มกับข้อความไทยผสมอังกฤษ) |
 | format | `ruff format --check apps/api scripts` | ไฟล์ที่ไม่ได้ format (บังคับให้ diff ไม่ปนเรื่องจัดหน้า) |
-| unit + integration | `pytest -q` | 470 tests (6 skipped ในเครื่องที่ไม่มี Redis/PostgreSQL; CI มี service ทั้งคู่และเปิด `NO7_TEST_REDIS=1` ให้ชุดเทสต์ที่ต้องใช้ Redis จริงรัน) — รวม migrations บน PostgreSQL 16 จริงใน CI; ตัวเลขในเอกสารถูกตรวจโดย `test_readme_diagrams.py` |
+| unit + integration | `pytest -q` | 471 tests (6 skipped ในเครื่องที่ไม่มี Redis/PostgreSQL; CI มี service ทั้งคู่และเปิด `NO7_TEST_REDIS=1` ให้ชุดเทสต์ที่ต้องใช้ Redis จริงรัน) — รวม migrations บน PostgreSQL 16 จริงใน CI; ตัวเลขในเอกสารถูกตรวจโดย `test_readme_diagrams.py` |
 | surface | `test_route_surface.py` | route ใหม่/หาย หรือ route ที่เผื่อเปิดโดยไม่ต้องยืนยันตัวตน |
 | dependency hygiene | `pip check`, `npm audit --audit-level=moderate` | dependency ขัดกัน/CVE ระดับ moderate ขึ้นไป |
 | dashboard | `npm ci` → `npm run dashboard:test` → `npm run dashboard:build` | ตรรกะที่แตะ token/error code (`node --test`) + type check + bundle |
