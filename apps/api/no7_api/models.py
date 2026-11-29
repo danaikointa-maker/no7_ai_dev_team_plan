@@ -192,7 +192,7 @@ class OfficeTask(Base):
             name="ck_office_tasks_type",
         ),
         CheckConstraint(
-            "state IN ('queued', 'blocked', 'leased', 'completed', 'cancelled', "
+            "state IN ('queued', 'blocked', 'leased', 'review', 'completed', 'cancelled', "
             "'dead_letter', 'expired')",
             name="ck_office_tasks_state",
         ),

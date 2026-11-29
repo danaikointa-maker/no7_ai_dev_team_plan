@@ -32,6 +32,7 @@ from no7_api.models import (
     User,
     utc_now,
 )
+from no7_api.office_task_reviews import _unblock_dependents, has_accepted_task_review
 from no7_api.pagination import DEFAULT_PAGE_SIZE, PageLimit, PageOffset
 from no7_api.policy import project_role
 from no7_api.rate_limit import (
@@ -126,7 +127,7 @@ async def _locked_project_role(
 
 
 def _fingerprint(payload: OfficeTaskSubmit) -> tuple[dict, str]:
-    contract = payload.model_dump(mode="json", exclude_none=True)
+    contract = payload.model_dump(mode="json", exclude_none=True, exclude_defaults=True)
     encoded = json.dumps(contract, sort_keys=True, separators=(",", ":")).encode("utf-8")
     return contract, hashlib.sha256(encoded).hexdigest()
 
@@ -594,8 +595,16 @@ async def complete_office_task(
     ):
         raise HTTPException(status_code=409, detail="office_task_lease_lost")
 
-    task.state = "completed"
-    task.completed_at = now
+    review_required = task.task_contract.get("human_review_required") is True
+    review_accepted = (
+        await has_accepted_task_review(
+            session, tenant_id=worker.tenant_id, project_id=project_id, task_id=task.id
+        )
+        if review_required
+        else True
+    )
+    task.state = "completed" if review_accepted else "review"
+    task.completed_at = now if review_accepted else None
     task.lease_generation += 1
     task.leased_by_credential_id = None
     task.lease_expires_at = None
@@ -614,71 +623,16 @@ async def complete_office_task(
                         "task_id": str(task.id),
                         "worker_credential_id": str(worker.id),
                         "accepted_lease_generation": payload.lease_generation,
+                        "human_review_required": review_required,
+                        "awaiting_human_review": review_required and not review_accepted,
                     }
                 )
             ),
         )
     )
 
-    dependent_ids = await session.scalars(
-        select(OfficeTaskDependency.task_id)
-        .where(
-            OfficeTaskDependency.tenant_id == worker.tenant_id,
-            OfficeTaskDependency.project_id == project_id,
-            OfficeTaskDependency.depends_on_id == task.id,
-        )
-        .order_by(OfficeTaskDependency.task_id)
-    )
-    for dependent_id in dependent_ids.all():
-        dependent = await session.scalar(
-            select(OfficeTask)
-            .where(
-                OfficeTask.tenant_id == worker.tenant_id,
-                OfficeTask.project_id == project_id,
-                OfficeTask.id == dependent_id,
-                OfficeTask.state == "blocked",
-            )
-            .with_for_update()
-        )
-        if dependent is None or _as_utc(dependent.expires_at) <= now:
-            continue
-        prerequisites_result = await session.scalars(
-            select(OfficeTask.state)
-            .join(
-                OfficeTaskDependency,
-                (OfficeTaskDependency.tenant_id == OfficeTask.tenant_id)
-                & (OfficeTaskDependency.project_id == OfficeTask.project_id)
-                & (OfficeTaskDependency.depends_on_id == OfficeTask.id),
-            )
-            .where(
-                OfficeTaskDependency.tenant_id == worker.tenant_id,
-                OfficeTaskDependency.project_id == project_id,
-                OfficeTaskDependency.task_id == dependent.id,
-            )
-        )
-        prerequisite_states = prerequisites_result.all()
-        if not prerequisite_states or any(state != "completed" for state in prerequisite_states):
-            continue
-        dependent.state = "queued"
-        session.add(
-            AuditLog(
-                actor_user_id=None,
-                tenant_id=worker.tenant_id,
-                project_id=project_id,
-                action="office.task_unblocked",
-                resource_type="office_task",
-                resource_id=str(dependent.id),
-                details=sanitize_audit_details(
-                    attach_request_id(
-                        {
-                            "event_version": OFFICE_TASK_EVENT_VERSION,
-                            "task_id": str(dependent.id),
-                            "dependency_task_id": str(task.id),
-                        }
-                    )
-                ),
-            )
-        )
+    if review_accepted:
+        await _unblock_dependents(session, task=task, actor_user_id=None, now=now)
     await session.commit()
     await session.refresh(task)
     return _read(task)
@@ -699,7 +653,7 @@ async def expire_office_tasks(
             OfficeTask.tenant_id == worker.tenant_id,
             OfficeTask.project_id == project_id,
             OfficeTask.expires_at <= now,
-            OfficeTask.state.in_(("queued", "blocked", "leased")),
+            OfficeTask.state.in_(("queued", "blocked", "leased", "review")),
         )
         .order_by(OfficeTask.expires_at, OfficeTask.id)
         .with_for_update(skip_locked=True)
@@ -739,7 +693,7 @@ async def expire_office_tasks(
             OfficeTask.tenant_id == worker.tenant_id,
             OfficeTask.project_id == project_id,
             OfficeTask.expires_at <= now,
-            OfficeTask.state.in_(("queued", "blocked", "leased")),
+            OfficeTask.state.in_(("queued", "blocked", "leased", "review")),
         )
         .limit(1)
     )
@@ -885,7 +839,16 @@ async def list_office_tasks(
     session: Annotated[AsyncSession, Depends(get_db_session)],
     user: Annotated[User, Depends(get_current_user)],
     state_filter: Annotated[
-        Literal["queued", "blocked", "leased", "completed", "cancelled", "dead_letter", "expired"]
+        Literal[
+            "queued",
+            "blocked",
+            "leased",
+            "review",
+            "completed",
+            "cancelled",
+            "dead_letter",
+            "expired",
+        ]
         | None,
         Query(alias="state", description="Filter tasks by their inert backlog state."),
     ] = None,
@@ -928,9 +891,10 @@ async def cancel_office_task(
         raise HTTPException(status_code=403, detail="office_task_cancel_forbidden")
     if task.state == "cancelled":
         return _read(task)
-    if task.state not in {"queued", "blocked", "leased"}:
+    if task.state not in {"queued", "blocked", "leased", "review"}:
         raise HTTPException(status_code=409, detail="office_task_not_cancellable")
 
+    previous_state = task.state
     task.state = "cancelled"
     task.cancelled_at = utc_now()
     task.leased_by_credential_id = None
@@ -940,7 +904,7 @@ async def cancel_office_task(
             user,
             project,
             "office.task_cancelled",
-            {"task_id": str(task.id), "previous_state": "queued_or_blocked"},
+            {"task_id": str(task.id), "previous_state": previous_state},
         )
     )
     await session.commit()

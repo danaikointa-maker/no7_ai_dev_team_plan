@@ -48,7 +48,7 @@ PYTHONPATH=apps/api .venv/bin/python scripts/smoke_check.py \
   --check-dashboard --dashboard-url http://127.0.0.1:5173
 
 # 4) ทดสอบ
-.venv/bin/python -m pytest -q                    # 469 tests, 6 skipped without Redis/PostgreSQL
+.venv/bin/python -m pytest -q                    # 470 tests, 6 skipped without Redis/PostgreSQL
 npm run dashboard:test                           # 62 tests
 ```
 
@@ -217,7 +217,7 @@ apps/dashboard/           React + Vite
   src/unifiedDiff.ts        safe unified-diff line classification (React renders content as text)
   src/*.test.ts             node --test (62 tests: operator, metrics, audit, approvals, diff lines)
 infra/compose.yaml        dev topology: postgres, redis, migrate, api, dashboard (loopback เท่านั้น)
-infra/migrations/         Alembic (head 20261129_15_office_review_decision)
+infra/migrations/         Alembic (head 20261129_16_office_task_review_gate)
 config/team.example.yaml  ตัวอย่าง team config (validator ทดสอบได้, ยังไม่ใช่ runtime config จริง)
 scripts/                  dev.sh, smoke_check.py, provision_user.py, onboard_project.py, db_maintenance.py
                            vm100_connectivity_check.py (GET-only, no credential)
@@ -260,7 +260,7 @@ erDiagram
 | `tenant_memberships` | user ↔ tenant | `role ∈ {owner, admin, member}`, ไม่ซ้ำต่อคู่, มี `is_active` |
 | `projects` | โปรเจกต์ใน tenant | `status ∈ {registered, active, archived}`, `(tenant_id, id)` ไม่ซ้ำ |
 | `project_memberships` | user ↔ project | `role ∈ {owner, developer, reviewer, viewer}`, FK ประกอบบังคับให้ user ต้องเป็นสมาชิก tenant เดียวกัน |
-| `office_tasks` | Office task backlog และสถานะ worker report | scope ด้วย tenant/project, idempotency ต่อ requester, states `queued`/`blocked`/`leased`/`completed`/`cancelled`/`dead_letter`/`expired`; dependency มี fanout สูงสุด 100 ต่อ prerequisite และ serialize การเพิ่มขอบด้วย row lock; claim ใช้ FIFO ต่อ project ตามเวลา/ID และ `SKIP LOCKED`; ไม่มี arbitration ข้าม project; นับ lease attempt ตาม `limits.max_attempts` (1–3), เมื่อหมดสิทธิ์ลองซ้ำจะ dead-letter และบันทึก audit; worker กวาดงานหมดอายุได้ครั้งละไม่เกิน 100; lifecycle audit ใหม่ระบุ `details.event_version=1` (รายการเก่าไม่มี field นี้ถือเป็น legacy v0); `completed` เป็นรายงานจาก worker ไม่ใช่การตรวจรับคุณภาพหรือหลักฐานว่า execute สำเร็จ |
+| `office_tasks` | Office task backlog และสถานะ worker report | scope ด้วย tenant/project, idempotency ต่อ requester, states `queued`/`blocked`/`leased`/`review`/`completed`/`cancelled`/`dead_letter`/`expired`; `human_review_required=true` จะค้างที่ `review` หลัง worker report และไม่ปลด dependency จน approval ที่ผูก `office_task_id` ได้ independent reviewer acceptance; ต้องยกเลิกด้วย owner หาก reviewer ขอแก้ไข และสร้าง task/approval ใหม่สำหรับรอบแก้ไข; dependency มี fanout สูงสุด 100 ต่อ prerequisite และ serialize การเพิ่มขอบด้วย row lock; claim ใช้ FIFO ต่อ project ตามเวลา/ID และ `SKIP LOCKED`; ไม่มี arbitration ข้าม project; นับ lease attempt ตาม `limits.max_attempts` (1–3), เมื่อหมดสิทธิ์ลองซ้ำจะ dead-letter และบันทึก audit; worker กวาดงานหมดอายุได้ครั้งละไม่เกิน 100; lifecycle audit ใหม่ระบุ `details.event_version=1` (รายการเก่าไม่มี field นี้ถือเป็น legacy v0); `completed` ไม่ได้พิสูจน์ว่าโค้ดถูก execute หรือถูกต้อง |
 | `office_task_dependencies` | DAG edges ระหว่าง task ใน project เดียวกัน | composite FK จำกัด tenant/project; ปลดล็อก task เมื่อ prerequisite ทั้งหมดรายงาน `completed` |
 | `office_worker_credentials` | identity ของ worker สำหรับ project | token อายุสั้น, DB เก็บ hash, owner เพิกถอนได้; credential ไม่มี capability นอก Office task API |
 | `office_approvals` | คำขออนุมัติและผล review | project-scoped, fingerprint/manifest, human decision, bounded metadata review และ independent reviewer decision; review ไม่ execute งาน |
@@ -284,9 +284,9 @@ erDiagram
 | Tenant audit | `GET /api/v1/tenants/{id}/audit` | กรอง `action`, `actor_user_id`, `since`/`until` (รวมขอบทั้งสองด้าน), `request_id` |
 | Projects | `GET/POST /api/v1/projects`, `GET/PATCH /api/v1/projects/{id}`, `PATCH /api/v1/projects/{id}/status` | `?tenant_id=` สำหรับกรองในขอบเขตที่มองเห็น |
 | Project members | `GET/POST /api/v1/projects/{id}/members`, `PATCH/DELETE /api/v1/projects/{id}/members/{member_id}` | role 4 ระดับ |
-| Office task backlog | `POST/GET /api/v1/projects/{id}/office-tasks`, `POST /api/v1/projects/{id}/office-tasks/claim`, `POST /api/v1/projects/{id}/office-tasks/expire`, `POST /api/v1/projects/{id}/office-tasks/{task_id}/heartbeat`, `POST /api/v1/projects/{id}/office-tasks/{task_id}/release`, `POST /api/v1/projects/{id}/office-tasks/{task_id}/complete`, `POST /api/v1/projects/{id}/office-tasks/{task_id}/cancel` | Owner/developer ส่งงานด้วย `Idempotency-Key`; สมาชิกอ่าน; worker ที่ผูก project ขอ lease ได้ครั้งละหนึ่ง task; `expire` กวาดได้ไม่เกิน 100 รายการต่อครั้งและเรียกซ้ำได้; heartbeat/release/complete ต้องใช้ generation ปัจจุบัน; `max_attempts` จำกัดจำนวน claim รวมการ release/lease timeout; งานครบ cap จะเป็น `dead_letter`; completion เป็น worker report และ unblocks เมื่อ dependencies ครบ; ไม่มี executor |
+| Office task backlog | `POST/GET /api/v1/projects/{id}/office-tasks`, `POST /api/v1/projects/{id}/office-tasks/claim`, `POST /api/v1/projects/{id}/office-tasks/expire`, `POST /api/v1/projects/{id}/office-tasks/{task_id}/heartbeat`, `POST /api/v1/projects/{id}/office-tasks/{task_id}/release`, `POST /api/v1/projects/{id}/office-tasks/{task_id}/complete`, `POST /api/v1/projects/{id}/office-tasks/{task_id}/cancel` | Owner/developer ส่งงานด้วย `Idempotency-Key`; สมาชิกอ่าน; worker ที่ผูก project ขอ lease ได้ครั้งละหนึ่ง task; `expire` กวาดได้ไม่เกิน 100 รายการต่อครั้งและเรียกซ้ำได้; heartbeat/release/complete ต้องใช้ generation ปัจจุบัน; `max_attempts` จำกัดจำนวน claim รวมการ release/lease timeout; งานครบ cap จะเป็น `dead_letter`; completion เป็น worker report และ unblocks เมื่อ dependencies ครบ; task ที่ตั้ง `human_review_required` ต้องผูก approval ก่อนส่ง review และจะ completed/unblock หลัง independent reviewer accepted; ไม่มี executor |
 | Office worker identity | `POST/GET /api/v1/projects/{id}/office-tasks/worker-credentials`, `POST /api/v1/projects/{id}/office-tasks/worker-credentials/{credential_id}/revoke`, `GET /api/v1/projects/{id}/office-tasks/worker-identity` | Owner ออก token อายุ 60–86400 วินาที เห็นค่าเพียงครั้งเดียว; DB เก็บ hash, identity ผูก project และเพิกถอนได้; ทุก request จำกัด 120 ครั้ง/นาทีต่อ token (ใช้ Redis ร่วมเมื่อกำหนด `NO7_REDIS_URL`, มิฉะนั้นจำกัดต่อ process); คำสั่ง worker ตรวจ project/tenant ยัง active และตรวจ fencing generation; ไม่มี task executor |
-| Office approvals | `GET/POST /api/v1/projects/{id}/approvals`, `POST /api/v1/projects/{id}/approvals/{approval_id}/decision`, `POST /api/v1/projects/{id}/approvals/{approval_id}/cancel`, `POST /api/v1/projects/{id}/approvals/{approval_id}/review`, `POST /api/v1/projects/{id}/approvals/{approval_id}/review-decision`, `PUT/GET /api/v1/projects/{id}/approvals/{approval_id}/artifacts/{kind}` | Owner/developer สร้างคำขอ; owner อิสระเป็นผู้ตัดสินใจเข้าคิว; reviewer role ทำ metadata check และบันทึก accepted/changes_requested ได้ครั้งเดียวหลังตรวจ artifact hash ซ้ำ; changes_requested ปิดคิวรายการนั้น; ไม่มีผลใดอนุญาต shell, merge, deploy หรือเทรด |
+| Office approvals | `GET/POST /api/v1/projects/{id}/approvals`, `POST /api/v1/projects/{id}/approvals/{approval_id}/decision`, `POST /api/v1/projects/{id}/approvals/{approval_id}/cancel`, `POST /api/v1/projects/{id}/approvals/{approval_id}/review`, `POST /api/v1/projects/{id}/approvals/{approval_id}/review-decision`, `PUT/GET /api/v1/projects/{id}/approvals/{approval_id}/artifacts/{kind}` | Owner/developer สร้างคำขอ; optional `manifest.office_task_id` ต้องชี้ task `human_review_required` ใน project เดียวกันและ `task_ref` ต้องตรง UUID; approval ต่อหนึ่ง task; owner อิสระเป็นผู้ตัดสินใจเข้าคิว; reviewer role ทำ metadata check และบันทึก accepted/changes_requested ได้ครั้งเดียวหลังตรวจ artifact hash ซ้ำ; `accepted` ปลด task ที่รอ review; changes_requested ปิดคิวรายการนั้น; ไม่มีผลใดอนุญาต shell, merge, deploy หรือเทรด |
 | Project audit | `GET /api/v1/projects/{id}/audit` | เหมือน tenant audit |
 | Platform (super admin) | `GET /api/v1/platform/tenants` (`?status=`), `GET /api/v1/platform/audit` | `403 super_admin_required` สำหรับคนอื่น |
 
@@ -301,7 +301,7 @@ erDiagram
 | identity | `bearer_token_required`, `invalid_identity_token`, `invalid_identity_subject`, `identity_provider_not_configured`, `identity_provider_unavailable`, `user_not_provisioned`, `verified_email_required`, `too_many_authentication_failures`, `super_admin_required`, `database_not_configured` |
 | tenant | `tenant_not_found`, `tenant_role_insufficient`, `tenant_suspended`, `tenant_membership_exists`, `tenant_member_not_found`, `active_tenant_member_not_found`, `transfer_tenant_owner_before_removal`, `transfer_tenant_owner_before_role_change`, `user_not_found`, `user_not_active` |
 | project | `project_not_found`, `project_role_insufficient`, `project_archived`, `project_membership_exists`, `project_member_not_found`, `project_requires_an_active_owner`, `project_status_transition_not_allowed` |
-| office task | `invalid_idempotency_key`, `office_task_project_scope_mismatch`, `office_task_contract_invalid`, `office_task_expiry_invalid`, `idempotency_scope_conflict`, `office_task_dependency_not_found`, `office_task_dependency_unavailable`, `office_task_dependency_fanout_limit`, `office_task_conflict`, `office_task_not_found`, `office_task_cancel_forbidden`, `office_task_not_cancellable`, `office_task_lease_lost` |
+| office task | `invalid_idempotency_key`, `office_task_project_scope_mismatch`, `office_task_contract_invalid`, `office_task_expiry_invalid`, `idempotency_scope_conflict`, `office_task_dependency_not_found`, `office_task_dependency_unavailable`, `office_task_dependency_fanout_limit`, `office_task_conflict`, `office_task_not_found`, `office_task_cancel_forbidden`, `office_task_not_cancellable`, `office_task_lease_lost`, `office_review_task_link_invalid`, `office_review_task_approval_exists` |
 | office worker | `office_worker_token_invalid`, `office_worker_token_expired`, `office_worker_rate_limited`, `office_worker_credential_not_found` |
 | approvals | `project_repository_required`, `idempotency_scope_conflict`, `approval_not_found`, `self_approval_forbidden`, `approval_fingerprint_changed`, `approval_already_decided`, `approval_expired`, `requester_or_repository_changed`, `cancel_role_insufficient`, `approval_terminal`, `approval_metadata_review_required`, `approval_metadata_review_invalid`, `approval_review_already_decided`, `invalid_limit`, `approval_artifacts_incomplete`, `approval_artifact_invalid`, `artifact_storage_not_configured`, `artifact_storage_not_ready`, `artifact_storage_unavailable`, `artifact_approval_unavailable`, `artifact_content_type_required`, `artifact_manifest_digest_mismatch`, `artifact_size_invalid`, `artifact_digest_mismatch`, `artifact_must_be_text`, `artifact_content_sensitive`, `artifact_path_unsafe`, `artifact_not_found`, `artifact_unavailable`, `artifact_size_changed`, `artifact_digest_changed`, `artifact_not_regular_file`, `invalid_artifact_reference`, `invalid_artifact_kind` |
 | office review | `review_worker_inactive`, `review_approval_not_found`, `review_approval_unavailable`, `review_independent_actor_required`, `review_scope_changed`, `review_authority_revoked`, `review_terminal`, `review_already_leased`, `review_attempts_exhausted`, `review_claim_conflict`, `review_lease_lost`, `review_checkpoint_conflict`, `review_budget_exhausted` |
@@ -668,7 +668,7 @@ docker compose -f infra/compose.yaml --env-file .env exec -T api alembic upgrade
 .venv/bin/python -m alembic upgrade head
 ```
 
-head ปัจจุบัน: `20261129_15_office_review_decision` — ถ้า `alembic heads` ให้มากกว่าหนึ่ง head ให้หยุดและแก้ก่อน อย่ารัน `upgrade` มั่ว
+head ปัจจุบัน: `20261129_16_office_task_review_gate` — ถ้า `alembic heads` ให้มากกว่าหนึ่ง head ให้หยุดและแก้ก่อน อย่ารัน `upgrade` มั่ว
 
 ## 10. โทโพโลยีของ Compose
 
@@ -744,7 +744,7 @@ curl -fsS -H "Authorization: Bearer $TOKEN" "http://127.0.0.1:8000/api/v1/platfo
 python3 -m venv .venv && .venv/bin/pip install -r requirements-dev.lock
 .venv/bin/python -m ruff check apps/api scripts
 .venv/bin/python -m ruff format --check apps/api scripts
-.venv/bin/python -m pytest -q          # 469 tests, 6 skipped without Redis/PostgreSQL
+.venv/bin/python -m pytest -q          # 470 tests, 6 skipped without Redis/PostgreSQL
 .venv/bin/python -m pip check
 
 # dashboard (dependency อยู่ที่ root เพราะเป็น npm workspace)
@@ -826,7 +826,7 @@ flowchart LR
 | --- | --- | --- |
 | lint | `ruff check apps/api scripts` | import/รูปแบบ/ชื่อที่ผิด (รวม E501 100 คอลัมน์ ซึ่งเข้มกับข้อความไทยผสมอังกฤษ) |
 | format | `ruff format --check apps/api scripts` | ไฟล์ที่ไม่ได้ format (บังคับให้ diff ไม่ปนเรื่องจัดหน้า) |
-| unit + integration | `pytest -q` | 469 tests (6 skipped ในเครื่องที่ไม่มี Redis/PostgreSQL; CI มี service ทั้งคู่และเปิด `NO7_TEST_REDIS=1` ให้ชุดเทสต์ที่ต้องใช้ Redis จริงรัน) — รวม migrations บน PostgreSQL 16 จริงใน CI; ตัวเลขในเอกสารถูกตรวจโดย `test_readme_diagrams.py` |
+| unit + integration | `pytest -q` | 470 tests (6 skipped ในเครื่องที่ไม่มี Redis/PostgreSQL; CI มี service ทั้งคู่และเปิด `NO7_TEST_REDIS=1` ให้ชุดเทสต์ที่ต้องใช้ Redis จริงรัน) — รวม migrations บน PostgreSQL 16 จริงใน CI; ตัวเลขในเอกสารถูกตรวจโดย `test_readme_diagrams.py` |
 | surface | `test_route_surface.py` | route ใหม่/หาย หรือ route ที่เผื่อเปิดโดยไม่ต้องยืนยันตัวตน |
 | dependency hygiene | `pip check`, `npm audit --audit-level=moderate` | dependency ขัดกัน/CVE ระดับ moderate ขึ้นไป |
 | dashboard | `npm ci` → `npm run dashboard:test` → `npm run dashboard:build` | ตรรกะที่แตะ token/error code (`node --test`) + type check + bundle |

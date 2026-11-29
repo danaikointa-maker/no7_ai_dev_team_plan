@@ -24,6 +24,7 @@ from test_office_approvals import (
     upload_required_artifacts,
     with_required_artifacts,
 )
+from test_office_tasks import task_request
 from test_projects import project_test_app
 
 
@@ -114,6 +115,95 @@ def test_review_api_is_bounded_readonly_and_no_replay(tmp_path, monkeypatch):
                 assert stored.state == "queued" and stored.review_state == "completed"
                 actions = (await session.scalars(select(AuditLog.action))).all()
                 assert actions.count("office.review.completed") == 1
+
+    asyncio.run(scenario())
+
+
+def test_review_required_task_waits_for_linked_acceptance_before_unblocking(tmp_path, monkeypatch):
+    async def scenario():
+        async with review_app(tmp_path, monkeypatch) as (
+            client,
+            active,
+            owner,
+            developer,
+            reviewer,
+            _factory,
+            path,
+            _unlinked_row,
+            project_id,
+        ):
+            task_url = f"/api/v1/projects/{project_id}/office-tasks"
+            task_body = task_request(str(project_id))
+            task_body["human_review_required"] = True
+            active["id"] = developer.id
+            task = await client.post(
+                task_url,
+                json=task_body,
+                headers={"Idempotency-Key": "review-gated-task-0001"},
+            )
+            assert task.status_code == 201, task.text
+            child = await client.post(
+                task_url,
+                json=task_request(str(project_id), depends_on=[task.json()["id"]]),
+                headers={"Idempotency-Key": "review-gated-child-0001"},
+            )
+            assert child.json()["state"] == "blocked"
+
+            approval_body, artifacts = with_required_artifacts(payload())
+            approval_body["manifest"]["office_task_id"] = task.json()["id"]
+            approval_body["manifest"]["task_ref"] = task.json()["id"]
+            linked_approval = await client.post(path, json=approval_body)
+            assert linked_approval.status_code == 201, linked_approval.text
+            approval = linked_approval.json()
+            duplicate_body = dict(approval_body)
+            duplicate_body["idempotency_key"] = str(uuid4())
+            duplicate = await client.post(path, json=duplicate_body)
+            assert duplicate.status_code == 409
+            assert duplicate.json()["detail"] == "office_review_task_approval_exists"
+            await upload_required_artifacts(client, path, approval, approval_body, artifacts)
+            active["id"] = owner.id
+            queued = await client.post(
+                f"{path}/{approval['id']}/decision",
+                json={"fingerprint": approval["fingerprint"], "decision": "approve"},
+            )
+            assert queued.status_code == 200, queued.text
+
+            worker_credential = await client.post(
+                task_url + "/worker-credentials", json={"name": "review-gate-worker"}
+            )
+            headers = {"X-No7-Office-Worker": worker_credential.json()["token"]}
+            lease = await client.post(task_url + "/claim", json={}, headers=headers)
+            report = await client.post(
+                f"{task_url}/{task.json()['id']}/complete",
+                json={"lease_generation": lease.json()["lease_generation"]},
+                headers=headers,
+            )
+            assert report.status_code == 200, report.text
+            assert report.json()["state"] == "review"
+            assert report.json()["completed_at"] is None
+            assert (await client.get(task_url + "?state=blocked")).json()[0]["id"] == child.json()[
+                "id"
+            ]
+
+            active["id"] = reviewer.id
+            metadata = await client.post(
+                f"{path}/{approval['id']}/review",
+                json={"fingerprint": approval["fingerprint"]},
+            )
+            assert metadata.status_code == 200, metadata.text
+            accepted = await client.post(
+                f"{path}/{approval['id']}/review-decision",
+                json={
+                    "fingerprint": approval["fingerprint"],
+                    "decision": "accepted",
+                    "inspected_artifacts": True,
+                },
+            )
+            assert accepted.status_code == 200, accepted.text
+            completed = await client.get(task_url, params={"state": "completed"})
+            assert [row["id"] for row in completed.json()] == [task.json()["id"]]
+            queued_child = await client.get(task_url, params={"state": "queued"})
+            assert [row["id"] for row in queued_child.json()] == [child.json()["id"]]
 
     asyncio.run(scenario())
 

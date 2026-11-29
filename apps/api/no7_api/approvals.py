@@ -27,6 +27,7 @@ Actor = Annotated[User, Depends(get_current_user)]
 class ApprovalManifest(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
     task_ref: str = Field(pattern=r"^[A-Za-z0-9][A-Za-z0-9._-]{0,79}$")
+    office_task_id: UUID | None = None
     action: Literal["staging.deploy", "service.restart", "database.migrate", "pull_request.merge"]
     environment: Literal["staging", "isolated_worktree"]
     host_ref: Literal["vm100-office-staging", "windows-dev-worktree"]
@@ -116,9 +117,36 @@ async def request_approval(
     project_id: UUID, payload: ApprovalCreate, session: Session, user: Actor
 ):
     project = await authorized(session, project_id, user, {"owner", "developer", "super_admin"})
+    if payload.manifest.office_task_id is not None:
+        from no7_api.models import OfficeTask
+
+        if payload.manifest.task_ref != str(payload.manifest.office_task_id):
+            raise HTTPException(status_code=409, detail="office_review_task_link_invalid")
+        linked_task = await session.scalar(
+            select(OfficeTask).where(
+                OfficeTask.tenant_id == project.tenant_id,
+                OfficeTask.project_id == project_id,
+                OfficeTask.id == payload.manifest.office_task_id,
+            )
+        )
+        if (
+            linked_task is None
+            or linked_task.task_contract.get("human_review_required") is not True
+        ):
+            raise HTTPException(status_code=409, detail="office_review_task_link_invalid")
+        existing_approvals = await session.scalars(
+            select(OfficeApproval).where(OfficeApproval.project_id == project_id)
+        )
+        if any(
+            row.manifest.get("manifest", {}).get("office_task_id")
+            == str(payload.manifest.office_task_id)
+            for row in existing_approvals.all()
+            if isinstance(row.manifest, dict)
+        ):
+            raise HTTPException(status_code=409, detail="office_review_task_approval_exists")
     if not project.repository_url:
         raise HTTPException(status_code=409, detail="project_repository_required")
-    manifest = payload.manifest.model_dump(mode="json")
+    manifest = payload.manifest.model_dump(mode="json", exclude_none=True)
     scope = {
         "tenant_id": str(project.tenant_id),
         "project_id": str(project.id),
@@ -359,6 +387,18 @@ async def decide_review(
             },
         )
     )
+    if payload.decision == "accepted" and row.manifest["manifest"].get("office_task_id"):
+        from no7_api.office_task_reviews import accept_reviewed_office_task
+
+        await accept_reviewed_office_task(
+            session,
+            tenant_id=row.tenant_id,
+            project_id=project_id,
+            task_id=UUID(row.manifest["manifest"]["office_task_id"]),
+            approval_id=row.id,
+            reviewer_id=user.id,
+            accepted_at=decided_at,
+        )
     await session.commit()
     await session.refresh(row)
     return public(row)

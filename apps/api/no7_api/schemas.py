@@ -293,6 +293,7 @@ class OfficeTaskSubmit(BaseModel):
     requested_capabilities: list[str] = Field(max_length=4)
     resource_scope: OfficeTaskResourceScope
     depends_on: list[UUID] = Field(max_length=100)
+    human_review_required: bool = False
     limits: OfficeTaskLimits
     expires_at: datetime
 

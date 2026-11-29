@@ -55,6 +55,7 @@
       "uniqueItems": true,
       "items": {"type": "string", "format": "uuid"}
     },
+    "human_review_required": {"type": "boolean", "default": false},
     "limits": {
       "type": "object",
       "additionalProperties": false,
