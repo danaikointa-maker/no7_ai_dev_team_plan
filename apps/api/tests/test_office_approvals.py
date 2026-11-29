@@ -27,6 +27,30 @@ def payload():
     }
 
 
+def with_required_artifacts(body):
+    artifacts = {
+        "patch": b"diff --git a/docs/guide.md b/docs/guide.md\n+safe change\n",
+        "evidence": b"Focused tests passed.\n",
+        "rollback": b"Revert the reviewed patch commit.\n",
+    }
+    for kind, content in artifacts.items():
+        body["manifest"][kind + "_sha256"] = sha256(content).hexdigest()
+    return body, artifacts
+
+
+async def upload_required_artifacts(client, path, row, body, artifacts):
+    for kind, content in artifacts.items():
+        response = await client.put(
+            f"{path}/{row['id']}/artifacts/{kind}",
+            content=content,
+            headers={
+                "X-Artifact-SHA256": body["manifest"][kind + "_sha256"],
+                "Content-Type": "application/octet-stream",
+            },
+        )
+        assert response.status_code == 200, response.text
+
+
 async def setup(client, factory, user_b, tenant_id):
     created = await client.post(
         "/api/v1/projects",
@@ -52,12 +76,12 @@ async def setup(client, factory, user_b, tenant_id):
     return f"/api/v1/projects/{project_id}/approvals"
 
 
-def test_request_approve_queue_replay_and_persistence():
+def test_request_approve_queue_replay_and_persistence(tmp_path, monkeypatch):
     async def scenario():
         async with project_test_app() as (client, active, owner, dev, factory, tenant_id):
             path = await setup(client, factory, dev, tenant_id)
             active["id"] = dev.id
-            body = payload()
+            body, artifacts = with_required_artifacts(payload())
             first = await client.post(path, json=body)
             assert first.status_code == 201, first.text
             row = first.json()
@@ -67,6 +91,15 @@ def test_request_approve_queue_replay_and_persistence():
             assert (await client.post(path, json=body)).status_code == 409
             active["id"] = owner.id
             decision = {"fingerprint": row["fingerprint"], "decision": "approve"}
+            monkeypatch.setattr(
+                approvals,
+                "get_settings",
+                lambda: type("Settings", (), {"artifact_root": str(tmp_path)})(),
+            )
+            incomplete = await client.post(f"{path}/{row['id']}/decision", json=decision)
+            assert incomplete.status_code == 409
+            assert incomplete.json()["detail"] == "approval_artifacts_incomplete"
+            await upload_required_artifacts(client, path, row, body, artifacts)
             approved = await client.post(f"{path}/{row['id']}/decision", json=decision)
             assert approved.status_code == 200, approved.text
             assert approved.json()["state"] == "queued"
@@ -171,6 +204,39 @@ def test_artifact_storage_fails_closed_when_not_configured(tmp_path, monkeypatch
     asyncio.run(scenario())
 
 
+def test_approval_refuses_a_corrupted_manifest_artifact(tmp_path, monkeypatch):
+    async def scenario():
+        async with project_test_app() as (client, active, owner, dev, factory, tenant_id):
+            path = await setup(client, factory, dev, tenant_id)
+            body, artifacts = with_required_artifacts(payload())
+            active["id"] = dev.id
+            row = (await client.post(path, json=body)).json()
+            monkeypatch.setattr(
+                approvals,
+                "get_settings",
+                lambda: type("Settings", (), {"artifact_root": str(tmp_path)})(),
+            )
+            await upload_required_artifacts(client, path, row, body, artifacts)
+            project_id = path.split("/")[4]
+            stored_patch = (
+                tmp_path / project_id / row["id"] / "patch" / body["manifest"]["patch_sha256"]
+            )
+            stored_patch.write_bytes(b"changed after upload")
+
+            active["id"] = owner.id
+            response = await client.post(
+                f"{path}/{row['id']}/decision",
+                json={"fingerprint": row["fingerprint"], "decision": "approve"},
+            )
+            assert response.status_code == 409
+            assert response.json()["detail"] == "approval_artifact_invalid"
+            async with factory() as session:
+                stored = await session.get(OfficeApproval, UUID(row["id"]))
+                assert stored.state == "pending"
+
+    asyncio.run(scenario())
+
+
 @pytest.mark.parametrize(
     "mode",
     [
@@ -251,13 +317,20 @@ def test_approval_failure_boundaries(mode, monkeypatch):
     asyncio.run(scenario())
 
 
-def test_cancel_queue_and_cross_project_read_isolation():
+def test_cancel_queue_and_cross_project_read_isolation(tmp_path, monkeypatch):
     async def scenario():
         async with project_test_app() as (client, active, owner, dev, factory, tenant_id):
             path = await setup(client, factory, dev, tenant_id)
             active["id"] = dev.id
-            row = (await client.post(path, json=payload())).json()
+            body, artifacts = with_required_artifacts(payload())
+            row = (await client.post(path, json=body)).json()
             active["id"] = owner.id
+            monkeypatch.setattr(
+                approvals,
+                "get_settings",
+                lambda: type("Settings", (), {"artifact_root": str(tmp_path)})(),
+            )
+            await upload_required_artifacts(client, path, row, body, artifacts)
             await client.post(
                 f"{path}/{row['id']}/decision",
                 json={"decision": "approve", "fingerprint": row["fingerprint"]},

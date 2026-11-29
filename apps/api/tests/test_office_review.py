@@ -18,12 +18,17 @@ from no7_api.models import (
 )
 from no7_api.office_review import checkpoint_review, claim_review
 from sqlalchemy import select
-from test_office_approvals import payload, setup
+from test_office_approvals import (
+    payload,
+    setup,
+    upload_required_artifacts,
+    with_required_artifacts,
+)
 from test_projects import project_test_app
 
 
 @asynccontextmanager
-async def review_app():
+async def review_app(tmp_path, monkeypatch):
     async with project_test_app() as (client, active, owner, developer, factory, tenant_id):
         path = await setup(client, factory, developer, tenant_id)
         project_id = UUID(path.split("/")[4])
@@ -40,9 +45,15 @@ async def review_app():
             )
             await session.commit()
         active["id"] = developer.id
-        body = payload()
+        body, artifacts = with_required_artifacts(payload())
         body["manifest"]["paths"] = ["docs/a.md", "docs/b.md"]
         row = (await client.post(path, json=body)).json()
+        monkeypatch.setattr(
+            approvals,
+            "get_settings",
+            lambda: type("Settings", (), {"artifact_root": str(tmp_path)})(),
+        )
+        await upload_required_artifacts(client, path, row, body, artifacts)
         active["id"] = owner.id
         assert (
             await client.post(
@@ -62,9 +73,19 @@ def args(row, project_id, reviewer):
     )
 
 
-def test_review_api_is_bounded_readonly_and_no_replay():
+def test_review_api_is_bounded_readonly_and_no_replay(tmp_path, monkeypatch):
     async def scenario():
-        async with review_app() as (client, active, _, _, reviewer, factory, path, row, _):
+        async with review_app(tmp_path, monkeypatch) as (
+            client,
+            active,
+            _,
+            _,
+            reviewer,
+            factory,
+            path,
+            row,
+            _,
+        ):
             active["id"] = reviewer.id
             result = await client.post(
                 f"{path}/{row['id']}/review", json={"fingerprint": row["fingerprint"]}
@@ -97,9 +118,19 @@ def test_review_api_is_bounded_readonly_and_no_replay():
     asyncio.run(scenario())
 
 
-def test_restart_resume_lease_fencing_and_checkpoint_order(monkeypatch):
+def test_restart_resume_lease_fencing_and_checkpoint_order(tmp_path, monkeypatch):
     async def scenario():
-        async with review_app() as (_, _, _, _, reviewer, factory, _, row, project_id):
+        async with review_app(tmp_path, monkeypatch) as (
+            _,
+            _,
+            _,
+            _,
+            reviewer,
+            factory,
+            _,
+            row,
+            project_id,
+        ):
             values = args(row, project_id, reviewer)
             async with factory() as session:
                 first = await claim_review(session, **values)
@@ -139,9 +170,19 @@ def test_restart_resume_lease_fencing_and_checkpoint_order(monkeypatch):
         "wrong_fingerprint",
     ],
 )
-def test_authority_and_scope_rechecked_at_checkpoint(mode, monkeypatch):
+def test_authority_and_scope_rechecked_at_checkpoint(mode, monkeypatch, tmp_path):
     async def scenario():
-        async with review_app() as (_, _, owner, developer, reviewer, factory, _, row, project_id):
+        async with review_app(tmp_path, monkeypatch) as (
+            _,
+            _,
+            owner,
+            developer,
+            reviewer,
+            factory,
+            _,
+            row,
+            project_id,
+        ):
             async with factory() as session:
                 lease = await claim_review(session, **args(row, project_id, reviewer))
             async with factory() as session:
@@ -186,9 +227,19 @@ def test_authority_and_scope_rechecked_at_checkpoint(mode, monkeypatch):
     asyncio.run(scenario())
 
 
-def test_attempt_cap_and_role_separation(monkeypatch):
+def test_attempt_cap_and_role_separation(tmp_path, monkeypatch):
     async def scenario():
-        async with review_app() as (_, _, owner, _, reviewer, factory, _, row, project_id):
+        async with review_app(tmp_path, monkeypatch) as (
+            _,
+            _,
+            owner,
+            _,
+            reviewer,
+            factory,
+            _,
+            row,
+            project_id,
+        ):
             async with factory() as session:
                 with pytest.raises(HTTPException):
                     await claim_review(session, **args(row, project_id, owner))
@@ -271,9 +322,9 @@ def test_review_migration_persists_checkpoint_and_guards_rollback(tmp_path):
 
 
 @pytest.mark.parametrize("mode", ["owner", "developer", "forged_worker", "pending"])
-def test_review_endpoint_rejects_elevation_and_unapproved_jobs(mode):
+def test_review_endpoint_rejects_elevation_and_unapproved_jobs(mode, tmp_path, monkeypatch):
     async def scenario():
-        async with review_app() as (
+        async with review_app(tmp_path, monkeypatch) as (
             client,
             active,
             owner,

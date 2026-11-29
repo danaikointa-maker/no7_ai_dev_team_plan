@@ -218,6 +218,8 @@ async def decide(
         or project.repository_url != row.manifest["repository_url"]
     ):
         raise HTTPException(status_code=409, detail="requester_or_repository_changed")
+    if payload.decision == "approve":
+        verify_required_artifacts(row, project_id)
     # The request becomes the durable queue record in the same transaction as audit.
     # Conditional update prevents replay even where SELECT FOR UPDATE is unavailable.
     new_state = "queued" if payload.decision == "approve" else "rejected"
@@ -303,6 +305,30 @@ def artifact_store() -> ImmutableArtifactStore:
         return ImmutableArtifactStore(root)
     except ArtifactStoreError as exc:
         raise HTTPException(status_code=503, detail="artifact_storage_not_ready") from exc
+
+
+def verify_required_artifacts(row: OfficeApproval, project_id: UUID) -> None:
+    """Require every manifest-bound artifact to be present and digest-valid before queueing."""
+    store = artifact_store()
+    manifest = row.manifest.get("manifest", {})
+    for kind, digest_field in ARTIFACT_DIGEST_FIELDS.items():
+        try:
+            store.read_digest(
+                project_id=project_id,
+                approval_id=row.id,
+                kind=kind,
+                expected_sha256=manifest.get(digest_field),
+            )
+        except ArtifactStoreError as exc:
+            if str(exc) == "artifact_not_found":
+                raise HTTPException(
+                    status_code=409, detail="approval_artifacts_incomplete"
+                ) from exc
+            if str(exc) == "artifact_unavailable":
+                raise HTTPException(status_code=503, detail="artifact_storage_unavailable") from exc
+            raise HTTPException(status_code=409, detail="approval_artifact_invalid") from exc
+        except OSError as exc:
+            raise HTTPException(status_code=503, detail="artifact_storage_unavailable") from exc
 
 
 async def scoped_approval(session: AsyncSession, project_id: UUID, approval_id: UUID):

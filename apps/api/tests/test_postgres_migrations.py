@@ -11,7 +11,7 @@ from alembic import command
 from alembic.config import Config
 from fastapi import Request
 from httpx import ASGITransport, AsyncClient
-from no7_api import main
+from no7_api import approvals, main
 from no7_api.auth import get_current_user
 from no7_api.database import database_url, get_db_session
 from no7_api.models import AuditLog, OfficeTask, ProjectMembership, TenantMembership, User
@@ -63,7 +63,11 @@ async def verify_postgres_api_scope_and_concurrency(
 
             # PostgreSQL row locks must serialize duplicate requests/approval clicks.
             from no7_api.models import OfficeApproval
-            from test_office_approvals import payload
+            from test_office_approvals import (
+                payload,
+                upload_required_artifacts,
+                with_required_artifacts,
+            )
 
             configured = await client.patch(
                 f"/api/v1/projects/{project_id}",
@@ -71,7 +75,7 @@ async def verify_postgres_api_scope_and_concurrency(
             )
             assert configured.status_code == 200
             inbox = f"/api/v1/projects/{project_id}/approvals"
-            request_body = payload()
+            request_body, artifacts = with_required_artifacts(payload())
             requests = await asyncio.gather(
                 *[
                     client.post(inbox, json=request_body, headers={"x-test-user": str(member_id)})
@@ -81,6 +85,7 @@ async def verify_postgres_api_scope_and_concurrency(
             assert [response.status_code for response in requests] == [201, 201]
             approval = requests[0].json()
             assert requests[1].json()["id"] == approval["id"]
+            await upload_required_artifacts(client, inbox, approval, request_body, artifacts)
             decisions = await asyncio.gather(
                 *[
                     client.post(
@@ -414,7 +419,7 @@ async def verify_postgres_office_claim_fencing(tenant_id, super_admin_id) -> Non
         await engine.dispose()
 
 
-def test_postgres_migration_backfills_tenant_scope(monkeypatch) -> None:
+def test_postgres_migration_backfills_tenant_scope(monkeypatch, tmp_path) -> None:
     if os.getenv("NO7_TEST_POSTGRES") != "1":
         pytest.skip("set NO7_TEST_POSTGRES=1 to run the disposable PostgreSQL migration test")
 
@@ -627,6 +632,12 @@ def test_postgres_migration_backfills_tenant_scope(monkeypatch) -> None:
             await connection.close()
 
     from no7_api import office_tasks
+
+    monkeypatch.setattr(
+        approvals,
+        "get_settings",
+        lambda: type("Settings", (), {"artifact_root": str(tmp_path)})(),
+    )
 
     monkeypatch.setattr(office_tasks, "MAX_TASK_DEPENDENTS", 1)
     tenant_id = asyncio.run(verify())
