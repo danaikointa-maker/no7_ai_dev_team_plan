@@ -59,10 +59,13 @@ office_worker_header = APIKeyHeader(
 MAX_TASK_LIFETIME = timedelta(days=7)
 MAX_TASK_DEPENDENTS = 100
 EXPIRY_SWEEP_BATCH_SIZE = 100
+OFFICE_TASK_EVENT_VERSION = 1
 
 
 def _audit(actor: User, project: Project, action: str, details: dict) -> AuditLog:
     is_task = "task_id" in details
+    if is_task:
+        details = {**details, "event_version": OFFICE_TASK_EVENT_VERSION}
     return AuditLog(
         actor_user_id=actor.id,
         tenant_id=project.tenant_id,
@@ -336,6 +339,7 @@ async def claim_office_task(
                 details=sanitize_audit_details(
                     attach_request_id(
                         {
+                            "event_version": OFFICE_TASK_EVENT_VERSION,
                             "task_id": str(task.id),
                             "reason": "attempts_exhausted",
                             "attempt_count": task.attempt_count,
@@ -366,6 +370,7 @@ async def claim_office_task(
             details=sanitize_audit_details(
                 attach_request_id(
                     {
+                        "event_version": OFFICE_TASK_EVENT_VERSION,
                         "task_id": str(task.id),
                         "worker_credential_id": str(worker.id),
                         "lease_generation": task.lease_generation,
@@ -475,6 +480,7 @@ async def release_office_task_lease(
             details=sanitize_audit_details(
                 attach_request_id(
                     {
+                        "event_version": OFFICE_TASK_EVENT_VERSION,
                         "task_id": str(task.id),
                         "worker_credential_id": str(worker.id),
                         "lease_generation": task.lease_generation,
@@ -496,6 +502,7 @@ async def release_office_task_lease(
                 details=sanitize_audit_details(
                     attach_request_id(
                         {
+                            "event_version": OFFICE_TASK_EVENT_VERSION,
                             "task_id": str(task.id),
                             "reason": "attempts_exhausted",
                             "attempt_count": task.attempt_count,
@@ -557,6 +564,7 @@ async def complete_office_task(
             details=sanitize_audit_details(
                 attach_request_id(
                     {
+                        "event_version": OFFICE_TASK_EVENT_VERSION,
                         "task_id": str(task.id),
                         "worker_credential_id": str(worker.id),
                         "accepted_lease_generation": payload.lease_generation,
@@ -616,7 +624,11 @@ async def complete_office_task(
                 resource_id=str(dependent.id),
                 details=sanitize_audit_details(
                     attach_request_id(
-                        {"task_id": str(dependent.id), "dependency_task_id": str(task.id)}
+                        {
+                            "event_version": OFFICE_TASK_EVENT_VERSION,
+                            "task_id": str(dependent.id),
+                            "dependency_task_id": str(task.id),
+                        }
                     )
                 ),
             )
@@ -665,6 +677,7 @@ async def expire_office_tasks(
                 details=sanitize_audit_details(
                     attach_request_id(
                         {
+                            "event_version": OFFICE_TASK_EVENT_VERSION,
                             "task_id": str(task.id),
                             "previous_state": prior_state,
                             "lease_generation": task.lease_generation,

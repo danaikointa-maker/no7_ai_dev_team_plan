@@ -19,6 +19,11 @@ def task_request(project_id: str, *, depends_on: list[str] | None = None) -> dic
     return payload
 
 
+def assert_versioned_task_events(rows) -> None:
+    assert rows
+    assert all(row.get("event_version") == 1 for row in rows)
+
+
 def test_office_task_create_list_cancel_and_audit() -> None:
     async def scenario():
         async with project_test_app() as (client, _active, _user_a, _user_b, factory, tenant_id):
@@ -57,6 +62,13 @@ def test_office_task_create_list_cancel_and_audit() -> None:
                     )
                 )
                 assert actions == {"office.task_queued", "office.task_cancelled"}
+                assert_versioned_task_events(
+                    list(
+                        await session.scalars(
+                            select(AuditLog.details).where(AuditLog.resource_type == "office_task")
+                        )
+                    )
+                )
 
     asyncio.run(scenario())
 
@@ -290,6 +302,13 @@ def test_fenced_completion_unblocks_only_after_all_dependencies_report_complete(
                 actions = set(await session.scalars(select(AuditLog.action)))
                 assert "office.task_completion_reported" in actions
                 assert "office.task_unblocked" in actions
+                assert_versioned_task_events(
+                    list(
+                        await session.scalars(
+                            select(AuditLog.details).where(AuditLog.resource_type == "office_task")
+                        )
+                    )
+                )
 
     asyncio.run(scenario())
 
@@ -506,7 +525,14 @@ def test_office_worker_claims_one_task_and_expired_lease_gets_new_fence() -> Non
                         select(AuditLog.action).where(AuditLog.action == "office.task_claimed")
                     )
                 )
-            assert actions == {"office.task_claimed"}
+                assert actions == {"office.task_claimed"}
+                assert_versioned_task_events(
+                    list(
+                        await session.scalars(
+                            select(AuditLog.details).where(AuditLog.action == "office.task_claimed")
+                        )
+                    )
+                )
 
             released = await client.post(
                 f"{task_url}/{lease['id']}/release",
@@ -591,7 +617,16 @@ def test_office_task_attempt_cap_dead_letters_expired_and_released_leases() -> N
                         )
                     )
                 )
-            assert actions == {"office.task_dead_lettered"}
+                assert actions == {"office.task_dead_lettered"}
+                assert_versioned_task_events(
+                    list(
+                        await session.scalars(
+                            select(AuditLog.details).where(
+                                AuditLog.action == "office.task_dead_lettered"
+                            )
+                        )
+                    )
+                )
 
     asyncio.run(scenario())
 
@@ -655,6 +690,13 @@ def test_office_task_expiry_sweeper_expires_a_bounded_project_batch_and_fences_l
                         select(func.count()).where(AuditLog.action == "office.task_expired")
                     )
                     == 2
+                )
+                assert_versioned_task_events(
+                    list(
+                        await session.scalars(
+                            select(AuditLog.details).where(AuditLog.action == "office.task_expired")
+                        )
+                    )
                 )
 
     asyncio.run(scenario())

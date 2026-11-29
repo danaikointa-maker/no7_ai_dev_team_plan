@@ -81,6 +81,12 @@ Next P3 work: add the escaped diff viewer and require verified patch/evidence/ro
 - A timeout or malformed response stops without replay because the original request may have committed. The next scheduled invocation can safely check for remaining expiry work. Output and errors omit credentials.
 - Unit coverage checks exact project scope, one-request behavior, HTTPS and loopback policy, invalid responses, non-success status and ambiguous timeout. Windows local run: **15 passed**. Real endpoint/credential injection and scheduled operation remain **NOT TESTED**.
 
+### Office task audit event version — 2026-11-29
+
+- Added `details.event_version=1` to newly written task lifecycle audit events while reusing the existing `audit_logs` records; no table or migration was added.
+- Event `action` names and payload fields remain intact. Historical task audit rows are immutable; a missing `event_version` is interpreted as legacy v0 and is not backfilled.
+- Regression assertions cover human queue/cancel, worker claim/completion/unblock, release/dead-letter and expiry audit records. These version fields describe the event payload contract only; they do not certify that worker-reported execution or code quality was verified.
+
 ### P3-02 completion report and dependency release — 2026-11-29
 
 - Added migration `20261128_12`: task completion timestamp, `completed` state and normalized same-project dependency edges. Existing `depends_on` arrays are copied into the edge table during PostgreSQL migration. Downgrade refuses while any completion report or edge remains.
