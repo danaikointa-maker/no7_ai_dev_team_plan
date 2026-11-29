@@ -71,6 +71,13 @@ until the new secret has been safely installed. Keep the credential ID, issue/re
 operator identity in the audit trail, but never copy the token into the change record. This procedure
 does not provide mTLS or a transport certificate; that acceptance is still open.
 
+Worker credentials are limited to **120 requests per 60-second window each**. Configure
+`NO7_REDIS_URL` on every API instance to share the counter; without Redis, the API uses a bounded
+per-process counter, so the effective budget can multiply across instances. The worker receives
+HTTP `429 office_worker_rate_limited` with `Retry-After` when the budget is exhausted; client
+polling should wait for that header instead of retrying rapidly. This limit and Redis behavior have
+unit/API coverage, but target VM100 multi-instance behavior remains NOT TESTED.
+
 ## 1. Bounded Office metadata review
 
 The review client checks manifest consistency only. It does not read repository files, run tests, call an

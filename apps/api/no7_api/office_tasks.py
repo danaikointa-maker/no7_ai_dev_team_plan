@@ -5,6 +5,7 @@ from __future__ import annotations
 import hashlib
 import hmac
 import json
+import math
 import re
 import secrets
 from datetime import UTC, datetime, timedelta
@@ -33,6 +34,12 @@ from no7_api.models import (
 )
 from no7_api.pagination import DEFAULT_PAGE_SIZE, PageLimit, PageOffset
 from no7_api.policy import project_role
+from no7_api.rate_limit import (
+    FixedWindowRequestLimiter,
+    RedisRequestLimiter,
+    RequestLimiterProtocol,
+    build_office_worker_limiter,
+)
 from no7_api.redaction import attach_request_id, sanitize_audit_details
 from no7_api.schemas import (
     OfficeTaskClaimRequest,
@@ -49,6 +56,7 @@ from no7_api.schemas import (
     OfficeWorkerCredentialSummary,
     OfficeWorkerIdentityRead,
 )
+from no7_api.settings import get_settings
 
 router = APIRouter(prefix="/api/v1/projects/{project_id}/office-tasks", tags=["office-tasks"])
 IDEMPOTENCY_KEY_PATTERN = re.compile(r"\A[A-Za-z0-9._:-]{16,128}\Z")
@@ -60,6 +68,20 @@ MAX_TASK_LIFETIME = timedelta(days=7)
 MAX_TASK_DEPENDENTS = 100
 EXPIRY_SWEEP_BATCH_SIZE = 100
 OFFICE_TASK_EVENT_VERSION = 1
+OFFICE_WORKER_REQUEST_LIMITER: RequestLimiterProtocol = FixedWindowRequestLimiter()
+
+
+def install_office_worker_limiter(settings=None) -> RequestLimiterProtocol:
+    """Select shared Redis limits when configured, otherwise bounded per-process limits."""
+    global OFFICE_WORKER_REQUEST_LIMITER
+    OFFICE_WORKER_REQUEST_LIMITER = build_office_worker_limiter(settings or get_settings())
+    return OFFICE_WORKER_REQUEST_LIMITER
+
+
+def office_worker_limiter_backend() -> str:
+    return (
+        "redis" if isinstance(OFFICE_WORKER_REQUEST_LIMITER, RedisRequestLimiter) else "in_process"
+    )
 
 
 def _audit(actor: User, project: Project, action: str, details: dict) -> AuditLog:
@@ -146,6 +168,13 @@ async def require_office_worker(
     expires_at = _as_utc(credential.expires_at)
     if expires_at <= datetime.now(UTC):
         raise HTTPException(status_code=401, detail="office_worker_token_expired")
+    retry_after = OFFICE_WORKER_REQUEST_LIMITER.consume(str(credential.id))
+    if retry_after is not None:
+        raise HTTPException(
+            status_code=429,
+            detail="office_worker_rate_limited",
+            headers={"Retry-After": str(max(1, math.ceil(retry_after)))},
+        )
     credential.last_used_at = utc_now()
     await session.commit()
     return credential
@@ -154,11 +183,28 @@ async def require_office_worker(
 async def _lock_active_worker(
     session: AsyncSession, project_id: UUID, credential_id: UUID
 ) -> OfficeWorkerCredential:
+    # Match the project -> tenant -> credential lock order used by owner-side scope mutations.
+    # A suspended tenant or archived project must stop already-issued service identities too.
+    project = await session.scalar(
+        select(Project).where(Project.id == project_id).with_for_update()
+    )
+    if project is None:
+        raise HTTPException(status_code=401, detail="office_worker_token_invalid")
+    tenant = await session.scalar(
+        select(Tenant).where(Tenant.id == project.tenant_id).with_for_update()
+    )
+    if tenant is None:
+        raise HTTPException(status_code=401, detail="office_worker_token_invalid")
+    if tenant.status != "active":
+        raise HTTPException(status_code=409, detail="tenant_suspended")
+    if project.status == "archived":
+        raise HTTPException(status_code=409, detail="project_archived")
     credential = await session.scalar(
         select(OfficeWorkerCredential)
         .where(
             OfficeWorkerCredential.id == credential_id,
             OfficeWorkerCredential.project_id == project_id,
+            OfficeWorkerCredential.tenant_id == tenant.id,
         )
         .with_for_update()
     )

@@ -4,10 +4,16 @@ import logging
 
 import pytest
 from no7_api.rate_limit import (
+    DEFAULT_OFFICE_WORKER_REQUESTS,
+    DEFAULT_OFFICE_WORKER_WINDOW_SECONDS,
+    OFFICE_WORKER_REDIS_KEY_PREFIX,
     REDIS_KEY_PREFIX,
     FailureLimiter,
+    FixedWindowRequestLimiter,
     RedisFailureLimiter,
+    RedisRequestLimiter,
     build_failure_limiter,
+    build_office_worker_limiter,
 )
 from no7_api.settings import Settings
 
@@ -58,6 +64,14 @@ class FakeRedis:
         self.expires.pop(key, None)
         return 1 if existed else 0
 
+    def eval(self, _script: str, _numkeys: int, key: str, seconds: int, limit: int) -> int:
+        self.calls.append(("eval", key))
+        count = self.values.get(key, 0) + 1
+        self.values[key] = count
+        if count == 1:
+            self.expires[key] = float(seconds)
+        return max(int(self.expires.get(key, 1)), 1) if count > limit else 0
+
 
 class BrokenRedis:
     """Every command fails, the way an unreachable Redis does through the driver."""
@@ -69,7 +83,7 @@ class BrokenRedis:
         self.calls += 1
         raise ConnectionError("redis is not reachable")
 
-    get = incr = expire = ttl = delete = _fail
+    get = incr = expire = ttl = delete = eval = _fail
 
 
 def build(client, clock, **kwargs) -> RedisFailureLimiter:
@@ -181,3 +195,51 @@ def test_build_picks_redis_only_when_a_url_is_configured() -> None:
     assert isinstance(configured, RedisFailureLimiter)
     # Building the client must not connect, otherwise a wrong URL would stop startup.
     configured._client.close()
+
+
+def test_office_worker_request_budget_is_per_credential_and_expires() -> None:
+    clock = FakeClock()
+    limiter = FixedWindowRequestLimiter(max_requests=2, window_seconds=15, clock=clock)
+    assert limiter.consume("credential-a") is None
+    assert limiter.consume("credential-a") is None
+    assert limiter.consume("credential-a") == 15
+    assert limiter.consume("credential-b") is None
+    clock.advance(15)
+    assert limiter.consume("credential-a") is None
+
+
+def test_redis_office_worker_budget_hashes_credentials_and_uses_bounded_fallback(limiter_log):
+    clock = FakeClock()
+    client = FakeRedis()
+    local = FixedWindowRequestLimiter(max_requests=1, window_seconds=30, clock=clock)
+    limiter = RedisRequestLimiter(
+        client, max_requests=1, window_seconds=30, clock=clock, fallback=local
+    )
+    assert limiter.consume("secret-worker-id") is None
+    assert limiter.consume("secret-worker-id") == 30
+    key = client.calls[0][1]
+    assert key.startswith(OFFICE_WORKER_REDIS_KEY_PREFIX)
+    assert "secret-worker-id" not in key
+    assert limiter.redis_key("another-id") != key
+
+    broken = RedisRequestLimiter(
+        BrokenRedis(),
+        max_requests=1,
+        window_seconds=30,
+        clock=clock,
+        fallback=FixedWindowRequestLimiter(max_requests=1, window_seconds=30, clock=clock),
+    )
+    assert broken.consume("fallback") is None
+    assert broken.consume("fallback") == 30
+
+
+def test_office_worker_limiter_builder_uses_shared_redis_only_when_configured():
+    from no7_api.settings import Settings
+
+    local = build_office_worker_limiter(Settings(redis_url=None))
+    assert isinstance(local, FixedWindowRequestLimiter)
+    assert local.max_requests == DEFAULT_OFFICE_WORKER_REQUESTS
+    assert local.window_seconds == DEFAULT_OFFICE_WORKER_WINDOW_SECONDS
+    shared = build_office_worker_limiter(Settings(redis_url="redis://127.0.0.1:6379/0"))
+    assert isinstance(shared, RedisRequestLimiter)
+    shared._client.close()

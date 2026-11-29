@@ -24,8 +24,11 @@ DEFAULT_MAX_FAILURES = 20
 DEFAULT_WINDOW_SECONDS = 60.0
 DEFAULT_MAX_KEYS = 10_000
 REDIS_KEY_PREFIX = "no7:authfail:"
+OFFICE_WORKER_REDIS_KEY_PREFIX = "no7:office-worker:"
 FALLBACK_LOG_INTERVAL_SECONDS = 60.0
 REDIS_SOCKET_TIMEOUT_SECONDS = 1.5
+DEFAULT_OFFICE_WORKER_REQUESTS = 120
+DEFAULT_OFFICE_WORKER_WINDOW_SECONDS = 60.0
 
 limiter_logger = logging.getLogger("no7_api.rate_limit")
 
@@ -36,6 +39,10 @@ class FailureLimiterProtocol(Protocol):
     def record_failure(self, key: str) -> None: ...
 
     def record_success(self, key: str) -> None: ...
+
+
+class RequestLimiterProtocol(Protocol):
+    def consume(self, key: str) -> float | None: ...
 
 
 class FailureLimiter:
@@ -184,6 +191,128 @@ class RedisFailureLimiter:
                 type(error).__name__,
                 extra={"limiter_backend": "in_process"},
             )
+
+
+class FixedWindowRequestLimiter:
+    """Bounded in-process request budget; suitable as fallback or for a single API process."""
+
+    def __init__(
+        self,
+        *,
+        max_requests: int = DEFAULT_OFFICE_WORKER_REQUESTS,
+        window_seconds: float = DEFAULT_OFFICE_WORKER_WINDOW_SECONDS,
+        max_keys: int = DEFAULT_MAX_KEYS,
+        clock: Callable[[], float] = time.monotonic,
+    ) -> None:
+        if max_requests < 1 or window_seconds <= 0 or max_keys < 1:
+            raise ValueError("request limiter settings must be positive")
+        self.max_requests = max_requests
+        self.window_seconds = window_seconds
+        self.max_keys = max_keys
+        self._clock = clock
+        self._entries: OrderedDict[str, tuple[float, int]] = OrderedDict()
+
+    def consume(self, key: str) -> float | None:
+        now = self._clock()
+        started, count = self._entries.get(key, (now, 0))
+        if now - started >= self.window_seconds:
+            started, count = now, 0
+        count = min(count + 1, self.max_requests + 1)
+        self._entries[key] = (started, count)
+        self._entries.move_to_end(key)
+        self._trim(now)
+        if count <= self.max_requests:
+            return None
+        return max(0.001, round(self.window_seconds - (now - started), 3))
+
+    def forget_all(self) -> None:
+        self._entries.clear()
+
+    def _trim(self, now: float) -> None:
+        if len(self._entries) <= self.max_keys:
+            return
+        for key, (started, _) in list(self._entries.items()):
+            if now - started >= self.window_seconds:
+                self._entries.pop(key, None)
+        while len(self._entries) > self.max_keys:
+            self._entries.popitem(last=False)
+
+
+class RedisRequestLimiter:
+    """Shared fixed-window request budget with a bounded local fallback."""
+
+    _CONSUME_SCRIPT = """
+    local count = redis.call('INCR', KEYS[1])
+    if count == 1 then redis.call('EXPIRE', KEYS[1], ARGV[1]) end
+    local ttl = redis.call('TTL', KEYS[1])
+    if count > tonumber(ARGV[2]) then return math.max(ttl, 1) end
+    return 0
+    """
+
+    def __init__(
+        self,
+        client: Any,
+        *,
+        max_requests: int = DEFAULT_OFFICE_WORKER_REQUESTS,
+        window_seconds: float = DEFAULT_OFFICE_WORKER_WINDOW_SECONDS,
+        clock: Callable[[], float] = time.monotonic,
+        fallback: FixedWindowRequestLimiter | None = None,
+        logger: logging.Logger = limiter_logger,
+    ) -> None:
+        if max_requests < 1 or window_seconds <= 0:
+            raise ValueError("request limiter settings must be positive")
+        self._client = client
+        self.max_requests = max_requests
+        self.window_seconds = window_seconds
+        self._clock = clock
+        self._fallback = fallback or FixedWindowRequestLimiter(
+            max_requests=max_requests, window_seconds=window_seconds, clock=clock
+        )
+        self._logger = logger
+        self._last_fallback_log = float("-inf")
+
+    @staticmethod
+    def redis_key(key: str) -> str:
+        digest = hashlib.sha256(key.encode("utf-8", errors="replace")).hexdigest()[:40]
+        return f"{OFFICE_WORKER_REDIS_KEY_PREFIX}{digest}"
+
+    def consume(self, key: str) -> float | None:
+        cache_key = self.redis_key(key)
+        try:
+            retry_after = float(
+                self._client.eval(
+                    self._CONSUME_SCRIPT,
+                    1,
+                    cache_key,
+                    max(1, math.ceil(self.window_seconds)),
+                    self.max_requests,
+                )
+            )
+            return round(retry_after, 3) if retry_after > 0 else None
+        except Exception as error:  # noqa: BLE001 - redis outage retains bounded local controls
+            now = self._clock()
+            if now - self._last_fallback_log >= FALLBACK_LOG_INTERVAL_SECONDS:
+                self._last_fallback_log = now
+                self._logger.warning(
+                    "office_worker_limiter_fallback_backend=in_process error=%s",
+                    type(error).__name__,
+                )
+            return self._fallback.consume(key)
+
+
+def build_office_worker_limiter(settings: Any) -> RequestLimiterProtocol:
+    """Share per-worker request budgets through Redis when configured; otherwise bound locally."""
+    redis_url = getattr(settings, "redis_url", None)
+    if not redis_url:
+        return FixedWindowRequestLimiter()
+    from redis import Redis
+
+    client = Redis.from_url(
+        redis_url,
+        socket_connect_timeout=REDIS_SOCKET_TIMEOUT_SECONDS,
+        socket_timeout=REDIS_SOCKET_TIMEOUT_SECONDS,
+    )
+    return RedisRequestLimiter(client)
 
 
 def build_failure_limiter(

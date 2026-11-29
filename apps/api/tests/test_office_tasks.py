@@ -4,7 +4,15 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from uuid import UUID
 
-from no7_api.models import AuditLog, OfficeTask, OfficeTaskDependency, OfficeWorkerCredential
+from no7_api import office_tasks
+from no7_api.models import (
+    AuditLog,
+    OfficeTask,
+    OfficeTaskDependency,
+    OfficeWorkerCredential,
+    Tenant,
+)
+from no7_api.rate_limit import FixedWindowRequestLimiter
 from sqlalchemy import func, select
 from test_projects import project_test_app
 
@@ -557,6 +565,86 @@ def test_office_worker_claims_one_task_and_expired_lease_gets_new_fence() -> Non
                 headers=headers,
             )
             assert stale_release.status_code == 409
+
+    asyncio.run(scenario())
+
+
+def test_office_worker_scope_is_rechecked_after_project_archive_and_tenant_suspend() -> None:
+    async def scenario():
+        async with project_test_app() as (client, _active, _owner, _dev, factory, tenant_id):
+            project = await client.post(
+                "/api/v1/projects", json={"tenant_id": str(tenant_id), "name": "Scope recheck"}
+            )
+            project_id = project.json()["id"]
+            task_url = f"/api/v1/projects/{project_id}/office-tasks"
+            task = await client.post(
+                task_url,
+                json=task_request(project_id),
+                headers={"Idempotency-Key": "scope-recheck-0001"},
+            )
+            issued = await client.post(
+                task_url + "/worker-credentials", json={"name": "scope-recheck-worker"}
+            )
+            headers = {"X-No7-Office-Worker": issued.json()["token"]}
+
+            archived = await client.patch(
+                f"/api/v1/projects/{project_id}/status", json={"status": "archived"}
+            )
+            assert archived.status_code == 200
+            blocked_by_archive = await client.post(task_url + "/claim", json={}, headers=headers)
+            assert blocked_by_archive.status_code == 409
+            assert blocked_by_archive.json()["detail"] == "project_archived"
+
+            restored = await client.patch(
+                f"/api/v1/projects/{project_id}/status", json={"status": "active"}
+            )
+            assert restored.status_code == 200
+            claim = await client.post(task_url + "/claim", json={}, headers=headers)
+            assert claim.status_code == 200
+            lease = claim.json()
+
+            async with factory() as session:
+                tenant = await session.get(Tenant, tenant_id)
+                tenant.status = "suspended"
+                await session.commit()
+            blocked_by_suspension = await client.post(
+                f"{task_url}/{task.json()['id']}/heartbeat",
+                json={"lease_generation": lease["lease_generation"]},
+                headers=headers,
+            )
+            assert blocked_by_suspension.status_code == 409
+            assert blocked_by_suspension.json()["detail"] == "tenant_suspended"
+
+    asyncio.run(scenario())
+
+
+def test_office_worker_request_rate_limit_is_per_credential(monkeypatch) -> None:
+    async def scenario():
+        async with project_test_app() as (client, _active, _owner, _dev, _factory, tenant_id):
+            project = await client.post(
+                "/api/v1/projects", json={"tenant_id": str(tenant_id), "name": "Rate limit"}
+            )
+            task_url = f"/api/v1/projects/{project.json()['id']}/office-tasks"
+            first = await client.post(task_url + "/worker-credentials", json={"name": "budget-a"})
+            second = await client.post(task_url + "/worker-credentials", json={"name": "budget-b"})
+            monkeypatch.setattr(
+                office_tasks,
+                "OFFICE_WORKER_REQUEST_LIMITER",
+                FixedWindowRequestLimiter(max_requests=1, window_seconds=60),
+            )
+
+            first_headers = {"X-No7-Office-Worker": first.json()["token"]}
+            second_headers = {"X-No7-Office-Worker": second.json()["token"]}
+            assert (
+                await client.get(task_url + "/worker-identity", headers=first_headers)
+            ).status_code == 200
+            limited = await client.get(task_url + "/worker-identity", headers=first_headers)
+            assert limited.status_code == 429
+            assert limited.json()["detail"] == "office_worker_rate_limited"
+            assert limited.headers["retry-after"] == "60"
+            assert (
+                await client.get(task_url + "/worker-identity", headers=second_headers)
+            ).status_code == 200
 
     asyncio.run(scenario())
 

@@ -553,6 +553,8 @@ def test_startup_names_the_failure_limiter_backend(monkeypatch, caplog) -> None:
 
     monkeypatch.setattr(auth, "install_failure_limiter", lambda *_args: FailureLimiter())
     monkeypatch.setattr(auth, "limiter_backend", lambda: "in_process")
+    monkeypatch.setattr(main, "install_office_worker_limiter", lambda *_args: None)
+    monkeypatch.setattr(main, "office_worker_limiter_backend", lambda: "in_process")
 
     async def run_lifespan() -> None:
         async with main.lifespan(main.app):
@@ -561,6 +563,7 @@ def test_startup_names_the_failure_limiter_backend(monkeypatch, caplog) -> None:
     asyncio.run(run_lifespan())
     messages = [record.getMessage() for record in caplog.records]
     assert "auth_failure_limiter backend=in_process" in messages
+    assert "office_worker_request_limiter backend=in_process" in messages
 
     # And the real selection agrees with the configured settings.
     assert isinstance(auth.install_failure_limiter(Settings(redis_url=None)), FailureLimiter)
