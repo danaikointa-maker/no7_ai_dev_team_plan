@@ -208,11 +208,60 @@ def test_review_required_task_waits_for_linked_acceptance_before_unblocking(
                 assert [row["id"] for row in completed.json()] == [task.json()["id"]]
                 queued_child = await client.get(task_url, params={"state": "queued"})
                 assert [row["id"] for row in queued_child.json()] == [child.json()["id"]]
+                async with _factory() as session:
+                    actions = (await session.scalars(select(AuditLog.action))).all()
+                    assert "office.task_review_accepted" in actions
+                    assert "office.task_unblocked" in actions
             else:
                 still_review = await client.get(task_url, params={"state": "review"})
                 assert [row["id"] for row in still_review.json()] == [task.json()["id"]]
                 blocked_child = await client.get(task_url, params={"state": "blocked"})
                 assert [row["id"] for row in blocked_child.json()] == [child.json()["id"]]
+
+    asyncio.run(scenario())
+
+
+def test_approval_cannot_link_unreviewed_or_mismatched_office_tasks(tmp_path, monkeypatch):
+    async def scenario():
+        async with review_app(tmp_path, monkeypatch) as (
+            client,
+            active,
+            _owner,
+            developer,
+            _reviewer,
+            _factory,
+            path,
+            _row,
+            project_id,
+        ):
+            task_url = f"/api/v1/projects/{project_id}/office-tasks"
+            active["id"] = developer.id
+            ordinary = await client.post(
+                task_url,
+                json=task_request(str(project_id)),
+                headers={"Idempotency-Key": "ordinary-office-task-0001"},
+            )
+            assert ordinary.status_code == 201
+            body = payload()
+            body["manifest"]["office_task_id"] = ordinary.json()["id"]
+            body["manifest"]["task_ref"] = ordinary.json()["id"]
+            unreviewed = await client.post(path, json=body)
+            assert unreviewed.status_code == 409
+            assert unreviewed.json()["detail"] == "office_review_task_link_invalid"
+
+            gated_contract = task_request(str(project_id))
+            gated_contract["human_review_required"] = True
+            gated = await client.post(
+                task_url,
+                json=gated_contract,
+                headers={"Idempotency-Key": "gated-office-task-00001"},
+            )
+            assert gated.status_code == 201
+            body["manifest"]["office_task_id"] = gated.json()["id"]
+            body["manifest"]["task_ref"] = "different-task-reference"
+            mismatch = await client.post(path, json=body)
+            assert mismatch.status_code == 409
+            assert mismatch.json()["detail"] == "office_review_task_link_invalid"
 
     asyncio.run(scenario())
 
