@@ -291,11 +291,20 @@ class OfficeTaskSubmit(BaseModel):
     title: str = Field(min_length=1, max_length=160)
     task_type: Literal["software", "quality_review", "documentation", "creative_video"]
     requested_capabilities: list[str] = Field(max_length=4)
+    base_sha: str | None = Field(default=None, pattern=r"^[0-9a-f]{40}$")
     resource_scope: OfficeTaskResourceScope
     depends_on: list[UUID] = Field(max_length=100)
     human_review_required: bool = False
     limits: OfficeTaskLimits
     expires_at: datetime
+
+    @model_validator(mode="after")
+    def require_pinned_source_for_code_work(self):
+        if {"patch.propose", "test.run_allowlisted"}.intersection(
+            self.requested_capabilities
+        ) and not self.base_sha:
+            raise ValueError("base_sha is required for patch and test capabilities")
+        return self
 
 
 class OfficeTaskRead(BaseModel):

@@ -121,6 +121,21 @@ def test_office_task_rejects_unsafe_scope_and_expiry() -> None:
             ).status_code == 422
 
             payload = task_request(project_id)
+            payload["requested_capabilities"] = ["patch.propose"]
+            assert (
+                await client.post(
+                    url, json=payload, headers={"Idempotency-Key": "request-unpinned-patch"}
+                )
+            ).status_code == 422
+
+            payload["base_sha"] = "a" * 40
+            pinned = await client.post(
+                url, json=payload, headers={"Idempotency-Key": "request-pinned-patch"}
+            )
+            assert pinned.status_code == 201
+            assert pinned.json()["task_contract"]["base_sha"] == "a" * 40
+
+            payload = task_request(project_id)
             payload["expires_at"] = (datetime.now(UTC) - timedelta(seconds=1)).isoformat()
             assert (
                 await client.post(

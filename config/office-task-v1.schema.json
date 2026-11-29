@@ -24,6 +24,11 @@
       "type": "string",
       "enum": ["software", "quality_review", "documentation", "creative_video"]
     },
+    "base_sha": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{40}$",
+      "description": "Immutable source commit required for patch proposal or allowlisted test tasks."
+    },
     "requested_capabilities": {
       "type": "array",
       "uniqueItems": true,
@@ -67,5 +72,18 @@
       }
     },
     "expires_at": {"type": "string", "format": "date-time"}
-  }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "requested_capabilities": {
+            "contains": {"enum": ["patch.propose", "test.run_allowlisted"]}
+          }
+        },
+        "required": ["requested_capabilities"]
+      },
+      "then": {"required": ["base_sha"]}
+    }
+  ]
 }

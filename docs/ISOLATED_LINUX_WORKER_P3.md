@@ -5,14 +5,14 @@ Status: **design and contract tests only**. No worker runner, container, schedul
 ## Existing boundaries
 
 - The durable project-scoped Office queue, worker identity, lease fencing, attempt limit, expiry, artifacts and optional human-review gate already exist. P3-04 must reuse them; it must not create another queue or approval service.
-- `config/office-task-v1.schema.json` sets `additionalProperties: false`. Tasks declare capability names, paths, budgets and expiry; they do not carry shell commands, argv, environment variables, image names, repository URLs, Git refs, network settings or secret mounts.
+- `config/office-task-v1.schema.json` sets `additionalProperties: false`. Tasks declare capability names, paths, budgets and expiry; they do not carry shell commands, argv, environment variables, image names, repository URLs, branch/tag refs, network settings or secret mounts. Patch and allowlisted-test requests require a 40-character immutable `base_sha`; read-only tasks remain backward compatible. The worker must still verify that commit belongs to the trusted project repository and approved source history.
 - The task schema allows `repo.read`, `patch.propose`, `test.run_allowlisted` and `media.render`. The first P3-04 implementation should support only `repo.read` and `patch.propose`; tests require a trusted runner profile. `media.render` remains a separate Creative Office phase.
 - Office worker identities and data remain separate from Windows Trading Pro, MT5, broker credentials and trading databases. Office has no trading capability.
 
 ## Required worker shape
 
 1. **Controller:** authenticates to the existing project-scoped API, claims one task, checks lease generation and project status, and maps requested capabilities to an administrator-owned profile. It never interprets task text as a command.
-2. **Pinned source:** resolve the project repository from the trusted project registry and use an explicitly pinned commit. Do not follow a moving branch during a task. Repository credentials, if needed for checkout, stay in the controller and are never mounted into the sandbox.
+2. **Pinned source:** resolve the project repository from the trusted project registry and use the task's `base_sha` for patch/test tasks. Verify the commit belongs to that repository and an approved source history; a syntactically valid hash alone is not authorization. Read-only tasks may use the project registry's approved snapshot policy. Do not follow a moving branch during a task. Repository credentials, if needed for checkout, stay in the controller and are never mounted into the sandbox.
 3. **Disposable worktree:** create one temporary worktree per task under a fixed worker-owned root. Resolve all paths canonically; reject symlinks or paths that escape the worktree. Do not mount the home directory, `.ssh`, `.env`, Docker/Podman socket, MT5 files, or trading data.
 4. **OCI isolation:** run as a non-root UID in a pinned-by-digest image; read-only image root; only the disposable worktree is writable; network disabled; drop all capabilities; no-new-privileges; default seccomp plus host MAC policy; bounded memory, CPU, process count, wall time and temporary storage. Runtime choice (rootless Podman or Docker) remains subject to VM100 inventory and acceptance.
 5. **Fixed test profiles:** `test.run_allowlisted` selects an operator-owned profile by stable ID. The task cannot provide a command or arguments. Profiles use argument arrays (no shell), pinned image digests, bounded output and no network. No profile means reject the task.
@@ -20,7 +20,7 @@ Status: **design and contract tests only**. No worker runner, container, schedul
 
 ## Fail-closed behavior
 
-- Unknown capability/profile, missing pinned commit, expired task, lost lease, disabled project, unsafe path, symlink escape, unavailable isolation runtime, image tag without digest, or resource limit above the worker ceiling: reject or release the task without executing it.
+- Unknown capability/profile, missing or untrusted pinned commit, expired task, lost lease, disabled project, unsafe path, symlink escape, unavailable isolation runtime, image tag without digest, or resource limit above the worker ceiling: reject or release the task without executing it.
 - On lease loss or cancellation, terminate the entire process group/container; do not leave child processes running. Do not retry an ambiguous artifact upload or completion POST automatically.
 - Container tests must not reach the network or host services. The host controller's repository fetch is a separate, audited operation and must use narrowly scoped read-only Git access.
 - Do not send source code to an external model provider from the sandbox. Any future model call must be a separate egress/data-governance decision with an approved provider, permitted paths, redaction and retention terms; until then, tasks requiring that egress are not executable.
@@ -31,7 +31,7 @@ Status: **design and contract tests only**. No worker runner, container, schedul
 
 ### Contract and unit
 
-- Reject payload-supplied `command`, `argv`, `env`, image, Git ref, network and secret mount fields.
+- Reject payload-supplied `command`, `argv`, `env`, image, moving Git refs, network and secret mount fields; require a valid immutable `base_sha` for patch/test capabilities and reject commits outside the trusted project history.
 - Reject unknown capabilities, unsafe paths, symlink escapes, unpinned refs, unpinned image tags and profiles not in the worker-owned allowlist.
 - Enforce lower of task budget and worker hard ceiling for wall time, CPU, memory, PIDs, temporary space and output bytes.
 - Verify stable artifact hashes and deterministic cleanup after success, failure, timeout, cancellation, lease loss and API timeout.
@@ -52,4 +52,4 @@ Status: **design and contract tests only**. No worker runner, container, schedul
 
 ## Current local evidence
 
-The API schema already rejects unknown task properties and trading capabilities. `apps/api/tests/test_contracts.py` and `apps/api/tests/test_office_tasks.py` pin this behavior for execution, host-configuration and secret-mount fields at both schema and API boundaries. This is contract evidence only; it does not prove Linux isolation or worker execution.
+The API schema rejects unknown task properties and trading capabilities. `apps/api/tests/test_contracts.py` and `apps/api/tests/test_office_tasks.py` pin behavior for execution, host-configuration and secret-mount fields at both schema and API boundaries; contract tests also require a valid immutable `base_sha` for patch/test capabilities. The API currently validates SHA syntax only; trusted repository membership remains a worker acceptance requirement. This is contract evidence only; it does not prove Linux isolation or worker execution.

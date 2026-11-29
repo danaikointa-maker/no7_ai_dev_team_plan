@@ -49,6 +49,21 @@ def test_office_task_rejects_unknown_fields_and_invalid_identity() -> None:
         validate_office_task(task)
 
 
+@pytest.mark.parametrize("capability", ["patch.propose", "test.run_allowlisted"])
+def test_code_work_capabilities_require_an_immutable_base_sha(capability: str) -> None:
+    task = json.loads((ROOT / "examples" / "office-task-v1.json").read_text(encoding="utf-8"))
+    task["requested_capabilities"] = [capability]
+    with pytest.raises(ValidationError):
+        validate_office_task(task)
+
+    task["base_sha"] = "a" * 40
+    validate_office_task(task)
+
+    task["base_sha"] = "main"
+    with pytest.raises(ValidationError):
+        validate_office_task(task)
+
+
 @pytest.mark.parametrize(
     "field",
     [
