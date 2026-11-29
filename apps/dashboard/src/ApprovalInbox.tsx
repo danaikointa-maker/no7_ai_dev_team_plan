@@ -2,13 +2,15 @@ import { useEffect, useRef, useState } from 'react'
 import { bearerHeaders, detailFrom } from './operator.ts'
 import UnifiedDiffPreview from './UnifiedDiffPreview.tsx'
 import {
-  readApprovalArtifact, reviewApprovalManifest, submitApprovalDecision, type ManifestReviewReport,
+  readApprovalArtifact, reviewApprovalManifest, submitApprovalDecision,
+  submitApprovalReviewDecision, type ManifestReviewReport,
 } from './approvals.ts'
 
 type Approval = {
   id: string; project_id: string; requested_by: string; state: string
   fingerprint: string; expires_at: string
   review_state: string; review_report: ManifestReviewReport | null
+  review_decision: string | null; review_decided_by: string | null
   manifest: { repository_url: string; manifest: {
     action: string; task_ref: string; environment: string; host_ref: string
     base_sha: string; patch_sha256: string; evidence_sha256: string
@@ -81,6 +83,22 @@ export default function ApprovalInbox({ projectId, token }: { projectId: string;
       if (current === generation.current) setError(err instanceof Error ? err.message : 'review_failed')
     } finally { if (current === generation.current) setBusy(false) }
   }
+  async function decideReview(decision: 'accepted' | 'changes_requested') {
+    if (!selected || busy || selected.state !== 'queued' || selected.review_state !== 'completed'
+        || selected.review_decision || !confirmed) return
+    const current = generation.current
+    setBusy(true); setError('')
+    try {
+      await submitApprovalReviewDecision(
+        projectId, selected.id, selected.fingerprint, decision, true, token,
+      )
+      if (current !== generation.current) return
+      dialog.current?.close(); setSelected(null)
+      await load()
+    } catch (err) {
+      if (current === generation.current) setError(err instanceof Error ? err.message : 'review_decision_failed')
+    } finally { if (current === generation.current) setBusy(false) }
+  }
   async function previewArtifact(kind: 'patch' | 'evidence' | 'rollback') {
     if (!selected || busy) return
     const digestField = `${kind}_sha256` as const
@@ -143,6 +161,15 @@ export default function ApprovalInbox({ projectId, token }: { projectId: string;
         <button disabled={busy || selected.review_state === 'completed'} onClick={() => void reviewManifest()}>
           {selected.review_state === 'completed' ? 'ตรวจ metadata แล้ว' : 'ตรวจ metadata manifest'}
         </button>
+        {selected.review_decision && <p role="status">
+          ผลตรวจโดย reviewer: {selected.review_decision} · {selected.review_decided_by}
+        </p>}
+        {!selected.review_decision && <div className="registry-actions">
+          <button disabled={busy || selected.review_state !== 'completed' || !confirmed}
+            onClick={() => void decideReview('accepted')}>รับรองผลตรวจ</button>
+          <button disabled={busy || selected.review_state !== 'completed' || !confirmed}
+            onClick={() => void decideReview('changes_requested')}>ขอแก้ไข</button>
+        </div>}
       </section>}
       {error && <p role="alert">{error}</p>}
       <label><input type="checkbox" checked={confirmed} onChange={e => setConfirmed(e.target.checked)} />

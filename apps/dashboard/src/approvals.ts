@@ -2,7 +2,7 @@
 
 const UUID = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i
 
-// Only these two narrowly scoped approval/review endpoints may be written here.
+// Only these three narrowly scoped approval/review endpoints may be written here.
 // No retries: after an ambiguous response the operator reloads authoritative state.
 export async function submitApprovalDecision(
   projectId: string, approvalId: string, fingerprint: string,
@@ -28,6 +28,26 @@ export type ManifestReviewReport = {
   artifact_content_verified: false
   execution_enabled: false
   complete: true
+}
+
+export async function submitApprovalReviewDecision(
+  projectId: string, approvalId: string, fingerprint: string,
+  decision: 'accepted' | 'changes_requested', inspectedArtifacts: boolean, token: string,
+  transport: typeof fetch = fetch,
+): Promise<void> {
+  if (!UUID.test(projectId) || !UUID.test(approvalId) || !/^[a-f0-9]{64}$/.test(fingerprint)
+      || !['accepted', 'changes_requested'].includes(decision) || inspectedArtifacts !== true)
+    throw new Error('invalid_approval_review_decision')
+  const headers = bearerHeaders(token)
+  if (!headers) throw new Error('token_required')
+  const response = await transport(
+    `/api/v1/projects/${projectId}/approvals/${approvalId}/review-decision`, {
+      method: 'POST', headers: { ...headers, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ fingerprint, decision, inspected_artifacts: inspectedArtifacts }),
+    },
+  )
+  const body: unknown = await response.json()
+  if (!response.ok) throw new Error(detailFrom(body, response.status))
 }
 
 export async function readApprovalArtifact(

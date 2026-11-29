@@ -118,6 +118,107 @@ def test_review_api_is_bounded_readonly_and_no_replay(tmp_path, monkeypatch):
     asyncio.run(scenario())
 
 
+@pytest.mark.parametrize(
+    ("decision", "expected_state"),
+    [("accepted", "queued"), ("changes_requested", "changes_requested")],
+)
+def test_independent_reviewer_decision_is_audited_immutable_and_non_executable(
+    tmp_path, monkeypatch, decision, expected_state
+):
+    async def scenario():
+        async with review_app(tmp_path, monkeypatch) as (
+            client,
+            active,
+            _,
+            _,
+            reviewer,
+            factory,
+            path,
+            row,
+            _,
+        ):
+            active["id"] = reviewer.id
+            metadata = await client.post(
+                f"{path}/{row['id']}/review", json={"fingerprint": row["fingerprint"]}
+            )
+            assert metadata.status_code == 200
+            decision_path = f"{path}/{row['id']}/review-decision"
+            decision_body = {
+                "fingerprint": row["fingerprint"],
+                "decision": decision,
+                "inspected_artifacts": True,
+            }
+            accepted = await client.post(decision_path, json=decision_body)
+            assert accepted.status_code == 200, accepted.text
+            body = accepted.json()
+            assert body["state"] == expected_state
+            assert body["review_decision"] == decision
+            assert body["review_decided_by"] == str(reviewer.id)
+            assert body["execution_enabled"] is False
+            replay = await client.post(decision_path, json=decision_body)
+            assert replay.status_code == 409
+            assert replay.json()["detail"] == (
+                "review_approval_unavailable"
+                if decision == "changes_requested"
+                else "approval_review_already_decided"
+            )
+            async with factory() as session:
+                stored = await session.get(OfficeApproval, UUID(row["id"]))
+                assert stored.state == expected_state
+                assert stored.review_decision == decision
+                assert stored.review_decided_by == reviewer.id
+                actions = (await session.scalars(select(AuditLog.action))).all()
+                assert actions.count("office.approval." + decision) == 1
+
+    asyncio.run(scenario())
+
+
+def test_independent_review_decision_requires_metadata_and_verified_artifacts(
+    tmp_path, monkeypatch
+):
+    async def scenario():
+        async with review_app(tmp_path, monkeypatch) as (
+            client,
+            active,
+            _,
+            _,
+            reviewer,
+            _,
+            path,
+            row,
+            _,
+        ):
+            active["id"] = reviewer.id
+            decision_path = f"{path}/{row['id']}/review-decision"
+            body = {
+                "fingerprint": row["fingerprint"],
+                "decision": "changes_requested",
+                "inspected_artifacts": True,
+            }
+            no_metadata = await client.post(decision_path, json=body)
+            assert no_metadata.status_code == 409
+            assert no_metadata.json()["detail"] == "approval_metadata_review_required"
+
+            assert (
+                await client.post(
+                    f"{path}/{row['id']}/review", json={"fingerprint": row["fingerprint"]}
+                )
+            ).status_code == 200
+            # Alter stored bytes; the reviewer decision must fail closed on digest mismatch.
+            from no7_api.approvals import artifact_store
+
+            store = artifact_store()
+            project_id = UUID(path.split("/")[4])
+            digest = row["manifest"]["manifest"]["patch_sha256"]
+            patch_path = store.root / str(project_id) / row["id"] / "patch" / digest
+            patch_path.write_bytes(b"tampered after upload")
+            mismatch = await client.post(decision_path, json=body)
+            assert mismatch.status_code == 409
+            assert mismatch.json()["detail"] == "approval_artifact_invalid"
+
+    asyncio.run(scenario())
+
+
 def test_restart_resume_lease_fencing_and_checkpoint_order(tmp_path, monkeypatch):
     async def scenario():
         async with review_app(tmp_path, monkeypatch) as (

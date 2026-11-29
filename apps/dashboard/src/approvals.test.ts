@@ -1,6 +1,7 @@
 ﻿import assert from 'node:assert/strict'
 import test from 'node:test'
-import { readApprovalArtifact, reviewApprovalManifest, submitApprovalDecision } from './approvals.ts'
+import { readApprovalArtifact, reviewApprovalManifest, submitApprovalDecision,
+  submitApprovalReviewDecision } from './approvals.ts'
 
 const project = '00000000-0000-0000-0000-000000000001'
 const request = '00000000-0000-0000-0000-000000000002'
@@ -59,6 +60,33 @@ test('manifest review refuses a report that claims artifact verification or exec
     execution_enabled: false, complete: true }))) as typeof fetch
   await assert.rejects(reviewApprovalManifest(project, request, 'b'.repeat(64), 'test-only', transport),
     /invalid_approval_review_response/)
+})
+
+test('independent review decision requires explicit artifact inspection and never retries', async () => {
+  let calls = 0
+  const transport = (async (path, options) => {
+    calls += 1
+    assert.equal(path, `/api/v1/projects/${project}/approvals/${request}/review-decision`)
+    assert.equal(options?.method, 'POST')
+    assert.deepEqual(JSON.parse(options?.body as string), {
+      fingerprint: 'e'.repeat(64), decision: 'accepted', inspected_artifacts: true,
+    })
+    return new Response('{}')
+  }) as typeof fetch
+  await submitApprovalReviewDecision(
+    project, request, 'e'.repeat(64), 'accepted', true, 'test-only', transport,
+  )
+  assert.equal(calls, 1)
+})
+
+test('invalid or unconfirmed independent review never reaches transport', async () => {
+  const transport = (async () => { assert.fail('must not send') }) as typeof fetch
+  await assert.rejects(submitApprovalReviewDecision(
+    project, request, 'e'.repeat(64), 'accepted', false, 'test-only', transport,
+  ), /invalid_approval_review_decision/)
+  await assert.rejects(submitApprovalReviewDecision(
+    '../escape', request, 'e'.repeat(64), 'accepted', true, 'test-only', transport,
+  ), /invalid_approval_review_decision/)
 })
 
 test('artifact preview reads plain text only and pins the manifest digest header', async () => {

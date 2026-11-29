@@ -367,8 +367,13 @@ class OfficeApproval(Base):
             name="fk_office_approval_project",
         ),
         CheckConstraint(
-            "state IN ('pending', 'queued', 'rejected', 'expired', 'cancelled')",
+            "state IN ('pending', 'queued', 'rejected', 'expired', 'cancelled', "
+            "'changes_requested')",
             name="ck_office_approval_state",
+        ),
+        CheckConstraint(
+            "review_decision IS NULL OR review_decision IN ('accepted', 'changes_requested')",
+            name="ck_office_approval_review_decision",
         ),
         Index("ix_office_approval_queue", "project_id", "state", "created_at"),
     )
@@ -399,3 +404,10 @@ class OfficeApproval(Base):
         DateTime(timezone=True), nullable=True
     )
     review_report: Mapped[dict[str, Any] | None] = mapped_column(JSON, nullable=True)
+    review_decision: Mapped[str | None] = mapped_column(String(24), nullable=True)
+    review_decided_by: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("users.id", ondelete="RESTRICT"), nullable=True
+    )
+    review_decided_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )

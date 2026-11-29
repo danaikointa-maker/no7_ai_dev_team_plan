@@ -96,6 +96,9 @@ def public(row: OfficeApproval) -> dict:
         "review_state": row.review_state,
         "review_cursor": row.review_cursor,
         "review_report": row.review_report,
+        "review_decision": row.review_decision,
+        "review_decided_by": row.review_decided_by,
+        "review_decided_at": row.review_decided_at,
     }
 
 
@@ -274,6 +277,13 @@ class ReviewStart(BaseModel):
     fingerprint: str = Field(pattern=r"^[a-f0-9]{64}$")
 
 
+class ReviewDecision(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    fingerprint: str = Field(pattern=r"^[a-f0-9]{64}$")
+    decision: Literal["accepted", "changes_requested"]
+    inspected_artifacts: Literal[True]
+
+
 @router.post("/{approval_id}/review")
 async def review_once(
     project_id: UUID, approval_id: UUID, payload: ReviewStart, session: Session, user: Actor
@@ -288,6 +298,70 @@ async def review_once(
         worker_id=user.id,
         fingerprint=payload.fingerprint,
     )
+
+
+@router.post("/{approval_id}/review-decision")
+async def decide_review(
+    project_id: UUID,
+    approval_id: UUID,
+    payload: ReviewDecision,
+    session: Session,
+    user: Actor,
+):
+    """Record an independent human review; this never authorizes execution."""
+    from no7_api.office_review import _context
+
+    project, row, _, _ = await _context(
+        session,
+        project_id=project_id,
+        approval_id=approval_id,
+        worker_id=user.id,
+        fingerprint=payload.fingerprint,
+    )
+    if row.review_state != "completed" or not isinstance(row.review_report, dict):
+        raise HTTPException(status_code=409, detail="approval_metadata_review_required")
+    report = row.review_report
+    if (
+        report.get("kind") != "manifest_consistency_only"
+        or report.get("complete") is not True
+        or report.get("artifact_content_verified") is not False
+        or report.get("execution_enabled") is not False
+    ):
+        raise HTTPException(status_code=409, detail="approval_metadata_review_invalid")
+    verify_required_artifacts(row, project_id)
+    decided_at = clock()
+    changed = await session.execute(
+        update(OfficeApproval)
+        .where(
+            OfficeApproval.id == row.id,
+            OfficeApproval.project_id == project_id,
+            OfficeApproval.state == "queued",
+            OfficeApproval.review_decision.is_(None),
+        )
+        .values(
+            state=("changes_requested" if payload.decision == "changes_requested" else "queued"),
+            review_decision=payload.decision,
+            review_decided_by=user.id,
+            review_decided_at=decided_at,
+        )
+    )
+    if changed.rowcount != 1:
+        raise HTTPException(status_code=409, detail="approval_review_already_decided")
+    session.add(
+        _audit(
+            user,
+            project,
+            "office.approval." + payload.decision,
+            {
+                "approval_id": str(row.id),
+                "fingerprint": row.fingerprint,
+                "decision": payload.decision,
+            },
+        )
+    )
+    await session.commit()
+    await session.refresh(row)
+    return public(row)
 
 
 ARTIFACT_DIGEST_FIELDS = {

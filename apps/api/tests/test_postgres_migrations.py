@@ -133,6 +133,27 @@ async def verify_postgres_api_scope_and_concurrency(
             )
             assert completed["execution_enabled"] is False
             assert completed["artifact_content_verified"] is False
+            review_decisions = await asyncio.gather(
+                *[
+                    client.post(
+                        inbox + f"/{approval['id']}/review-decision",
+                        json={
+                            "fingerprint": approval["fingerprint"],
+                            "decision": "accepted",
+                            "inspected_artifacts": True,
+                        },
+                        headers={"x-test-user": str(reviewer.id)},
+                    )
+                    for _ in range(2)
+                ]
+            )
+            assert sorted(response.status_code for response in review_decisions) == [200, 409]
+            review_result = next(
+                response.json() for response in review_decisions if response.status_code == 200
+            )
+            assert review_result["review_decision"] == "accepted"
+            assert review_result["state"] == "queued"
+            assert review_result["execution_enabled"] is False
 
             from sqlalchemy import delete
 

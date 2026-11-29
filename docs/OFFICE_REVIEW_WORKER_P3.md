@@ -6,7 +6,7 @@
 
 The existing approval row now stores review worker identity, generation/fence, 30-second lease, at most two claim attempts, cursor, state and a metadata-only report. No second queue/database/service is introduced. PostgreSQL migration `20261128_08` adds columns with defaults for older records; downgrade refuses when any review attempts exist.
 
-A reviewer token can invoke the project's review endpoint with only the expected fingerprint. Claim and every checkpoint recheck active tenant/project roles, requester and approver identity/roles, independent reviewer identity, project repository, manifest hash, expiry and cancellation. Only the existing `reviewer` project role may perform review; being owner or super admin does not grant reviewer execution here. Queued approval remains queued after inspection; review completion does not consume operational authorization or certify code.
+A reviewer identity can invoke the project's review endpoint with only the expected fingerprint. Claim and every checkpoint recheck active tenant/project roles, requester and approver identity/roles, independent reviewer identity, project repository, manifest hash, expiry and cancellation. Only the existing `reviewer` project role may perform review; being owner or super admin does not grant reviewer access here. A one-time reviewer decision is recorded on the same approval row after the metadata check and a fresh verification of patch/evidence/rollback bytes against their manifest hashes. `changes_requested` makes the intent terminal; `accepted` remains an audit record and does not authorize execution, merge or deployment.
 
 Generation/fence rejects late workers after lease recovery; cursor compare-and-set rejects repeated/out-of-order checkpoints. A fresh database session resumes after lease expiry from the saved cursor. Two expired claim attempts exhaust the review; no unbounded retry or paid model use. HTTP/DB failure cannot trigger an operational action because this adapter has no such capability.
 
@@ -14,7 +14,7 @@ Generation/fence rejects late workers after lease recovery; cursor compare-and-s
 
 It validates declared manifest fields and authority/scope, then checkpoints progress across the declared paths. It does **not** read repository files, run tests, inspect artifact content, call an LLM or generate code. Reports always say `kind=manifest_consistency_only`, `artifact_content_verified=false`, `execution_enabled=false`. This is groundwork for the worker lifecycle, not an autonomous coding team.
 
-The project approval dialog now exposes this bounded check to a reviewer and renders the report with the same limitations. The Dashboard writes only to the human decision endpoint and this metadata-review endpoint; the server still enforces the `reviewer` role. This UI does not verify the submitted SHA256 values against artifact bytes.
+The project approval dialog exposes the bounded metadata check, artifact previews and one-time reviewer decision. The server rechecks artifact hashes when the reviewer records a decision and enforces the `reviewer` role. A reviewer must assert they inspected the artifacts; the API cannot prove human attention. The metadata report itself does not inspect source or verify artifact contents.
 
 ## Bounded polling client
 
@@ -36,7 +36,7 @@ At the time this slice was first recorded, the PostgreSQL race test had not yet 
 
 Keep approval and review audit evidence when reverting API/client code. Non-empty review migration downgrade deliberately refuses; archive under separate authorization first. Do not clear review state automatically to get rollback to pass.
 
-The Approval dialog now renders unified-diff structure as escaped text with file/hunk/add/delete/context line styling. Next P3 work: dedicated worker principals and grant lifecycle; isolated repository reader and test runner with OS sandbox/resource budgets, lease fencing at the actual tool boundary and independent reviewer. Operational dispatch must recheck all authorization immediately before side effects and reconcile ambiguity. Those capabilities are absent here.
+The Approval dialog renders unified-diff structure as escaped text with file/hunk/add/delete/context line styling and persists reviewer `accepted` / `changes_requested` outcomes. Next P3 work: recorded CI proof and PR draft; dedicated worker principals and grant lifecycle; isolated repository reader and test runner with OS sandbox/resource budgets, lease fencing at the actual tool boundary. Any later dispatch must recheck authorization immediately before side effects and reconcile ambiguity. No source-code executor or operational dispatch exists here.
 
 ## Latest local evidence — 2026-11-28
 
@@ -104,3 +104,11 @@ The Approval dialog now renders unified-diff structure as escaped text with file
 - Retry-cap and expiry unit tests cover claim counts, expired final leases, release at the cap, bounded sweep response, stale-lease fencing and audit evidence. PostgreSQL migration/backfill and integration checks run in hosted CI; local PostgreSQL is not configured.
 - Dependency submission locks parent tasks and caps fanout at 100 dependents per prerequisite, bounding completion-time unblocking work. A regression test pins the cap and refusal code.
 - Python suite collects **456** tests; Windows-compatible local regression (excluding three POSIX-only modules): **382 passed, 7 skipped**. Worker scope/rate-limit, README contract and API startup checks: **57 passed**. The budget is 120 requests per credential per 60 seconds, shared through Redis when configured and bounded per process as fallback; archived projects and suspended tenants reject worker operations. Dashboard: **60 tests and production build passed**. Hosted CI for source head `96b0dbb` (#841) and report-only head `b9e3712` (#843) passed Python/PostgreSQL and Dashboard jobs, including worker-scope, Redis limiter and final report checks. Focused expiry/template/operator/docs checks: **51 passed**. Expiry tests confirm a 101-row queue drains in bounded batches of 100 then 1. Ruff lint/format and `git diff --check` passed. Redis multi-instance and VM100 runtime acceptance remain NOT TESTED. Older 351/7 figures above predate this slice.
+
+### Independent reviewer decision — 2026-11-29
+
+- Migration `20261129_15` adds nullable reviewer decision/actor/time fields to the existing approval record and permits terminal `changes_requested`; downgrade refuses to discard either decision records or that terminal state.
+- `POST .../approvals/{approval_id}/review-decision` requires an active `reviewer` role, the same scope/authority/fingerprint revalidation as metadata review, completed manifest review, explicit artifact-inspection assertion and a fresh digest check of all three immutable artifacts. An atomic conditional update makes the decision one-time under concurrent requests.
+- `accepted` is recorded without changing queued state. `changes_requested` closes that approval intent. Both outcomes are audited and neither enables code execution, merge, deployment or trading.
+- Dashboard presents the decision actions only after metadata review completion and requires the operator checkbox; server-side role and content checks remain authoritative.
+- Focused API/route/access tests: **61 passed, 1 skipped**; the Windows-compatible backend regression is **385 passed, 7 skipped** with three POSIX-only modules excluded. Dashboard: **62 tests passed**, production build passed. Ruff lint/format, `alembic heads` (single head `20261129_15`) and `git diff --check` passed. Hosted PostgreSQL migration and concurrency CI remain pending for this commit; VM100 rollout remains NOT TESTED.

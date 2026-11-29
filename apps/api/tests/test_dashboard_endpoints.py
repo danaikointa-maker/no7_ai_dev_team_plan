@@ -91,17 +91,19 @@ def test_every_path_the_dashboard_calls_is_proxied() -> None:
         assert prefix in proxied, f"{path} is not proxied by vite (proxied: {sorted(proxied)})"
 
 
-def test_dashboard_writes_are_limited_to_approval_decision_and_metadata_review() -> None:
-    """Approval UI can decide and request the bounded metadata-only review, nothing else."""
+def test_dashboard_writes_are_limited_to_approval_and_review_endpoints() -> None:
+    """Approval UI writes only approval, bounded metadata review and reviewer decision."""
     for path in sources():
         text = path.read_text(encoding="utf-8")
         if path.name == "approvals.ts":
-            assert text.count("method:") == 2
-            assert text.count("method: 'POST'") == 2
+            assert text.count("method:") == 3
+            assert text.count("method: 'POST'") == 3
             assert "/approvals/${approvalId}/decision" in text
             assert "body: JSON.stringify({ fingerprint, decision })" in text
             assert "/approvals/${approvalId}/review" in text
             assert "body: JSON.stringify({ fingerprint })" in text
+            assert "/approvals/${approvalId}/review-decision" in text
+            assert "inspected_artifacts: inspectedArtifacts" in text
             continue
         assert "method:" not in text, f"{path.name} sets a request method"
         for verb in ('"POST"', "'POST'", '"PATCH"', "'PATCH'", '"DELETE"', "'DELETE'"):
