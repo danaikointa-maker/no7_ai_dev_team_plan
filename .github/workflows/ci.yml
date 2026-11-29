@@ -101,6 +101,16 @@ jobs:
       - run: python -m json.tool config/project-manifest.schema.json > /dev/null
       - run: python -m json.tool config/office-task-v1.schema.json > /dev/null
       - run: python -c "import yaml; yaml.safe_load(open('infra/compose.yaml'))"
+      - name: Verify Office expiry systemd templates
+        run: |
+          sudo install -d -o root -g root -m 0755 /opt/no7/office/.venv/bin /opt/no7/office/scripts
+          sudo ln -s "$(command -v python3)" /opt/no7/office/.venv/bin/python
+          sudo install -o root -g root -m 0755 /dev/null /opt/no7/office/scripts/office_task_expirer.py
+          sudo install -d -o root -g root -m 0700 /etc/no7/office-task-expirer
+          printf '%s\n' 'NO7_OFFICE_TASK_API_ORIGIN=https://example.invalid' 'NO7_OFFICE_TASK_WORKER_TOKEN=ci-placeholder-not-a-credential' \
+            | sudo tee /etc/no7/office-task-expirer/test_instance.env > /dev/null
+          sudo chmod 0600 /etc/no7/office-task-expirer/test_instance.env
+          systemd-analyze verify infra/systemd/no7-office-task-expirer@.service infra/systemd/no7-office-task-expirer@.timer
       - name: Create the database schema
         run: PYTHONPATH=apps/api alembic upgrade head
       - name: Boot the API and run the operator smoke check against it

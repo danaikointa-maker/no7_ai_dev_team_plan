@@ -48,7 +48,7 @@ PYTHONPATH=apps/api .venv/bin/python scripts/smoke_check.py \
   --check-dashboard --dashboard-url http://127.0.0.1:5173
 
 # 4) ทดสอบ
-.venv/bin/python -m pytest -q                    # 449 tests, 6 skipped without Redis/PostgreSQL
+.venv/bin/python -m pytest -q                    # 450 tests, 6 skipped without Redis/PostgreSQL
 npm run dashboard:test                           # 58 tests
 ```
 
@@ -741,7 +741,7 @@ curl -fsS -H "Authorization: Bearer $TOKEN" "http://127.0.0.1:8000/api/v1/platfo
 python3 -m venv .venv && .venv/bin/pip install -r requirements-dev.lock
 .venv/bin/python -m ruff check apps/api scripts
 .venv/bin/python -m ruff format --check apps/api scripts
-.venv/bin/python -m pytest -q          # 449 tests, 6 skipped without Redis/PostgreSQL
+.venv/bin/python -m pytest -q          # 450 tests, 6 skipped without Redis/PostgreSQL
 .venv/bin/python -m pip check
 
 # dashboard (dependency อยู่ที่ root เพราะเป็น npm workspace)
@@ -823,11 +823,12 @@ flowchart LR
 | --- | --- | --- |
 | lint | `ruff check apps/api scripts` | import/รูปแบบ/ชื่อที่ผิด (รวม E501 100 คอลัมน์ ซึ่งเข้มกับข้อความไทยผสมอังกฤษ) |
 | format | `ruff format --check apps/api scripts` | ไฟล์ที่ไม่ได้ format (บังคับให้ diff ไม่ปนเรื่องจัดหน้า) |
-| unit + integration | `pytest -q` | 449 tests (6 skipped ในเครื่องที่ไม่มี Redis/PostgreSQL; CI มี service ทั้งคู่และเปิด `NO7_TEST_REDIS=1` ให้ชุดเทสต์ที่ต้องใช้ Redis จริงรัน) — รวม migrations บน PostgreSQL 16 จริงใน CI; ตัวเลขในเอกสารถูกตรวจโดย `test_readme_diagrams.py` |
+| unit + integration | `pytest -q` | 450 tests (6 skipped ในเครื่องที่ไม่มี Redis/PostgreSQL; CI มี service ทั้งคู่และเปิด `NO7_TEST_REDIS=1` ให้ชุดเทสต์ที่ต้องใช้ Redis จริงรัน) — รวม migrations บน PostgreSQL 16 จริงใน CI; ตัวเลขในเอกสารถูกตรวจโดย `test_readme_diagrams.py` |
 | surface | `test_route_surface.py` | route ใหม่/หาย หรือ route ที่เผื่อเปิดโดยไม่ต้องยืนยันตัวตน |
 | dependency hygiene | `pip check`, `npm audit --audit-level=moderate` | dependency ขัดกัน/CVE ระดับ moderate ขึ้นไป |
 | dashboard | `npm ci` → `npm run dashboard:test` → `npm run dashboard:build` | ตรรกะที่แตะ token/error code (`node --test`) + type check + bundle |
 | config | `python -m json.tool config/*.json`, `yaml.safe_load(infra/compose.yaml)`, `alembic upgrade head --sql` | ไฟล์ config/compose/migration ที่ parse ไม่ได้หรือ SQL ที่สร้างไม่ได้ |
+| systemd units | `systemd-analyze verify` | parse service/timer templates สำหรับ expiry sweep บน Linux runner โดยใช้ path และ secret fixture ชั่วคราว; ไม่ start timer หรือเรียก API |
 | ไม่มีเทสต์ที่ skip เงียบ ๆ | `--junitxml` → อ่าน `/tmp/no7-pytest.xml` แล้ว fail เมื่อ skip เกิน 1 รายการ | ชุดเทสต์แบบ opt-in (Redis จริง, PostgreSQL จริง) ที่ "ผ่าน" เพราะถูก skip คือด่านที่ไม่ได้พิสูจน์อะไร — CI จึงนับจำนวน skip และพิมพ์ชื่อที่ถูก skip ผ่าน annotation |
 | smoke check กับ API จริง | `alembic upgrade head` → `scripts/smoke_check.py --base-url … --check-fail-closed --check-metrics --check-migrations` | สตาร์ท `uvicorn` บนพอร์ต 8000, รอ `/health/live`, ยิง HTTP จริงแล้วตัดสินจาก `ok` ใน JSON (ไม่ใช่แค่ process exit) — พิสูจน์ว่าเครื่องมือ operator ใช้ได้กับเซิร์ฟเวอร์จริง ไม่ใช่แค่ฟังก์ชันที่มีเทสต์; job มี service `postgres` และ `redis` (`redis:7-alpine` ตัวเดียวกับ Compose, probe `redis-cli ping`) เพื่อให้ `/health/ready` เขียวจริง — `tee` เก็บ JSON ไว้ใน log และ `trap` ปิดเซิร์ฟเวอร์เสมอ; เมื่อไม่ผ่านจะพิมพ์ `::error` ต่อ check พร้อมท้าย log ของ uvicorn เพื่อให้รู้เหตุผลจากหน้า PR โดยไม่ต้องไล่ log ทั้งก้อน |
 | ไดอะแกรม/โครงสร้างเอกสาร | `test_docs_markdown.py` | ไดอะแกรม Mermaid ที่พังทุกไฟล์ใน `README.md` + `docs/*.md` (ชนิดที่รองรับ, `subgraph`/`end`, node ที่ไม่ถูกเชื่อม, participant), ลิงก์ที่ชี้ไฟล์/หัวข้อที่ไม่มี, ลิงก์ที่หลุดออกนอก repo, code fence ที่ไม่ปิด, หัวข้อซ้ำที่ทำให้ anchor กำกวม และหน้าใน `docs/` ที่ไม่มีใครลิงก์ถึง |

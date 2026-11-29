@@ -32,6 +32,7 @@ GATES = (
     "--junitxml",
     "json.tool",
     "yaml.safe_load",
+    "systemd-analyze verify",
     "npm ci",
     "npm audit --audit-level=moderate",
     "npm run dashboard:test",
@@ -89,6 +90,13 @@ def test_every_gate_is_in_the_workflow_and_in_the_readme_table() -> None:
     missing_in_readme = [gate for gate in GATES if gate not in section]
     assert not missing_in_ci, f"documented gates that CI does not run: {missing_in_ci}"
     assert not missing_in_readme, f"gates CI runs that the README table omits: {missing_in_readme}"
+
+
+def test_systemd_gate_verifies_both_project_scoped_expiry_templates() -> None:
+    commands = "\n".join(run_commands())
+    assert "infra/systemd/no7-office-task-expirer@.service" in commands
+    assert "infra/systemd/no7-office-task-expirer@.timer" in commands
+    assert "/etc/no7/office-task-expirer/test_instance.env" in commands
 
 
 def test_the_toolchain_versions_are_the_documented_ones() -> None:
