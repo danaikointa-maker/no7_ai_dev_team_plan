@@ -1,0 +1,12 @@
+[Unit]
+Description=Run No7 Office expiry sweep for project %i periodically
+
+[Timer]
+OnBootSec=1min
+OnUnitActiveSec=1min
+AccuracySec=15s
+RandomizedDelaySec=10s
+Unit=no7-office-task-expirer@%i.service
+
+[Install]
+WantedBy=timers.target

@@ -8,6 +8,7 @@ import httpx
 import pytest
 
 path = Path(__file__).resolve().parents[3] / "scripts/office_task_expirer.py"
+repo_root = Path(__file__).resolve().parents[3]
 spec = importlib.util.spec_from_file_location("no7_office_task_expirer", path)
 assert spec is not None and spec.loader is not None
 expirer = importlib.util.module_from_spec(spec)
@@ -103,3 +104,39 @@ def test_expirer_rejects_non_success_status_without_retry() -> None:
     with client, pytest.raises(expirer.ExpiryStopped, match="expiry_sweep_refused"):
         expirer.expire_batch(client, origin="https://office.example", project_id=PROJECT_ID)
     assert len(calls) == 1
+
+
+def test_systemd_service_is_one_shot_and_hardened() -> None:
+    unit = (repo_root / "infra/systemd/no7-office-task-expirer@.service").read_text(
+        encoding="utf-8"
+    )
+    assert "Type=oneshot" in unit
+    assert "DynamicUser=yes" in unit
+    assert "EnvironmentFile=/etc/no7/office-task-expirer/%i.env" in unit
+    assert "ProtectSystem=strict" in unit
+    assert "ProtectHome=yes" in unit
+    assert "NoNewPrivileges=yes" in unit
+    assert "CapabilityBoundingSet=" in unit
+    assert "office_task_expirer.py --project-id %i" in unit
+    assert "ExecStartPre=" not in unit
+    assert "ExecStop=" not in unit
+
+
+def test_systemd_timer_is_per_project_and_has_a_fixed_bounded_cadence() -> None:
+    unit = (repo_root / "infra/systemd/no7-office-task-expirer@.timer").read_text(encoding="utf-8")
+    assert "OnBootSec=1min" in unit
+    assert "OnUnitActiveSec=1min" in unit
+    assert "AccuracySec=15s" in unit
+    assert "RandomizedDelaySec=10s" in unit
+    assert "Unit=no7-office-task-expirer@%i.service" in unit
+    assert "Persistent=true" not in unit
+
+
+def test_systemd_runbook_covers_secret_permissions_activation_and_rollback() -> None:
+    runbook = (repo_root / "docs/OPERATOR_RUNBOOK.md").read_text(encoding="utf-8")
+    assert "/etc/no7/office-task-expirer/<project-uuid>.env" in runbook
+    assert "mode `0600`" in runbook
+    assert "systemctl enable --now no7-office-task-expirer@" in runbook
+    assert "stop and disable the" in runbook
+    assert "revoke its" in runbook
+    assert "not installed on VM100" in runbook

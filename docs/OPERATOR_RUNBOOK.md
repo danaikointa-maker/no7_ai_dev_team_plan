@@ -25,7 +25,34 @@ PYTHONPATH=apps/api .venv/bin/python scripts/office_task_expirer.py \
 ```
 
 One invocation makes one POST and never replays an ambiguous timeout; check server state before any
-manual retry. Validate external scheduling cadence and credential rotation before enabling it on VM100.
+manual retry. The repository includes a hardened systemd service/timer template for Linux staging.
+The timer invokes one bounded batch per project approximately once per minute, with up to 25 seconds
+of timer coalescing/random delay. It does not drain a large backlog in a tight loop.
+
+Before installation, provision `/opt/no7/office` as a root-owned, read-only checkout with its venv,
+create a project-scoped worker token, and inject the origin/token into
+`/etc/no7/office-task-expirer/<project-uuid>.env` via the approved secret process. The file must be
+owned by root and mode `0600`; the service manager reads it before launching the dynamic service
+account. Never place the token in a unit file, command line, shell history, or journal. Then install
+and validate the units:
+
+```bash
+sudo install -d -o root -g root -m 0700 /etc/no7/office-task-expirer
+sudo install -o root -g root -m 0644 infra/systemd/no7-office-task-expirer@.service /etc/systemd/system/
+sudo install -o root -g root -m 0644 infra/systemd/no7-office-task-expirer@.timer /etc/systemd/system/
+sudo chown root:root /etc/no7/office-task-expirer/00000000-0000-4000-8000-000000000000.env
+sudo chmod 0600 /etc/no7/office-task-expirer/00000000-0000-4000-8000-000000000000.env
+sudo systemd-analyze verify /etc/systemd/system/no7-office-task-expirer@.service /etc/systemd/system/no7-office-task-expirer@.timer
+sudo systemctl daemon-reload
+sudo systemctl enable --now no7-office-task-expirer@00000000-0000-4000-8000-000000000000.timer
+sudo systemctl list-timers 'no7-office-task-expirer@*'
+sudo journalctl -u no7-office-task-expirer@00000000-0000-4000-8000-000000000000.service --since today
+```
+
+Each project needs its own environment file and worker credential. Check the worker identity is
+project-scoped and has a sufficient TTL before activation. To roll back, stop and disable the
+instance timer first, then remove the two unit files and run `systemctl daemon-reload`; revoke its
+worker credential through the owner API. These templates are not installed on VM100 by this change.
 
 ## 1. Bounded Office metadata review
 
