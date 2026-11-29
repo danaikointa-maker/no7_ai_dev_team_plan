@@ -113,6 +113,14 @@ def test_office_task_rejects_unsafe_scope_and_expiry() -> None:
             ).status_code == 422
 
             payload = task_request(project_id)
+            payload["command"] = ["sh", "-c", "touch /tmp/executed"]
+            assert (
+                await client.post(
+                    url, json=payload, headers={"Idempotency-Key": "request-untrusted-command"}
+                )
+            ).status_code == 422
+
+            payload = task_request(project_id)
             payload["expires_at"] = (datetime.now(UTC) - timedelta(seconds=1)).isoformat()
             assert (
                 await client.post(

@@ -48,6 +48,26 @@ def test_office_task_rejects_unknown_fields_and_invalid_identity() -> None:
     with pytest.raises(ValidationError):
         validate_office_task(task)
 
+
+@pytest.mark.parametrize(
+    "field",
+    [
+        "command",
+        "argv",
+        "env",
+        "container_image",
+        "repository_url",
+        "git_ref",
+        "network",
+        "secret_mounts",
+    ],
+)
+def test_office_task_cannot_supply_worker_execution_or_host_configuration(field: str) -> None:
+    task = json.loads((ROOT / "examples" / "office-task-v1.json").read_text(encoding="utf-8"))
+    task[field] = "untrusted"
+    with pytest.raises(ValidationError):
+        validate_office_task(task)
+
     task = json.loads((ROOT / "examples" / "office-task-v1.json").read_text(encoding="utf-8"))
     task["project_id"] = "not-a-uuid"
     with pytest.raises(ValidationError):

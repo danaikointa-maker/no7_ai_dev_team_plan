@@ -1,0 +1,55 @@
+# P3-04 — Isolated Linux worker: execution contract
+
+Status: **design and contract tests only**. No worker runner, container, scheduler or VM100 service is installed by this document. A successful task completion remains a worker report and is not proof of code quality.
+
+## Existing boundaries
+
+- The durable project-scoped Office queue, worker identity, lease fencing, attempt limit, expiry, artifacts and optional human-review gate already exist. P3-04 must reuse them; it must not create another queue or approval service.
+- `config/office-task-v1.schema.json` sets `additionalProperties: false`. Tasks declare capability names, paths, budgets and expiry; they do not carry shell commands, argv, environment variables, image names, repository URLs, Git refs, network settings or secret mounts.
+- The task schema allows `repo.read`, `patch.propose`, `test.run_allowlisted` and `media.render`. The first P3-04 implementation should support only `repo.read` and `patch.propose`; tests require a trusted runner profile. `media.render` remains a separate Creative Office phase.
+- Office worker identities and data remain separate from Windows Trading Pro, MT5, broker credentials and trading databases. Office has no trading capability.
+
+## Required worker shape
+
+1. **Controller:** authenticates to the existing project-scoped API, claims one task, checks lease generation and project status, and maps requested capabilities to an administrator-owned profile. It never interprets task text as a command.
+2. **Pinned source:** resolve the project repository from the trusted project registry and use an explicitly pinned commit. Do not follow a moving branch during a task. Repository credentials, if needed for checkout, stay in the controller and are never mounted into the sandbox.
+3. **Disposable worktree:** create one temporary worktree per task under a fixed worker-owned root. Resolve all paths canonically; reject symlinks or paths that escape the worktree. Do not mount the home directory, `.ssh`, `.env`, Docker/Podman socket, MT5 files, or trading data.
+4. **OCI isolation:** run as a non-root UID in a pinned-by-digest image; read-only image root; only the disposable worktree is writable; network disabled; drop all capabilities; no-new-privileges; default seccomp plus host MAC policy; bounded memory, CPU, process count, wall time and temporary storage. Runtime choice (rootless Podman or Docker) remains subject to VM100 inventory and acceptance.
+5. **Fixed test profiles:** `test.run_allowlisted` selects an operator-owned profile by stable ID. The task cannot provide a command or arguments. Profiles use argument arrays (no shell), pinned image digests, bounded output and no network. No profile means reject the task.
+6. **Evidence and cleanup:** record task/project IDs, pinned base commit, profile ID, changed paths, exit status, start/end time, output byte count and SHA-256 digests. Redact secrets before persistence. Reuse the existing immutable artifact store and extend its authorization for the current project-scoped task worker; do not create a second artifact database. Remove the worktree/container even on timeout, cancellation, lease loss or upload failure. Never report completion before cleanup succeeds.
+
+## Fail-closed behavior
+
+- Unknown capability/profile, missing pinned commit, expired task, lost lease, disabled project, unsafe path, symlink escape, unavailable isolation runtime, image tag without digest, or resource limit above the worker ceiling: reject or release the task without executing it.
+- On lease loss or cancellation, terminate the entire process group/container; do not leave child processes running. Do not retry an ambiguous artifact upload or completion POST automatically.
+- Container tests must not reach the network or host services. The host controller's repository fetch is a separate, audited operation and must use narrowly scoped read-only Git access.
+- Do not send source code to an external model provider from the sandbox. Any future model call must be a separate egress/data-governance decision with an approved provider, permitted paths, redaction and retention terms; until then, tasks requiring that egress are not executable.
+- A failed cleanup, unknown container state or inability to prove lease ownership trips the worker circuit breaker; no new task is claimed until an operator resolves it.
+- A worker-generated patch/evidence bundle is a proposal. Independent review, CI, PR review, merge and deployment remain separate gates.
+
+## Acceptance tests before implementation can be marked complete
+
+### Contract and unit
+
+- Reject payload-supplied `command`, `argv`, `env`, image, Git ref, network and secret mount fields.
+- Reject unknown capabilities, unsafe paths, symlink escapes, unpinned refs, unpinned image tags and profiles not in the worker-owned allowlist.
+- Enforce lower of task budget and worker hard ceiling for wall time, CPU, memory, PIDs, temporary space and output bytes.
+- Verify stable artifact hashes and deterministic cleanup after success, failure, timeout, cancellation, lease loss and API timeout.
+
+### Linux integration, before VM100 acceptance
+
+- Execute a harmless fixture inside a disposable container and prove it cannot resolve external hosts, reach loopback services, read host/home/secret paths, access the container runtime socket, gain root/capabilities, or leave processes/files after cleanup.
+- Run an allowlisted test profile and verify exit code, capped/redacted output, evidence hashes, idempotent worker report and dependency behavior.
+- Interrupt worker/API/runtime at each lifecycle edge; prove stale workers cannot publish artifacts or complete a reclaimed lease.
+- Repeat with concurrent tasks and resource exhaustion; verify bounded cleanup and circuit-breaker behavior.
+
+### VM100 target acceptance
+
+- Inventory the installed Linux kernel, OCI runtime, rootless support, seccomp/MAC policy, storage and resource limits before choosing runtime flags.
+- Use a dedicated non-login worker identity, no sudo, short-lived scoped API identity, secret-manager injection and outbound HTTPS only. No SSH-based task dispatch, public command endpoint or Cloudflare route to the worker/runtime.
+- Use a disposable test repository and harmless fixture first. Save commit/config/runtime version, test output, evidence hashes and rollback proof. Keep real source tasks disabled until the operator reviews this evidence.
+- VM100, Cloudflare and actual source-code execution remain **NOT TESTED** until this target procedure is explicitly run and recorded.
+
+## Current local evidence
+
+The API schema already rejects unknown task properties and trading capabilities. `apps/api/tests/test_contracts.py` and `apps/api/tests/test_office_tasks.py` pin this behavior for execution, host-configuration and secret-mount fields at both schema and API boundaries. This is contract evidence only; it does not prove Linux isolation or worker execution.
