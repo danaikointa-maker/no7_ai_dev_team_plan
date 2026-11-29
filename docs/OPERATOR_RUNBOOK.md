@@ -54,6 +54,23 @@ project-scoped and has a sufficient TTL before activation. To roll back, stop an
 instance timer first, then remove the two unit files and run `systemctl daemon-reload`; revoke its
 worker credential through the owner API. These templates are not installed on VM100 by this change.
 
+### Worker credential rotation and revocation
+
+There is no dedicated rotate endpoint. A project owner issues a replacement through
+`POST /api/v1/projects/{project_id}/office-tasks/worker-credentials`; the response contains the
+secret once. Keep the new token in the approved secret manager while updating the project's
+EnvironmentFile atomically. Preserve root ownership and mode `0600`, then verify the replacement
+identity with `GET /api/v1/projects/{project_id}/office-tasks/worker-identity` through an approved
+secret-aware client. Do not pass the token as a command argument or print it into a terminal,
+shell history, CI log, or journal. Each project must use its own credential and environment file.
+
+After identity verification, revoke the old credential with the owner-only
+`POST /api/v1/projects/{project_id}/office-tasks/worker-credentials/{credential_id}/revoke` route.
+If a credential may be exposed, revoke it immediately and issue a replacement; accept downtime
+until the new secret has been safely installed. Keep the credential ID, issue/revoke timestamps and
+operator identity in the audit trail, but never copy the token into the change record. This procedure
+does not provide mTLS or a transport certificate; that acceptance is still open.
+
 ## 1. Bounded Office metadata review
 
 The review client checks manifest consistency only. It does not read repository files, run tests, call an
