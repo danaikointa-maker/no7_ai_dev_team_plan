@@ -8,7 +8,36 @@ Scope reminder: production deployment, agent execution and the OIDC login UI are
 Until an approved identity provider and the Proxmox staging VM are available, the API is exercised with
 `NO7_ENVIRONMENT=development` and the Compose stack in `infra/compose.yaml`.
 
-## 0. One-shot Office task expiry sweep
+## 0. VM100 Office API connectivity preflight
+
+This read-only helper sends no credentials. It checks only `GET /health/live` and `GET /health/ready`,
+refuses redirects, verifies TLS, ignores ambient proxies and caps each response at 8 KiB. The default
+origin is `https://agent.youridea168.com`; a private HTTP origin requires an explicit development flag.
+Readiness passes only when every dependency reports `available`.
+
+```bash
+PYTHONPATH=apps/api .venv/bin/python scripts/vm100_connectivity_check.py
+PYTHONPATH=apps/api .venv/bin/python scripts/vm100_connectivity_check.py \
+  --base-url http://192.168.1.10:8000 --allow-private-http
+PYTHONPATH=apps/api .venv/bin/python scripts/vm100_connectivity_check.py \
+  --base-url http://127.0.0.1:8000 --allow-loopback-http
+```
+
+Windows PowerShell:
+
+```powershell
+.\.venv\Scripts\python.exe scripts\vm100_connectivity_check.py
+.\.venv\Scripts\python.exe scripts\vm100_connectivity_check.py `
+  --base-url http://192.168.1.10:8000 --allow-private-http
+```
+
+Use the private or loopback form only when the API is already bound to that approved address. A
+Cloudflare Access redirect fails closed; this helper never bypasses Access or supplies a service token.
+It does not create a tunnel, change firewall rules, install a service or prove authenticated worker
+access. After health passes, separately verify the project-scoped worker identity through the
+secret-aware procedure below.
+
+## 1. One-shot Office task expiry sweep
 
 The expirer calls the existing project-scoped endpoint once and handles at most 100 overdue tasks.
 Inject `NO7_OFFICE_TASK_API_ORIGIN` and `NO7_OFFICE_TASK_WORKER_TOKEN` through the host's approved
@@ -78,7 +107,7 @@ HTTP `429 office_worker_rate_limited` with `Retry-After` when the budget is exha
 polling should wait for that header instead of retrying rapidly. This limit and Redis behavior have
 unit/API coverage, but target VM100 multi-instance behavior remains NOT TESTED.
 
-## 1. Bounded Office metadata review
+## 2. Bounded Office metadata review
 
 The review client checks manifest consistency only. It does not read repository files, run tests, call an
 LLM, write code or execute an approval. Provision its API origin and project-scoped reviewer credential via
@@ -96,7 +125,7 @@ The second command is for loopback-only development endpoints. Keep polling boun
 1–30 seconds between rounds); a transport-ambiguous POST stops without retry. Review details and known
 limitations are in [OFFICE_REVIEW_WORKER_P3.md](OFFICE_REVIEW_WORKER_P3.md).
 
-## 1. Health and status
+## 3. Health and status
 
 ```bash
 curl -fsS http://127.0.0.1:8000/health/live      # process liveness only

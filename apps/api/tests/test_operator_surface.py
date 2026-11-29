@@ -39,7 +39,7 @@ OPERATIONAL_DOCS = (
 ENV_VAR = re.compile(r"NO7_[A-Z0-9_]+")
 FLAG = re.compile(r"--[a-z][a-z0-9-]*")
 BASH_BLOCK = re.compile(r"```bash\n(.*?)```", re.DOTALL)
-SCRIPT_IN_COMMAND = re.compile(r"scripts/([a-z_]+)\.py(.*)")
+SCRIPT_IN_COMMAND = re.compile(r"scripts/([a-z0-9_]+)\.py(.*)")
 SUFFIX_VAR = re.compile(r"^_[A-Z0-9_]+$")
 
 

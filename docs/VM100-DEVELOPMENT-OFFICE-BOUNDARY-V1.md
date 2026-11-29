@@ -73,6 +73,10 @@ API backlog ใช้ `POST/GET /api/v1/projects/{project_id}/office-tasks`, can
 
 ยังไม่มีหลักฐานว่า VM100 รัน Office stack, public domain/Cloudflare ใช้งานได้, service identity/mTLS ถูก provision, expiry endpoint ถูกเรียกด้วย scheduler, worker อ่าน/แก้ repository หรือรัน tests จริง, coding task ถูกมอบหมายข้ามเครื่อง, Windows Office worker ถูกติดตั้ง หรือมีการเชื่อม Office กับ Trading Pro. Approval queue เป็นคนละส่วนกับ task backlog นี้.
 
+**Workstation connectivity observation — 2026-11-29:** `agent.youridea168.com` resolves to Cloudflare A records from this workstation. A direct SSH attempt to `danai@192.168.1.10:22` timed out; the SSH agent is not available in this process. No health request was sent to the public hostname and no VM100 configuration was changed. Use `scripts/vm100_connectivity_check.py` after the approved API origin is reachable; public DNS alone does not prove the Cloudflare tunnel or API is ready.
+
+The new `scripts/vm100_connectivity_check.py` is a credential-free GET-only preflight: it verifies `/health/live` and `/health/ready`, rejects redirects, ignores system proxies, verifies TLS and bounds response bodies to 8 KiB. Its ten contract tests pass. TCP handshakes from this workstation to VM100 ports 22, 8000 and 18181 all failed; VM100 internal API/SSH acceptance remains NOT TESTED.
+
 ## แผนเริ่มงานเป็นเฟส
 
 | เฟส | งาน | ผลส่งมอบ / เกณฑ์จบ |
