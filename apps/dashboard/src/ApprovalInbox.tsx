@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { bearerHeaders, detailFrom } from './operator.ts'
+import UnifiedDiffPreview from './UnifiedDiffPreview.tsx'
 import {
   readApprovalArtifact, reviewApprovalManifest, submitApprovalDecision, type ManifestReviewReport,
 } from './approvals.ts'
@@ -128,7 +129,9 @@ export default function ApprovalInbox({ projectId, token }: { projectId: string;
         </div>
         {artifactPreview && <div className="artifact-preview" aria-label={`${artifactPreview.kind} preview`}>
           <strong>{artifactPreview.kind} · SHA256 ตรวจตรงกับ manifest แล้ว</strong>
-          <pre>{artifactPreview.text}</pre>
+          {artifactPreview.kind === 'patch'
+            ? <UnifiedDiffPreview text={artifactPreview.text} />
+            : <pre>{artifactPreview.text}</pre>}
         </div>}
       </section>}
       {selected?.state === 'queued' && <section aria-label="ผลตรวจ manifest">

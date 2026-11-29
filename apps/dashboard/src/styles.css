@@ -39,3 +39,13 @@
 .artifact-preview { margin-top: 12px; border: 1px solid #364152; border-radius: 8px; padding: 10px; }
 .artifact-preview pre { max-height: 40vh; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere;
   background: #10151c; padding: 10px; border-radius: 6px; }
+.unified-diff { font: 0.82rem/1.55 ui-monospace, Consolas, monospace; white-space: pre; overflow: auto;
+  overflow-wrap: normal; }
+.diff-line { display: block; min-height: 1.55em; padding: 0 8px; }
+.diff-number { display: inline-block; width: 3em; margin-right: 10px; color: #8291a5; text-align: right;
+  user-select: none; }
+.diff-file { color: #b9c8dc; font-weight: 700; background: #202b39; }
+.diff-hunk { color: #b9a5ff; background: #251f38; }
+.diff-added { color: #b5f0c3; background: #10291d; }
+.diff-removed { color: #ffc0c0; background: #321a1d; }
+.diff-context { color: #d5deeb; }

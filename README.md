@@ -49,7 +49,7 @@ PYTHONPATH=apps/api .venv/bin/python scripts/smoke_check.py \
 
 # 4) ทดสอบ
 .venv/bin/python -m pytest -q                    # 451 tests, 6 skipped without Redis/PostgreSQL
-npm run dashboard:test                           # 58 tests
+npm run dashboard:test                           # 60 tests
 ```
 
 ยังไม่มีฐานข้อมูลในโหมดนี้: `/health/ready` จะ `503` และเส้นทางที่ต้องยืนยันตัวตนจะตอบ `503 database_not_configured`
@@ -213,7 +213,9 @@ apps/api/                 FastAPI service
 apps/dashboard/           React + Vite
   src/App.tsx               สามแผง: readiness, operator registry, projects
   src/operator.ts           helper บริสุทธิ์ที่ทดสอบได้ (header, error code, query, request id, identity)
-  src/operator.test.ts      node --test (51 tests: operator, metrics, audit, paging)
+  src/ApprovalInbox.tsx     review dialog with text-only artifacts and unified-diff rendering
+  src/unifiedDiff.ts        safe unified-diff line classification (React renders content as text)
+  src/*.test.ts             node --test (60 tests: operator, metrics, audit, approvals, diff lines)
 infra/compose.yaml        dev topology: postgres, redis, migrate, api, dashboard (loopback เท่านั้น)
 infra/migrations/         Alembic (head 20261128_14_office_task_expiry)
 config/team.example.yaml  ตัวอย่าง team config (validator ทดสอบได้, ยังไม่ใช่ runtime config จริง)
@@ -746,7 +748,7 @@ python3 -m venv .venv && .venv/bin/pip install -r requirements-dev.lock
 
 # dashboard (dependency อยู่ที่ root เพราะเป็น npm workspace)
 npm ci
-npm run dashboard:test                 # 58 tests (node --test)
+npm run dashboard:test                 # 60 tests (node --test)
 npm run dashboard:build                # tsc -b && vite build
 npm audit --audit-level=moderate
 ```
