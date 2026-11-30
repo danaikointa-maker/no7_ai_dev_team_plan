@@ -53,3 +53,14 @@ Status: **design and contract tests only**. No worker runner, container, schedul
 ## Current local evidence
 
 The API schema rejects unknown task properties and trading capabilities. `apps/api/tests/test_contracts.py` and `apps/api/tests/test_office_tasks.py` pin behavior for execution, host-configuration and secret-mount fields at both schema and API boundaries; contract tests also require a valid immutable `base_sha` for patch/test capabilities. The API currently validates SHA syntax only; trusted repository membership remains a worker acceptance requirement. This is contract evidence only; it does not prove Linux isolation or worker execution.
+
+## VM100 read-only inventory — 2026-11-30
+
+SSH was available for a credential-free inventory as `danai`; no VM files, packages, users, services or runtime state were changed.
+
+- **Host:** Ubuntu 22.04 on KVM, kernel `5.15.0-204-generic`; 2 vCPU, about 15 GiB RAM and about 75 GiB free on `/` at inspection time.
+- **Rootless Podman:** 3.4.4 with `runc` 1.3.4, cgroup v2/systemd, user namespaces enabled, `slirp4netns`, `fuse-overlayfs`, CNI plugins and seccomp enabled. The `danai` rootless Podman socket is active; that user's image and container counts are both zero. Podman reports `apparmorEnabled=false`.
+- **Host policy:** the AppArmor kernel module reports enabled, but profile status could not be read as `danai`; passwordless sudo is unavailable, so AppArmor enforcement and rootful Docker inventory remain **NOT TESTED**. The Docker service is active and its socket is `root:docker`; `danai` cannot access it directly.
+- **Identity boundary:** `danai` belongs to `sudo` and `lxd`; do not run the worker under this account. Proposed `no7-office-worker` account and its subordinate UID/GID ranges do not exist.
+- **Readiness:** VM100 is **NOT READY for worker execution**. Before creating an account or changing host policy, an administrator must approve/provision a dedicated non-login identity with no sudo/LXD/Docker access and subordinate ID ranges, then verify its rootless runtime and AppArmor/seccomp behavior. The actual no-network fixture/container acceptance must run under that identity before any real source task is enabled.
+- **Scope:** no container was launched, no image was pulled, no service/token was provisioned, and no production or trading service was touched.
