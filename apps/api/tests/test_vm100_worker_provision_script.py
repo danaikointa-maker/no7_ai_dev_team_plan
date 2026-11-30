@@ -52,6 +52,8 @@ def test_vm100_worker_verifier_checks_isolation_without_running_an_image() -> No
     assert "aa-status --enforced" in script
     assert 'security.get("seccompEnabled") is True' in script
     assert 'security.get("apparmorEnabled") is True' in script
+    assert 'cd "$HOME" || exit' in script
+    assert "--cgroup-manager=cgroupfs" in script
     assert "/etc/subuid" in script
     assert "/etc/subgid" in script
     assert "RootlessPodmanError (first 20 lines):" in script

@@ -69,7 +69,7 @@ if ! podman_info="$(runuser -u "${WORKER_USER}" -- env \
   HOME="${WORKER_HOME}" \
   XDG_RUNTIME_DIR="${runtime_dir}" \
   PATH=/usr/bin:/bin \
-  /usr/bin/podman info --format json 2>&1)"; then
+  /bin/sh -c 'cd "$HOME" || exit; exec /usr/bin/podman --cgroup-manager=cgroupfs info --format json' 2>&1)"; then
   printf 'RootlessPodmanError (first 20 lines):\n' >&2
   sed -n '1,20p' <<<"${podman_info}" >&2
   fail "rootless Podman info failed for worker account"
