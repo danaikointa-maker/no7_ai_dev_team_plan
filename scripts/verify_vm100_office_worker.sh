@@ -65,12 +65,15 @@ trap cleanup_runtime_dir EXIT
 chown "${WORKER_USER}:${WORKER_USER}" "${runtime_dir}"
 chmod 0700 "${runtime_dir}"
 
-podman_info="$(runuser -u "${WORKER_USER}" -- env \
+if ! podman_info="$(runuser -u "${WORKER_USER}" -- env \
   HOME="${WORKER_HOME}" \
   XDG_RUNTIME_DIR="${runtime_dir}" \
   PATH=/usr/bin:/bin \
-  /usr/bin/podman info --format json 2>&1)" \
-  || fail "rootless Podman info failed for worker account"
+  /usr/bin/podman info --format json 2>&1)"; then
+  printf 'RootlessPodmanError (first 20 lines):\n' >&2
+  sed -n '1,20p' <<<"${podman_info}" >&2
+  fail "rootless Podman info failed for worker account"
+fi
 podman_report="$(python3 -c '
 import json
 import sys

@@ -54,6 +54,7 @@ def test_vm100_worker_verifier_checks_isolation_without_running_an_image() -> No
     assert 'security.get("apparmorEnabled") is True' in script
     assert "/etc/subuid" in script
     assert "/etc/subgid" in script
+    assert "RootlessPodmanError (first 20 lines):" in script
 
 
 def test_vm100_worker_verifier_is_read_only_except_temporary_runtime_metadata() -> None:
