@@ -27,6 +27,7 @@ Actor = Annotated[User, Depends(get_current_user)]
 class ApprovalManifest(BaseModel):
     model_config = ConfigDict(extra="forbid", frozen=True)
     task_ref: str = Field(pattern=r"^[A-Za-z0-9][A-Za-z0-9._-]{0,79}$")
+    office_task_id: UUID | None = None
     action: Literal["staging.deploy", "service.restart", "database.migrate", "pull_request.merge"]
     environment: Literal["staging", "isolated_worktree"]
     host_ref: Literal["vm100-office-staging", "windows-dev-worktree"]
@@ -96,6 +97,9 @@ def public(row: OfficeApproval) -> dict:
         "review_state": row.review_state,
         "review_cursor": row.review_cursor,
         "review_report": row.review_report,
+        "review_decision": row.review_decision,
+        "review_decided_by": row.review_decided_by,
+        "review_decided_at": row.review_decided_at,
     }
 
 
@@ -113,9 +117,36 @@ async def request_approval(
     project_id: UUID, payload: ApprovalCreate, session: Session, user: Actor
 ):
     project = await authorized(session, project_id, user, {"owner", "developer", "super_admin"})
+    if payload.manifest.office_task_id is not None:
+        from no7_api.models import OfficeTask
+
+        if payload.manifest.task_ref != str(payload.manifest.office_task_id):
+            raise HTTPException(status_code=409, detail="office_review_task_link_invalid")
+        linked_task = await session.scalar(
+            select(OfficeTask).where(
+                OfficeTask.tenant_id == project.tenant_id,
+                OfficeTask.project_id == project_id,
+                OfficeTask.id == payload.manifest.office_task_id,
+            )
+        )
+        if (
+            linked_task is None
+            or linked_task.task_contract.get("human_review_required") is not True
+        ):
+            raise HTTPException(status_code=409, detail="office_review_task_link_invalid")
+        existing_approvals = await session.scalars(
+            select(OfficeApproval).where(OfficeApproval.project_id == project_id)
+        )
+        if any(
+            row.manifest.get("manifest", {}).get("office_task_id")
+            == str(payload.manifest.office_task_id)
+            for row in existing_approvals.all()
+            if isinstance(row.manifest, dict)
+        ):
+            raise HTTPException(status_code=409, detail="office_review_task_approval_exists")
     if not project.repository_url:
         raise HTTPException(status_code=409, detail="project_repository_required")
-    manifest = payload.manifest.model_dump(mode="json")
+    manifest = payload.manifest.model_dump(mode="json", exclude_none=True)
     scope = {
         "tenant_id": str(project.tenant_id),
         "project_id": str(project.id),
@@ -218,6 +249,8 @@ async def decide(
         or project.repository_url != row.manifest["repository_url"]
     ):
         raise HTTPException(status_code=409, detail="requester_or_repository_changed")
+    if payload.decision == "approve":
+        verify_required_artifacts(row, project_id)
     # The request becomes the durable queue record in the same transaction as audit.
     # Conditional update prevents replay even where SELECT FOR UPDATE is unavailable.
     new_state = "queued" if payload.decision == "approve" else "rejected"
@@ -272,6 +305,13 @@ class ReviewStart(BaseModel):
     fingerprint: str = Field(pattern=r"^[a-f0-9]{64}$")
 
 
+class ReviewDecision(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    fingerprint: str = Field(pattern=r"^[a-f0-9]{64}$")
+    decision: Literal["accepted", "changes_requested"]
+    inspected_artifacts: Literal[True]
+
+
 @router.post("/{approval_id}/review")
 async def review_once(
     project_id: UUID, approval_id: UUID, payload: ReviewStart, session: Session, user: Actor
@@ -286,6 +326,82 @@ async def review_once(
         worker_id=user.id,
         fingerprint=payload.fingerprint,
     )
+
+
+@router.post("/{approval_id}/review-decision")
+async def decide_review(
+    project_id: UUID,
+    approval_id: UUID,
+    payload: ReviewDecision,
+    session: Session,
+    user: Actor,
+):
+    """Record an independent human review; this never authorizes execution."""
+    from no7_api.office_review import _context
+
+    project, row, _, _ = await _context(
+        session,
+        project_id=project_id,
+        approval_id=approval_id,
+        worker_id=user.id,
+        fingerprint=payload.fingerprint,
+    )
+    if row.review_state != "completed" or not isinstance(row.review_report, dict):
+        raise HTTPException(status_code=409, detail="approval_metadata_review_required")
+    report = row.review_report
+    if (
+        report.get("kind") != "manifest_consistency_only"
+        or report.get("complete") is not True
+        or report.get("artifact_content_verified") is not False
+        or report.get("execution_enabled") is not False
+    ):
+        raise HTTPException(status_code=409, detail="approval_metadata_review_invalid")
+    verify_required_artifacts(row, project_id)
+    decided_at = clock()
+    changed = await session.execute(
+        update(OfficeApproval)
+        .where(
+            OfficeApproval.id == row.id,
+            OfficeApproval.project_id == project_id,
+            OfficeApproval.state == "queued",
+            OfficeApproval.review_decision.is_(None),
+        )
+        .values(
+            state=("changes_requested" if payload.decision == "changes_requested" else "queued"),
+            review_decision=payload.decision,
+            review_decided_by=user.id,
+            review_decided_at=decided_at,
+        )
+    )
+    if changed.rowcount != 1:
+        raise HTTPException(status_code=409, detail="approval_review_already_decided")
+    session.add(
+        _audit(
+            user,
+            project,
+            "office.approval." + payload.decision,
+            {
+                "approval_id": str(row.id),
+                "fingerprint": row.fingerprint,
+                "decision": payload.decision,
+            },
+        )
+    )
+    if payload.decision == "accepted" and row.manifest["manifest"].get("office_task_id"):
+        from no7_api.office_task_reviews import accept_reviewed_office_task
+
+        await accept_reviewed_office_task(
+            session,
+            tenant_id=row.tenant_id,
+            project_id=project_id,
+            task_id=UUID(row.manifest["manifest"]["office_task_id"]),
+            approval_id=row.id,
+            reviewer_id=user.id,
+            accepted_at=decided_at,
+        )
+    await session.commit()
+    await session.refresh(row)
+    return public(row)
 
 
 ARTIFACT_DIGEST_FIELDS = {
@@ -303,6 +419,30 @@ def artifact_store() -> ImmutableArtifactStore:
         return ImmutableArtifactStore(root)
     except ArtifactStoreError as exc:
         raise HTTPException(status_code=503, detail="artifact_storage_not_ready") from exc
+
+
+def verify_required_artifacts(row: OfficeApproval, project_id: UUID) -> None:
+    """Require every manifest-bound artifact to be present and digest-valid before queueing."""
+    store = artifact_store()
+    manifest = row.manifest.get("manifest", {})
+    for kind, digest_field in ARTIFACT_DIGEST_FIELDS.items():
+        try:
+            store.read_digest(
+                project_id=project_id,
+                approval_id=row.id,
+                kind=kind,
+                expected_sha256=manifest.get(digest_field),
+            )
+        except ArtifactStoreError as exc:
+            if str(exc) == "artifact_not_found":
+                raise HTTPException(
+                    status_code=409, detail="approval_artifacts_incomplete"
+                ) from exc
+            if str(exc) == "artifact_unavailable":
+                raise HTTPException(status_code=503, detail="artifact_storage_unavailable") from exc
+            raise HTTPException(status_code=409, detail="approval_artifact_invalid") from exc
+        except OSError as exc:
+            raise HTTPException(status_code=503, detail="artifact_storage_unavailable") from exc
 
 
 async def scoped_approval(session: AsyncSession, project_id: UUID, approval_id: UUID):

@@ -13,6 +13,7 @@ from sqlalchemy import (
     ForeignKeyConstraint,
     Index,
     Integer,
+    PrimaryKeyConstraint,
     String,
     Text,
     UniqueConstraint,
@@ -164,6 +165,161 @@ class ProjectMembership(Base):
     project: Mapped[Project] = relationship(back_populates="memberships")
 
 
+class OfficeTask(Base):
+    """A durable Office task with optional reservation metadata, never execution authority."""
+
+    __tablename__ = "office_tasks"
+    __table_args__ = (
+        UniqueConstraint("tenant_id", "project_id", "id", name="uq_office_tasks_scope_id"),
+        UniqueConstraint(
+            "tenant_id",
+            "project_id",
+            "requester_id",
+            "idempotency_key",
+            name="uq_office_tasks_idempotency",
+        ),
+        ForeignKeyConstraint(
+            ["tenant_id", "project_id"],
+            ["projects.tenant_id", "projects.id"],
+            ondelete="CASCADE",
+            name="fk_office_tasks_tenant_project",
+        ),
+        ForeignKeyConstraint(
+            ["requester_id"], ["users.id"], ondelete="RESTRICT", name="fk_office_tasks_requester"
+        ),
+        CheckConstraint(
+            "task_type IN ('software', 'quality_review', 'documentation', 'creative_video')",
+            name="ck_office_tasks_type",
+        ),
+        CheckConstraint(
+            "state IN ('queued', 'blocked', 'leased', 'review', 'completed', 'cancelled', "
+            "'dead_letter', 'expired')",
+            name="ck_office_tasks_state",
+        ),
+        CheckConstraint("attempt_count >= 0", name="ck_office_tasks_attempt_count"),
+        Index("ix_office_tasks_project_state_created", "project_id", "state", "created_at", "id"),
+        Index(
+            "ix_office_tasks_project_lease_expiry",
+            "project_id",
+            "state",
+            "lease_expires_at",
+            "created_at",
+            "id",
+        ),
+        ForeignKeyConstraint(
+            ["leased_by_credential_id"],
+            ["office_worker_credentials.id"],
+            ondelete="SET NULL",
+            name="fk_office_tasks_lease_credential",
+        ),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    tenant_id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
+    project_id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
+    requester_id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
+    idempotency_key: Mapped[str] = mapped_column(String(128), nullable=False)
+    request_fingerprint: Mapped[str] = mapped_column(String(64), nullable=False)
+    task_type: Mapped[str] = mapped_column(String(32), nullable=False)
+    state: Mapped[str] = mapped_column(String(32), nullable=False)
+    task_contract: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False)
+    artifact_manifest: Mapped[dict[str, Any]] = mapped_column(
+        JSON, default=dict, server_default="{}", nullable=False
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utc_now, server_default=func.now()
+    )
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    cancelled_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    lease_generation: Mapped[int] = mapped_column(Integer, default=0, server_default="0")
+    leased_by_credential_id: Mapped[uuid.UUID | None] = mapped_column(
+        Uuid(as_uuid=True), nullable=True
+    )
+    lease_expires_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    attempt_count: Mapped[int] = mapped_column(
+        Integer, default=0, server_default="0", nullable=False
+    )
+
+
+class OfficeTaskDependency(Base):
+    """Project-scoped DAG edges between durable Office task records."""
+
+    __tablename__ = "office_task_dependencies"
+    __table_args__ = (
+        PrimaryKeyConstraint(
+            "tenant_id",
+            "project_id",
+            "task_id",
+            "depends_on_id",
+            name="pk_office_task_dependencies",
+        ),
+        ForeignKeyConstraint(
+            ["tenant_id", "project_id", "task_id"],
+            ["office_tasks.tenant_id", "office_tasks.project_id", "office_tasks.id"],
+            ondelete="CASCADE",
+            name="fk_office_task_dependencies_task",
+        ),
+        ForeignKeyConstraint(
+            ["tenant_id", "project_id", "depends_on_id"],
+            ["office_tasks.tenant_id", "office_tasks.project_id", "office_tasks.id"],
+            ondelete="CASCADE",
+            name="fk_office_task_dependencies_parent",
+        ),
+        CheckConstraint("task_id <> depends_on_id", name="ck_office_task_dependencies_not_self"),
+        Index(
+            "ix_office_task_dependencies_parent",
+            "tenant_id",
+            "project_id",
+            "depends_on_id",
+            "task_id",
+        ),
+    )
+
+    tenant_id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
+    project_id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
+    task_id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
+    depends_on_id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
+
+
+class OfficeWorkerCredential(Base):
+    """One project-scoped secret hash for a short-lived Office worker identity."""
+
+    __tablename__ = "office_worker_credentials"
+    __table_args__ = (
+        UniqueConstraint("token_hash", name="uq_office_worker_credentials_hash"),
+        ForeignKeyConstraint(
+            ["tenant_id", "project_id"],
+            ["projects.tenant_id", "projects.id"],
+            ondelete="CASCADE",
+            name="fk_office_worker_credentials_project",
+        ),
+        Index(
+            "ix_office_worker_credentials_project_expiry",
+            "project_id",
+            "expires_at",
+            "revoked_at",
+        ),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    tenant_id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
+    project_id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
+    created_by: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("users.id", ondelete="RESTRICT"), nullable=False
+    )
+    token_hash: Mapped[str] = mapped_column(String(64), nullable=False)
+    name: Mapped[str] = mapped_column(String(80), nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utc_now, server_default=func.now()
+    )
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    last_used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
 class AuditLog(Base):
     __tablename__ = "audit_logs"
     __table_args__ = (
@@ -214,8 +370,13 @@ class OfficeApproval(Base):
             name="fk_office_approval_project",
         ),
         CheckConstraint(
-            "state IN ('pending', 'queued', 'rejected', 'expired', 'cancelled')",
+            "state IN ('pending', 'queued', 'rejected', 'expired', 'cancelled', "
+            "'changes_requested')",
             name="ck_office_approval_state",
+        ),
+        CheckConstraint(
+            "review_decision IS NULL OR review_decision IN ('accepted', 'changes_requested')",
+            name="ck_office_approval_review_decision",
         ),
         Index("ix_office_approval_queue", "project_id", "state", "created_at"),
     )
@@ -246,3 +407,10 @@ class OfficeApproval(Base):
         DateTime(timezone=True), nullable=True
     )
     review_report: Mapped[dict[str, Any] | None] = mapped_column(JSON, nullable=True)
+    review_decision: Mapped[str | None] = mapped_column(String(24), nullable=True)
+    review_decided_by: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("users.id", ondelete="RESTRICT"), nullable=True
+    )
+    review_decided_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )

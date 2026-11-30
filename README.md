@@ -1,8 +1,8 @@
 # No7 AI Dev Team V2 — Implementation Package
 
 ชุดโครงสร้างและโค้ดตั้งต้นสำหรับ **VS Code + AI Coding Agents** เพื่อสร้าง "ทีมพัฒนาซอฟต์แวร์ AI" แบบหลายโปรเจกต์
-วันนี้โปรเจกต์นี้มี **registry ของ tenant/project, RBAC/OIDC แบบ fail-closed, audit log, แดชบอร์ดผู้ดูแล, failure limiter ที่ใช้ Redis ได้ และ `/metrics`** ที่รันและทดสอบได้จริงในเครื่อง
-แต่ยัง **ไม่ใช่** ระบบที่ติดตั้งเสร็จแล้ว: ยังไม่มี coding worker/orchestration (มี bounded manifest review แล้ว), ยังไม่มีหน้า login และยังไม่ได้ยืนยัน Compose บนเครื่องเป้าหมาย
+วันนี้โปรเจกต์นี้มี **registry ของ tenant/project, RBAC/OIDC แบบ fail-closed, audit log, แดชบอร์ดผู้ดูแล, failure limiter ที่ใช้ Redis ได้, `/metrics`, durable Office task queue/leases/completion reports และ approval พร้อม independent review gate** ที่รันและทดสอบได้ในเครื่อง
+แต่ยัง **ไม่ใช่** ระบบที่ติดตั้งเสร็จแล้ว: ยังไม่มี worker ที่ติดตั้งเพื่อแก้หรือรันโค้ดจริง, ไม่มี scheduler ที่รับรองบน VM100, ยังไม่มีหน้า login และยังไม่ได้ยืนยัน Compose บนเครื่องเป้าหมาย
 
 > ทุกอย่างที่ไฟล์นี้อ้างว่าทำแล้ว ตรวจสอบได้ด้วยคำสั่งในหัวข้อ [การทดสอบและ CI](#12-การทดสอบและ-ci)
 > รายการในหัวข้อ [ข้อจำกัดที่ยังไม่ปิด](#16-ข้อจำกัดที่ยังไม่ปิด-do-not-claim) คือสิ่งที่ **ยังไม่ได้ทำ** — กรุณาอย่าถือว่ามี
@@ -48,8 +48,8 @@ PYTHONPATH=apps/api .venv/bin/python scripts/smoke_check.py \
   --check-dashboard --dashboard-url http://127.0.0.1:5173
 
 # 4) ทดสอบ
-.venv/bin/python -m pytest -q                    # 413 tests, 6 skipped without Redis/PostgreSQL
-npm run dashboard:test                           # 58 tests
+.venv/bin/python -m pytest -q                    # 500 tests, 6 skipped without Redis/PostgreSQL
+npm run dashboard:test                           # 62 tests
 ```
 
 ยังไม่มีฐานข้อมูลในโหมดนี้: `/health/ready` จะ `503` และเส้นทางที่ต้องยืนยันตัวตนจะตอบ `503 database_not_configured`
@@ -60,8 +60,8 @@ npm run dashboard:test                           # 58 tests
 | คำถาม | คำตอบสั้น ๆ |
 | --- | --- |
 | นี่คืออะไร | ฐานราก (foundation) ของแพลตฟอร์มจัดการหลายโปรเจกต์ + ทีม AI: identity, tenant/workspace, project registry, สิทธิ์, audit, dashboard, limiter, metrics และเครื่องมือ operator |
-| สถานะ | Phase 1 foundation เสร็จ + Phase 2 ส่วน registry/RBAC/OIDC/audit เสร็จและทดสอบในเครื่อง (413 tests) |
-| ยังไม่มีอะไร | coding worker/orchestration, หน้า login/session, Compose ที่ยืนยันแล้วบน Proxmox, TLS/reverse proxy, metrics backend, log shipping, RLS, retention |
+| สถานะ | Phase 1 foundation + Phase 2 registry/RBAC/OIDC/audit, Office task backlog/lease/report, approval inbox และ optional task review gate; ยังไม่มี worker ที่ execute งานจริง |
+| ยังไม่มีอะไร | scheduler ที่ติดตั้งและรับรองบน VM100, isolated source-code worker, หน้า login/session, Compose ที่ยืนยันแล้วบน Proxmox, TLS/reverse proxy, metrics backend, log shipping, RLS, retention |
 | รันที่ไหนได้ | Linux VM (แนะนำ); ทุกพอร์ตผูกกับ loopback เท่านั้น — **ห้ามเปิดสู่อินเทอร์เน็ต** |
 | ใครใช้ไฟล์นี้ | operator ที่ต้องดูแล stack, developer ที่จะทำ Phase ถัดไป, และเจ้าของระบบที่ต้องอนุมัติ ADR |
 | ภาษา | เอกสาร/คอมมิต/PR เป็นภาษาไทย; โค้ด ตัวแปร และชื่อฟังก์ชันเป็นภาษาอังกฤษ |
@@ -99,7 +99,7 @@ flowchart TB
     end
 
     subgraph data["ข้อมูล"]
-        pg[("PostgreSQL 16<br/>6 ตาราง · Alembic")]
+        pg[("PostgreSQL 16<br/>10 ตาราง · Alembic")]
         redis[("Redis 7<br/>readiness · auth-failure window")]
     end
 
@@ -205,7 +205,7 @@ apps/api/                 FastAPI service
   no7_api/provisioning.py   provision/แก้ role/ปิดบัญชี (ใช้โดย CLI เท่านั้น)
   no7_api/onboarding.py     ตรวจ .no7/project.yaml แบบ read-only
   no7_api/db_maintenance.py backup/verify/restore + audit-age (dev-only, อ่านอย่างเดียว)
-  no7_api/rate_limit.py     failure limiter: in-process (มีขอบเขต) หรือ Redis เมื่อตั้ง NO7_REDIS_URL
+  no7_api/rate_limit.py     auth failure limiter + Office worker request budget (Redis หรือ bounded in-process)
   no7_api/metrics.py        counter ขนาดเล็กสำหรับ /metrics (label จากชุดค่าคงที่เท่านั้น)
   no7_api/request_limits.py เพดานขนาด body/header
   no7_api/redaction.py      ล้างข้อมูลอ่อนไหว + attach_request_id
@@ -213,11 +213,14 @@ apps/api/                 FastAPI service
 apps/dashboard/           React + Vite
   src/App.tsx               สามแผง: readiness, operator registry, projects
   src/operator.ts           helper บริสุทธิ์ที่ทดสอบได้ (header, error code, query, request id, identity)
-  src/*.test.ts             node --test (58 tests: operator, metrics, audit, paging, approvals)
+  src/ApprovalInbox.tsx     review dialog with text-only artifacts and unified-diff rendering
+  src/unifiedDiff.ts        safe unified-diff line classification (React renders content as text)
+  src/*.test.ts             node --test (62 tests: operator, metrics, audit, approvals, diff lines)
 infra/compose.yaml        dev topology: postgres, redis, migrate, api, dashboard (loopback เท่านั้น)
-infra/migrations/         Alembic (head 20261128_08_office_review)
+infra/migrations/         Alembic (head 20261130_17_office_task_artifacts)
 config/team.example.yaml  ตัวอย่าง team config (validator ทดสอบได้, ยังไม่ใช่ runtime config จริง)
 scripts/                  dev.sh, smoke_check.py, provision_user.py, onboard_project.py, db_maintenance.py
+                           vm100_connectivity_check.py (GET-only, no credential)
 docs/                     รายงาน Phase, ADR, runbook, security notes, backlog, คู่มือ bring-up
 prompts/                  prompt ชุด orchestrator/phase สำหรับ AI agent
 examples/                 ตัวอย่าง event/team config
@@ -231,11 +234,16 @@ examples/                 ตัวอย่าง event/team config
 erDiagram
     users ||--o{ tenant_memberships : "เป็นสมาชิกโดยมี role"
     users ||--o{ project_memberships : "ได้สิทธิ์ระดับโปรเจกต์"
+    users ||--o{ office_tasks : "ส่ง task"
     users ||--o{ audit_logs : "เป็นผู้กระทำ"
     tenants ||--o{ tenant_memberships : "มีสมาชิก"
     tenants ||--o{ projects : "มีโปรเจกต์"
     tenant_memberships ||--o{ project_memberships : "เป็นเงื่อนไขบังคับ"
     projects ||--o{ project_memberships : "มีสมาชิก"
+    projects ||--o{ office_tasks : "มี task backlog"
+    projects ||--o{ office_worker_credentials : "ผูก identity worker"
+    office_tasks ||--o{ office_task_dependencies : "เป็น prerequisite"
+    office_tasks ||--o{ office_task_dependencies : "เป็น task ที่รอ"
     tenants ||--o{ audit_logs : "ขอบเขตของ audit"
     projects ||--o{ audit_logs : "ขอบเขตของ audit"
 ```
@@ -243,7 +251,7 @@ erDiagram
 อ่านภาพที่ 4: `project_memberships` อ้างถึง `tenant_memberships` ที่ active ผ่าน FK ประกอบ —
 จึงเพิ่มคนเข้าโปรเจกต์ข้าม tenant ไม่ได้ และการถอดสมาชิก tenant จะถอดสิทธิ์โปรเจกต์ตามไปด้วย
 
-**ตาราง (6)**
+**ตาราง (10)**
 
 | ตาราง | เก็บอะไร | กติกาสำคัญ |
 | --- | --- | --- |
@@ -252,6 +260,10 @@ erDiagram
 | `tenant_memberships` | user ↔ tenant | `role ∈ {owner, admin, member}`, ไม่ซ้ำต่อคู่, มี `is_active` |
 | `projects` | โปรเจกต์ใน tenant | `status ∈ {registered, active, archived}`, `(tenant_id, id)` ไม่ซ้ำ |
 | `project_memberships` | user ↔ project | `role ∈ {owner, developer, reviewer, viewer}`, FK ประกอบบังคับให้ user ต้องเป็นสมาชิก tenant เดียวกัน |
+| `office_tasks` | Office task backlog และสถานะ worker report | scope ด้วย tenant/project, idempotency ต่อ requester, states `queued`/`blocked`/`leased`/`review`/`completed`/`cancelled`/`dead_letter`/`expired`; `human_review_required=true` จะค้างที่ `review` หลัง worker report และไม่ปลด dependency จน approval ที่ผูก `office_task_id` ได้ independent reviewer acceptance; ต้องยกเลิกด้วย owner หาก reviewer ขอแก้ไข และสร้าง task/approval ใหม่สำหรับรอบแก้ไข; dependency มี fanout สูงสุด 100 ต่อ prerequisite และ serialize การเพิ่มขอบด้วย row lock; claim ใช้ FIFO ต่อ project ตามเวลา/ID และ `SKIP LOCKED`; ไม่มี arbitration ข้าม project; นับ lease attempt ตาม `limits.max_attempts` (1–3), เมื่อหมดสิทธิ์ลองซ้ำจะ dead-letter และบันทึก audit; worker กวาดงานหมดอายุได้ครั้งละไม่เกิน 100; lifecycle audit ใหม่ระบุ `details.event_version=1` (รายการเก่าไม่มี field นี้ถือเป็น legacy v0); `completed` ไม่ได้พิสูจน์ว่าโค้ดถูก execute หรือถูกต้อง |
+| `office_task_dependencies` | DAG edges ระหว่าง task ใน project เดียวกัน | composite FK จำกัด tenant/project; ปลดล็อก task เมื่อ prerequisite ทั้งหมดรายงาน `completed` |
+| `office_worker_credentials` | identity ของ worker สำหรับ project | token อายุสั้น, DB เก็บ hash, owner เพิกถอนได้; credential ไม่มี capability นอก Office task API |
+| `office_approvals` | คำขออนุมัติและผล review | project-scoped, fingerprint/manifest, human decision, bounded metadata review และ independent reviewer decision; review ไม่ execute งาน |
 | `audit_logs` | ประวัติการเปลี่ยนแปลง | index ตาม tenant/project + เวลา + id, `details` ผ่าน `sanitize_audit_details` |
 
 **กติกาเชิงพฤติกรรมที่บังคับใช้แล้ว**
@@ -272,7 +284,10 @@ erDiagram
 | Tenant audit | `GET /api/v1/tenants/{id}/audit` | กรอง `action`, `actor_user_id`, `since`/`until` (รวมขอบทั้งสองด้าน), `request_id` |
 | Projects | `GET/POST /api/v1/projects`, `GET/PATCH /api/v1/projects/{id}`, `PATCH /api/v1/projects/{id}/status` | `?tenant_id=` สำหรับกรองในขอบเขตที่มองเห็น |
 | Project members | `GET/POST /api/v1/projects/{id}/members`, `PATCH/DELETE /api/v1/projects/{id}/members/{member_id}` | role 4 ระดับ |
-| Office approvals | `GET/POST /api/v1/projects/{id}/approvals`, `POST /api/v1/projects/{id}/approvals/{approval_id}/decision`, `POST /api/v1/projects/{id}/approvals/{approval_id}/cancel`, `POST /api/v1/projects/{id}/approvals/{approval_id}/review`, `PUT/GET /api/v1/projects/{id}/approvals/{approval_id}/artifacts/{kind}` | คำขออนุมัติ 15 นาที; owner คนอื่นอนุมัติแล้วเข้าคิวถาวร; reviewer ตรวจ manifest และอ่านไฟล์ text ที่ digest ตรงกันได้ ยังไม่มี execution worker |
+| Office task backlog | `POST/GET /api/v1/projects/{id}/office-tasks`, `POST /api/v1/projects/{id}/office-tasks/claim`, `POST /api/v1/projects/{id}/office-tasks/expire`, `POST /api/v1/projects/{id}/office-tasks/{task_id}/heartbeat`, `POST /api/v1/projects/{id}/office-tasks/{task_id}/release`, `POST /api/v1/projects/{id}/office-tasks/{task_id}/complete`, `POST /api/v1/projects/{id}/office-tasks/{task_id}/cancel` | Owner/developer ส่งงานด้วย `Idempotency-Key`; สมาชิกอ่าน; worker ที่ผูก project ขอ lease ได้ครั้งละหนึ่ง task; `expire` กวาดได้ไม่เกิน 100 รายการต่อครั้งและเรียกซ้ำได้; heartbeat/release/complete ต้องใช้ generation ปัจจุบัน; `max_attempts` จำกัดจำนวน claim รวมการ release/lease timeout; งานครบ cap จะเป็น `dead_letter`; completion เป็น worker report และ unblocks เมื่อ dependencies ครบ; task ที่ตั้ง `human_review_required` ต้องผูก approval ก่อนส่ง review และจะ completed/unblock หลัง independent reviewer accepted; ไม่มี executor |
+| Office task artifacts | `PUT/GET /api/v1/projects/{id}/office-tasks/{task_id}/artifacts/{kind}` | Reuses the immutable artifact store under a task namespace. Upload is lease-generation fenced, text-only and capped at 64 KiB; project readers fetch content only after digest validation. Audit records metadata. Artifacts are review outputs and never execute code. |
+| Office worker identity | `POST/GET /api/v1/projects/{id}/office-tasks/worker-credentials`, `POST /api/v1/projects/{id}/office-tasks/worker-credentials/{credential_id}/revoke`, `GET /api/v1/projects/{id}/office-tasks/worker-identity` | Owner ออก token อายุ 60–86400 วินาที เห็นค่าเพียงครั้งเดียว; DB เก็บ hash, identity ผูก project และเพิกถอนได้; ทุก request จำกัด 120 ครั้ง/นาทีต่อ token (ใช้ Redis ร่วมเมื่อกำหนด `NO7_REDIS_URL`, มิฉะนั้นจำกัดต่อ process); คำสั่ง worker ตรวจ project/tenant ยัง active และตรวจ fencing generation; ไม่มี task executor |
+| Office approvals | `GET/POST /api/v1/projects/{id}/approvals`, `POST /api/v1/projects/{id}/approvals/{approval_id}/decision`, `POST /api/v1/projects/{id}/approvals/{approval_id}/cancel`, `POST /api/v1/projects/{id}/approvals/{approval_id}/review`, `POST /api/v1/projects/{id}/approvals/{approval_id}/review-decision`, `PUT/GET /api/v1/projects/{id}/approvals/{approval_id}/artifacts/{kind}` | Owner/developer สร้างคำขอ; optional `manifest.office_task_id` ต้องชี้ task `human_review_required` ใน project เดียวกันและ `task_ref` ต้องตรง UUID; approval ต่อหนึ่ง task; owner อิสระเป็นผู้ตัดสินใจเข้าคิว; reviewer role ทำ metadata check และบันทึก accepted/changes_requested ได้ครั้งเดียวหลังตรวจ artifact hash ซ้ำ; `accepted` ปลด task ที่รอ review; changes_requested ปิดคิวรายการนั้น; ไม่มีผลใดอนุญาต shell, merge, deploy หรือเทรด |
 | Project audit | `GET /api/v1/projects/{id}/audit` | เหมือน tenant audit |
 | Platform (super admin) | `GET /api/v1/platform/tenants` (`?status=`), `GET /api/v1/platform/audit` | `403 super_admin_required` สำหรับคนอื่น |
 
@@ -287,7 +302,9 @@ erDiagram
 | identity | `bearer_token_required`, `invalid_identity_token`, `invalid_identity_subject`, `identity_provider_not_configured`, `identity_provider_unavailable`, `user_not_provisioned`, `verified_email_required`, `too_many_authentication_failures`, `super_admin_required`, `database_not_configured` |
 | tenant | `tenant_not_found`, `tenant_role_insufficient`, `tenant_suspended`, `tenant_membership_exists`, `tenant_member_not_found`, `active_tenant_member_not_found`, `transfer_tenant_owner_before_removal`, `transfer_tenant_owner_before_role_change`, `user_not_found`, `user_not_active` |
 | project | `project_not_found`, `project_role_insufficient`, `project_archived`, `project_membership_exists`, `project_member_not_found`, `project_requires_an_active_owner`, `project_status_transition_not_allowed` |
-| approvals | `project_repository_required`, `idempotency_scope_conflict`, `approval_not_found`, `self_approval_forbidden`, `approval_fingerprint_changed`, `approval_already_decided`, `approval_expired`, `requester_or_repository_changed`, `cancel_role_insufficient`, `approval_terminal`, `invalid_limit`, `artifact_storage_not_configured`, `artifact_storage_not_ready`, `artifact_storage_unavailable`, `artifact_approval_unavailable`, `artifact_content_type_required`, `artifact_manifest_digest_mismatch`, `artifact_size_invalid`, `artifact_digest_mismatch`, `artifact_must_be_text`, `artifact_content_sensitive`, `artifact_path_unsafe`, `artifact_not_found`, `artifact_unavailable`, `artifact_size_changed`, `artifact_digest_changed`, `artifact_not_regular_file`, `invalid_artifact_reference`, `invalid_artifact_kind` |
+| office task | `invalid_idempotency_key`, `office_task_project_scope_mismatch`, `office_task_contract_invalid`, `office_task_expiry_invalid`, `idempotency_scope_conflict`, `office_task_dependency_not_found`, `office_task_dependency_unavailable`, `office_task_dependency_fanout_limit`, `office_task_conflict`, `office_task_not_found`, `office_task_cancel_forbidden`, `office_task_not_cancellable`, `office_task_lease_lost`, `office_review_task_link_invalid`, `office_review_task_approval_exists`, `office_task_artifact_immutable`, `office_task_artifact_not_allowed`, `office_task_artifact_not_found`, `invalid_artifact_digest`, `office_task_artifact_immutable`, `office_task_artifact_not_allowed`, `office_task_artifact_not_found`, `invalid_artifact_digest` |
+| office worker | `office_worker_token_invalid`, `office_worker_token_expired`, `office_worker_rate_limited`, `office_worker_credential_not_found` |
+| approvals | `project_repository_required`, `idempotency_scope_conflict`, `approval_not_found`, `self_approval_forbidden`, `approval_fingerprint_changed`, `approval_already_decided`, `approval_expired`, `requester_or_repository_changed`, `cancel_role_insufficient`, `approval_terminal`, `approval_metadata_review_required`, `approval_metadata_review_invalid`, `approval_review_already_decided`, `invalid_limit`, `approval_artifacts_incomplete`, `approval_artifact_invalid`, `artifact_storage_not_configured`, `artifact_storage_not_ready`, `artifact_storage_unavailable`, `artifact_approval_unavailable`, `artifact_content_type_required`, `artifact_manifest_digest_mismatch`, `artifact_size_invalid`, `artifact_digest_mismatch`, `artifact_must_be_text`, `artifact_content_sensitive`, `artifact_path_unsafe`, `artifact_not_found`, `artifact_unavailable`, `artifact_size_changed`, `artifact_digest_changed`, `artifact_not_regular_file`, `invalid_artifact_reference`, `invalid_artifact_kind` |
 | office review | `review_worker_inactive`, `review_approval_not_found`, `review_approval_unavailable`, `review_independent_actor_required`, `review_scope_changed`, `review_authority_revoked`, `review_terminal`, `review_already_leased`, `review_attempts_exhausted`, `review_claim_conflict`, `review_lease_lost`, `review_checkpoint_conflict`, `review_budget_exhausted` |
 | audit | `invalid_audit_window` (เช่น `since` อยู่หลัง `until`) |
 
@@ -299,7 +316,6 @@ erDiagram
 | Operator registry | `GET /api/v1/platform/tenants?limit=…&status=…&offset=…` | ต้องวาง bearer token; เลือกสถานะ `active`/`suspended` ได้ (มีผลเมื่อกดปุ่มเท่านั้น); เดินหน้า/ถอยหลังทีละ 100 ด้วย `offset` โดยปุ่มจะปิดเองเมื่อไม่เต็มหน้าหรืออยู่หน้าแรก; เปลี่ยน token/ตัวกรองเริ่มที่หน้าแรกเสมอ; คอลัมน์ Created แสดง `—` เมื่อ API ส่งเวลาที่อ่านไม่ได้ (ไม่ทำให้แผงล้ม) |
 | Projects | `GET /api/v1/projects?limit=50&offset=…&status=…` | ใช้ token ตัวเดียวกัน แสดงเฉพาะที่ token นั้นมองเห็น · กรองสถานะ `registered`/`active`/`archived` ได้ (ค่าอื่นถูกทิ้ง ไม่ส่งไปให้ได้ 422; เปลี่ยน ตัวกรองแล้วเริ่มที่หน้าแรก) · เดินหน้า/ถอยหลังทีละ 50 · Created แสดง `—` เมื่ออ่านเวลาไม่ได้ |
 | Metrics | `GET /metrics` (Prometheus text) ทุกรอบเดียวกับ readiness | ไม่ต้องใช้ token; อ่านเฉพาะ 4 ซีรีส์ที่ API เปล่งจริง — 404 ใน production แสดงว่า "ปิด scrape" ไม่ใช่เลขศูนย์, ค่าเฉลี่ยคือ `_sum / _count`, "ขอบบนที่วัดได้" คือ bucket แรกที่ใส่ sample ครบทุกตัว (`+Inf` แปลว่ามีคำขอหลุดบันได) และไม่มี p95/p99 ที่ไม่ได้คำนวณ |
-| Office approvals | ปุ่มคำขออนุมัติใน Projects ใช้ API จริง; owner คนอื่นยืนยันครั้งเดียวแล้วเข้าคิว; reviewer สั่งตรวจ metadata และดู artifact เป็น plain-text preview ที่ digest ตรง manifest ได้ | ไม่รับคำสั่ง shell/Live; metadata review ไม่อ่านไฟล์; ยังไม่มี syntax-aware diff หรือข้อบังคับแนบ artifact ครบก่อนอนุมัติ |
 | Audit (ต่อ tenant) | `GET /api/v1/tenants/{id}/audit?limit=20` + ตัวกรอง `action`, `action_prefix`, `request_id`, `resource_type`, `resource_id`, `actor_user_id`, `since`, `until`, `offset` | กดปุ่ม "กิจกรรม" ที่แถวของ tenant; ใช้ token ตัวเดียวกัน, id ต้องเป็น UUID (ตรวจก่อนสร้าง path), อ่านอย่างเดียว — ค่าที่ API จะ ปฏิเสธถูกกันในเบราว์เซอร์พร้อมบอกชื่อตัวกรอง ไม่ยิง request ไปให้ได้ 422 · เดินหน้าถอยหลังทีละ 20 ด้วย `offset` · ปุ่ม "ดาวน์โหลดหน้านี้ (CSV)" บันทึกเฉพาะแถวที่เห็นอยู่ (ไม่ยิง request ใหม่, ชื่อไฟล์ระบุ tenant/offset/เวลา, เซลล์ที่ขึ้นต้นด้วย `= + @` ถูกทำให้เป็นข้อความกัน spreadsheet รันสูตร) · บอกจำนวนแถวที่อ่านไม่ได้ถ้ามี |
 
 **ภาพที่ 5 — แผงทั้งหมดบนหน้าเดียว: แผงไหนเรียก endpoint ไหน และอะไรที่ยังไม่มี**
@@ -637,8 +653,12 @@ flowchart LR
 | `NO7_REDIS_URL` | Redis (`redis://…`) — ใช้ทั้ง readiness และ **failure limiter แบบใช้ร่วมกันทุก process** | ว่าง = limiter เป็นแบบ in-process |
 | `NO7_OIDC_ISSUER` / `NO7_OIDC_AUDIENCE` / `NO7_OIDC_JWKS_URL` | ตรวจ bearer token; ต้องครบทั้งสาม | ว่าง = ปฏิเสธทุกคำขอที่ต้องยืนยันตัวตน |
 | `NO7_CONFIG_PATH` | team config ที่ตรวจตอน startup | `config/team.example.yaml` |
-| `NO7_ARTIFACT_ROOT` | ราก filesystem แบบ absolute สำหรับ artifact immutable; Compose dev provision named volume ให้ | ว่าง = ปฏิเสธ upload/read ด้วย 503 |
+| `NO7_ARTIFACT_ROOT` | absolute root สำหรับ immutable approval artifact; API ปิด upload/read เมื่อไม่ได้ตั้ง | ไม่มี; fail-closed |
 | `NO7_POSTGRES_PASSWORD` | ใช้โดย Compose เท่านั้น | — (ต้องตั้งเอง) |
+
+`scripts/office_review_worker.py` เป็น client แบบ bounded สำหรับ metadata review เท่านั้น; วิธีใช้และข้อกำหนดด้าน credential อยู่ใน [P3 review worker](docs/OFFICE_REVIEW_WORKER_P3.md)
+
+`scripts/office_task_expirer.py` ทำ expiry sweep ได้หนึ่ง batch ต่อการเรียก เหมาะให้ external scheduler เรียกตามรอบ; ตั้ง `NO7_OFFICE_TASK_API_ORIGIN` และ `NO7_OFFICE_TASK_WORKER_TOKEN` ผ่าน secret injection ของเครื่องเท่านั้น แล้วส่ง `--project-id`. บังคับ HTTPS, ปิด redirects/proxy, ไม่ retry เมื่อ POST timeout และไม่รัน daemon เอง มี systemd service/timer templates สำหรับ Linux staging ใน `infra/systemd/`; ยังไม่ได้ติดตั้งบน VM100. ดู [P3 Office task queue](docs/OFFICE_REVIEW_WORKER_P3.md) และ [operator runbook](docs/OPERATOR_RUNBOOK.md).
 
 ### 9.6 Migration
 
@@ -649,7 +669,7 @@ docker compose -f infra/compose.yaml --env-file .env exec -T api alembic upgrade
 .venv/bin/python -m alembic upgrade head
 ```
 
-head ปัจจุบันบน branch นี้: `20261128_08_office_review` — ถ้า `alembic heads` ให้มากกว่าหนึ่ง head ให้หยุดและแก้ก่อน อย่ารัน `upgrade` มั่ว
+head ปัจจุบัน: `20261130_17_office_task_artifacts` — ถ้า `alembic heads` ให้มากกว่าหนึ่ง head ให้หยุดและแก้ก่อน อย่ารัน `upgrade` มั่ว
 
 ## 10. โทโพโลยีของ Compose
 
@@ -725,22 +745,22 @@ curl -fsS -H "Authorization: Bearer $TOKEN" "http://127.0.0.1:8000/api/v1/platfo
 python3 -m venv .venv && .venv/bin/pip install -r requirements-dev.lock
 .venv/bin/python -m ruff check apps/api scripts
 .venv/bin/python -m ruff format --check apps/api scripts
-.venv/bin/python -m pytest -q          # 413 tests, 6 skipped without Redis/PostgreSQL
+.venv/bin/python -m pytest -q          # 500 tests, 6 skipped without Redis/PostgreSQL
 .venv/bin/python -m pip check
 
 # dashboard (dependency อยู่ที่ root เพราะเป็น npm workspace)
 npm ci
-npm run dashboard:test                 # 54 tests (node --test)
+npm run dashboard:test                 # 62 tests (node --test)
 npm run dashboard:build                # tsc -b && vite build
 npm audit --audit-level=moderate
 ```
 
-> ตัวเลข `413 tests` ในหัวข้อ 2/12/13 ไม่ได้พิมพ์ค้างไว้เฉย ๆ — `test_readme_diagrams.py` เทียบกับจำนวนที่ pytest
+> ตัวเลข `375 tests` ในหัวข้อ 2/12/13 ไม่ได้พิมพ์ค้างไว้เฉย ๆ — `test_readme_diagrams.py` เทียบกับจำนวนที่ pytest
 > เก็บได้จริงในรอบนั้น (นับครั้งเดียวใน `conftest.py`) ดังนั้นคนที่เพิ่มหรือลบ test ต้องอัปเดตตัวเลขให้ตรง
 > ไม่งั้น CI จะ fail พร้อมบอกทั้งสองค่า; ถ้ารันแบบบางส่วน (`pytest -k`, ไฟล์เดียว) การเทียบนี้จะถูก skip
 
 CI (`.github/workflows/ci.yml`) มี 2 job: `python` (PostgreSQL 16 service + lint + pytest) และ `dashboard` (`npm ci` → `npm audit` → `dashboard:test` → build)
-ชุดทดสอบครอบ: OIDC verification และรหัสปฏิเสธ, tenant/project isolation, RBAC, last-owner guard, audit windows (รวมขอบ), pagination bounds, provisioning rules, redaction, request context, migrations บน PostgreSQL จริง, smoke check (fail-closed + metrics + dashboard), Redis limiter (fake client + Redis จริงใน CI), `/metrics`, audit-age, audit-retention-plan, restore-drill, list-backups, **พื้นผิว API ที่ถูก pin ไว้** (35 route + เฉพาะ 3 เส้นทางที่ตอบได้โดยไม่ต้องมี credential), **คำอ้างในหน้า Compose bring-up กับ compose file และ image** (`test_compose_docs_claims.py`: service, condition, พอร์ต loopback, volume, ตัวแปรที่บังคับ, probe และ head revision ต้องตรงกับ `infra/compose.yaml`, `apps/api/Dockerfile` และ `smoke_check.py`), **คำอ้างในหน้า onboarding กับ validator + schema** (`test_onboarding_docs_claims.py`: ขนาด manifest, path `.no7/project.yaml`, ไฟล์ schema, รูปร่างของ report, ขอบของ schema และ `deny` ของ execution), **คำอ้างในหน้า backup กับค่าคงที่ของโค้ด** (`test_backup_docs_claims.py`: timeout, magic `PGDMP`, mode 0600/0700, restore flags, `--confirm-database`, path เริ่มต้น, `.gitignore` และการไม่รับรหัสผ่าน บน command line), **คำอ้างใน runbook กับค่าคงที่ของโค้ด** (`test_runbook_claims.py`: รายการ probe ของ `--check-fail-closed`, รหัสปฏิเสธที่ยอมรับ, 20 failures / 60 s, เพดาน 64 KiB และ 8 KiB, security headers ครบทั้งสี่ และชื่อ metric ที่ scrape, บันได bucket ของ histogram (5 ms–10 s) และสมการจำนวนบรรทัดต่อ class — ต้องตรงกับค่าคงที่จริง และ README ต้องเอ่ยชื่อ metric ทุกตัวที่ runbook อ้าง), **สัญญาระหว่างเอกสารกับ operator surface** (`test_operator_surface.py`: ตัวแปร `NO7_*` ในตาราง §9.5 ต้องตรงกับ `Settings` สองทาง, เอกสารต้องไม่เอ่ยตัวแปรที่ไม่มีจริง, และทุกธงของ `scripts/*.py` ที่เอกสารบอกให้ใช้ต้องมีอยู่จริง — รวมทั้งธงที่ไม่มีใครเขียนถึง), **สัญญาระหว่าง README กับ API** (`test_readme_api_contract.py`: route ที่มีจริงต้องอยู่ในตาราง §6 และ route ในตารางต้องมีจริง; รหัสข้อผิดพลาดที่โค้ดเปล่งได้ต้องถูกประกาศครบ และรหัสที่ประกาศต้องมีโค้ดเปล่งจริง — ตรวจจาก AST ของ `no7_api`), **ไดอะแกรมและลิงก์ของเอกสารทั้ง repo** (`test_docs_markdown.py` ตรวจ `README.md` + `docs/*.md`: โครงสร้างไดอะแกรม, endpoint/`NO7_*` ที่อ้างถึงในภาพต้องมีจริง, ทุกลิงก์ต้องชี้ไฟล์และหัวข้อที่มีอยู่, ทุกหน้าต้องถูก index ใน README) และตัวช่วยของแดชบอร์ด
+ชุดทดสอบครอบ: OIDC verification และรหัสปฏิเสธ, tenant/project isolation, RBAC, last-owner guard, audit windows (รวมขอบ), pagination bounds, provisioning rules, redaction, request context, migrations บน PostgreSQL จริง, smoke check (fail-closed + metrics + dashboard), Redis limiter (fake client + Redis จริงใน CI), `/metrics`, audit-age, audit-retention-plan, restore-drill, list-backups, **พื้นผิว API ที่ถูก pin ไว้** (28 route + เฉพาะ 3 เส้นทางที่ตอบได้โดยไม่ต้องมี credential), **คำอ้างในหน้า Compose bring-up กับ compose file และ image** (`test_compose_docs_claims.py`: service, condition, พอร์ต loopback, volume, ตัวแปรที่บังคับ, probe และ head revision ต้องตรงกับ `infra/compose.yaml`, `apps/api/Dockerfile` และ `smoke_check.py`), **คำอ้างในหน้า onboarding กับ validator + schema** (`test_onboarding_docs_claims.py`: ขนาด manifest, path `.no7/project.yaml`, ไฟล์ schema, รูปร่างของ report, ขอบของ schema และ `deny` ของ execution), **คำอ้างในหน้า backup กับค่าคงที่ของโค้ด** (`test_backup_docs_claims.py`: timeout, magic `PGDMP`, mode 0600/0700, restore flags, `--confirm-database`, path เริ่มต้น, `.gitignore` และการไม่รับรหัสผ่าน บน command line), **คำอ้างใน runbook กับค่าคงที่ของโค้ด** (`test_runbook_claims.py`: รายการ probe ของ `--check-fail-closed`, รหัสปฏิเสธที่ยอมรับ, 20 failures / 60 s, เพดาน 64 KiB และ 8 KiB, security headers ครบทั้งสี่ และชื่อ metric ที่ scrape, บันได bucket ของ histogram (5 ms–10 s) และสมการจำนวนบรรทัดต่อ class — ต้องตรงกับค่าคงที่จริง และ README ต้องเอ่ยชื่อ metric ทุกตัวที่ runbook อ้าง), **สัญญาระหว่างเอกสารกับ operator surface** (`test_operator_surface.py`: ตัวแปร `NO7_*` ในตาราง §9.5 ต้องตรงกับ `Settings` สองทาง, เอกสารต้องไม่เอ่ยตัวแปรที่ไม่มีจริง, และทุกธงของ `scripts/*.py` ที่เอกสารบอกให้ใช้ต้องมีอยู่จริง — รวมทั้งธงที่ไม่มีใครเขียนถึง), **สัญญาระหว่าง README กับ API** (`test_readme_api_contract.py`: route ที่มีจริงต้องอยู่ในตาราง §6 และ route ในตารางต้องมีจริง; รหัสข้อผิดพลาดที่โค้ดเปล่งได้ต้องถูกประกาศครบ และรหัสที่ประกาศต้องมีโค้ดเปล่งจริง — ตรวจจาก AST ของ `no7_api`), **ไดอะแกรมและลิงก์ของเอกสารทั้ง repo** (`test_docs_markdown.py` ตรวจ `README.md` + `docs/*.md`: โครงสร้างไดอะแกรม, endpoint/`NO7_*` ที่อ้างถึงในภาพต้องมีจริง, ทุกลิงก์ต้องชี้ไฟล์และหัวข้อที่มีอยู่, ทุกหน้าต้องถูก index ใน README) และตัวช่วยของแดชบอร์ด
 
 ## 13. ด่านคุณภาพที่บังคับใน CI
 
@@ -807,11 +827,12 @@ flowchart LR
 | --- | --- | --- |
 | lint | `ruff check apps/api scripts` | import/รูปแบบ/ชื่อที่ผิด (รวม E501 100 คอลัมน์ ซึ่งเข้มกับข้อความไทยผสมอังกฤษ) |
 | format | `ruff format --check apps/api scripts` | ไฟล์ที่ไม่ได้ format (บังคับให้ diff ไม่ปนเรื่องจัดหน้า) |
-| unit + integration | `pytest -q` | 413 tests (6 skipped ในเครื่องที่ไม่มี Redis/PostgreSQL; CI มี service ทั้งคู่และเปิด `NO7_TEST_REDIS=1` ให้ชุดเทสต์ที่ต้องใช้ Redis จริงรัน) — รวม migrations บน PostgreSQL 16 จริงใน CI; ตัวเลขในเอกสารถูกตรวจโดย `test_readme_diagrams.py` |
+| unit + integration | `pytest -q` | 500 tests (6 skipped ในเครื่องที่ไม่มี Redis/PostgreSQL; CI มี service ทั้งคู่และเปิด `NO7_TEST_REDIS=1` ให้ชุดเทสต์ที่ต้องใช้ Redis จริงรัน) — รวม migrations บน PostgreSQL 16 จริงใน CI; ตัวเลขในเอกสารถูกตรวจโดย `test_readme_diagrams.py` |
 | surface | `test_route_surface.py` | route ใหม่/หาย หรือ route ที่เผื่อเปิดโดยไม่ต้องยืนยันตัวตน |
 | dependency hygiene | `pip check`, `npm audit --audit-level=moderate` | dependency ขัดกัน/CVE ระดับ moderate ขึ้นไป |
 | dashboard | `npm ci` → `npm run dashboard:test` → `npm run dashboard:build` | ตรรกะที่แตะ token/error code (`node --test`) + type check + bundle |
 | config | `python -m json.tool config/*.json`, `yaml.safe_load(infra/compose.yaml)`, `alembic upgrade head --sql` | ไฟล์ config/compose/migration ที่ parse ไม่ได้หรือ SQL ที่สร้างไม่ได้ |
+| systemd units | `systemd-analyze verify` | parse service/timer templates สำหรับ expiry sweep บน Linux runner โดยใช้ path และ secret fixture ชั่วคราว; ไม่ start timer หรือเรียก API |
 | ไม่มีเทสต์ที่ skip เงียบ ๆ | `--junitxml` → อ่าน `/tmp/no7-pytest.xml` แล้ว fail เมื่อ skip เกิน 1 รายการ | ชุดเทสต์แบบ opt-in (Redis จริง, PostgreSQL จริง) ที่ "ผ่าน" เพราะถูก skip คือด่านที่ไม่ได้พิสูจน์อะไร — CI จึงนับจำนวน skip และพิมพ์ชื่อที่ถูก skip ผ่าน annotation |
 | smoke check กับ API จริง | `alembic upgrade head` → `scripts/smoke_check.py --base-url … --check-fail-closed --check-metrics --check-migrations` | สตาร์ท `uvicorn` บนพอร์ต 8000, รอ `/health/live`, ยิง HTTP จริงแล้วตัดสินจาก `ok` ใน JSON (ไม่ใช่แค่ process exit) — พิสูจน์ว่าเครื่องมือ operator ใช้ได้กับเซิร์ฟเวอร์จริง ไม่ใช่แค่ฟังก์ชันที่มีเทสต์; job มี service `postgres` และ `redis` (`redis:7-alpine` ตัวเดียวกับ Compose, probe `redis-cli ping`) เพื่อให้ `/health/ready` เขียวจริง — `tee` เก็บ JSON ไว้ใน log และ `trap` ปิดเซิร์ฟเวอร์เสมอ; เมื่อไม่ผ่านจะพิมพ์ `::error` ต่อ check พร้อมท้าย log ของ uvicorn เพื่อให้รู้เหตุผลจากหน้า PR โดยไม่ต้องไล่ log ทั้งก้อน |
 | ไดอะแกรม/โครงสร้างเอกสาร | `test_docs_markdown.py` | ไดอะแกรม Mermaid ที่พังทุกไฟล์ใน `README.md` + `docs/*.md` (ชนิดที่รองรับ, `subgraph`/`end`, node ที่ไม่ถูกเชื่อม, participant), ลิงก์ที่ชี้ไฟล์/หัวข้อที่ไม่มี, ลิงก์ที่หลุดออกนอก repo, code fence ที่ไม่ปิด, หัวข้อซ้ำที่ทำให้ anchor กำกวม และหน้าใน `docs/` ที่ไม่มีใครลิงก์ถึง |
@@ -958,7 +979,7 @@ p95/p99, metrics backend หรือ alerting ไม่ใช่ช่องโ
 ## 16. ข้อจำกัดที่ยังไม่ปิด (do not claim)
 
 - **OIDC จริง + หน้า login/session** — ไม่มี IdP ที่ตั้งค่าแล้ว ไม่มีหน้า login; การวาง token เองเป็นขั้นตอน manual
-- **Worker/orchestration** — ยังไม่มี task queue, model routing, skills, memory, approvals, event ingestion
+- **Worker/orchestration** — มี project-scoped backlog และ fenced lease reservation; review worker ตรวจเฉพาะความสอดคล้องของ manifest และไม่อ่าน source/รันคำสั่ง. ยังไม่มี scheduler, source-code worker, model routing, skills, memory หรือ event ingestion; approval ไม่ได้อนุญาต execution
 - **Compose/PostgreSQL 16 บน Proxmox** — ยังไม่ได้รัน end-to-end; backup→restore drill ก็ยังไม่ได้ทำ
 - **Pilot repository (D-05)** — ยังไม่มี repo จริงที่ onboard; `onboard_project.py` เป็น read-only inspection เท่านั้น
 - **Distributed rate limiter บนเครื่องเป้าหมาย** — โค้ด Redis ถูกเลือกอัตโนมัติเมื่อตั้ง `NO7_REDIS_URL` และ
@@ -985,9 +1006,12 @@ p95/p99, metrics backend หรือ alerting ไม่ใช่ช่องโ
 | `docs/ARCHITECTURE_DECISIONS.md` | ADR-001…006; ADR-006 (audit retention) ยัง **Proposed** และรอคำตอบ 5 ข้อจากเจ้าของระบบ |
 | `docs/COMPOSE_BRINGUP.md` | ลำดับ bring-up บนเครื่องเป้าหมาย + **ไดอะแกรมที่ทุกทาง "ไม่ผ่าน" ต้องย้อนกลับไปด่านนั้น** + หลักฐานที่ต้องเก็บ (เขียนไว้ ยังไม่รัน) |
 | `docs/DEV_DATABASE_BACKUP.md` | backup/verify/restore สำหรับ development เท่านั้น พร้อม safety gate |
-| `docs/OFFICE_REVIEW_WORKER_P3.md` | worker ตรวจ manifest แบบจำกัดรอบ พร้อม lease/checkpoint; ยังไม่มี coding/operational dispatch |
-| `docs/OFFICE_APPROVALS_P3.md` | P3 approval inbox/API และ dialog; ยังไม่มี worker execution |
 | `docs/PROJECT_ONBOARDING.md` | ขอบเขตของ onboarding ที่มีอยู่ (read-only) |
+| `docs/VM100-DEVELOPMENT-OFFICE-BOUNDARY-V1.md` | แบ่งหน้าที่ AI Development Office บน VM100 ออกจาก Trading Officers/MT5 บน Windows พร้อมขอบเขตข้อมูล, worker, approval และลำดับเฟส; เป็นแผน ยังไม่ใช่การติดตั้ง |
+| `docs/ISOLATED_LINUX_WORKER_P3.md` | สัญญาและ acceptance tests สำหรับ P3-04 Linux sandbox; worker identity ถูก provision บน VM100 แล้ว แต่ยังไม่เปิดใช้งาน worker/runtime |
+| `docs/OFFICE_APPROVALS_P3.md` | approval inbox, immutable artifact store, human decision gate และข้อจำกัดของ P3 slice 1 |
+| `docs/OFFICE_REVIEW_WORKER_P3.md` | ขอบเขต metadata-only review worker, lease/fencing, การตั้งค่าแบบไม่เปิดเผย token และหลักฐาน/ข้อจำกัดการทดสอบ |
+| `config/office-task-v1.schema.json` | สัญญา task Office v1 ที่เชื่อมกับ API backlog; validator ปฏิเสธคำสั่ง/host configuration ที่ task ส่งมาเอง; ยังไม่มี worker มอบหมายงานจริง |
 
 ## 18. สถานะ ADR
 
@@ -1050,13 +1074,3 @@ flowchart TD
 - ทุกครั้งที่ปิดงานหนึ่ง ให้ระบุด้วยว่า **ยังไม่ปิดแถวใด** ของ checklist (เช่น `Real OIDC issuer and browser sign-in — Not done`)
 - ห้ามอ้างว่าอะไร "เสร็จ" โดยไม่มีคำสั่งหรือหลักฐานที่รันได้ในหัวข้อ [การทดสอบและ CI](#12-การทดสอบและ-ci)
 - สัญญาอนุญาต: **GNU GPL v3** (ดู `LICENSE`)
-
-### Office review client (source pilot only)
-
-ต้อง provision OIDC และ project reviewer ก่อน; รายละเอียดตัวตนและ secret injection อยู่ใน [Office review worker](docs/OFFICE_REVIEW_WORKER_P3.md) ตัวนี้ตรวจ metadata ไม่เขียนโค้ดหรือ deploy และยังไม่ได้เริ่มบน VM100. สัญญา storage ที่ยัง Proposed และข้อจำกัดของ upload API/preview ดู [ADR-007](docs/ARCHITECTURE_DECISIONS.md#adr-007-immutable-review-artifacts-implementation-foundation) และ [ผล P3](docs/OFFICE_REVIEW_WORKER_P3.md); ยังไม่มีการบังคับแนบ artifact ครบก่อนอนุมัติหรือ deploy
-
-```bash
-python scripts/office_review_worker.py --project-id 00000000-0000-0000-0000-000000000001 --cycles 30 --interval 5
-# isolated loopback development only; API origin must be loopback when using this flag
-python scripts/office_review_worker.py --project-id 00000000-0000-0000-0000-000000000001 --cycles 1 --interval 5 --allow-loopback-http
-```

@@ -19,6 +19,8 @@ from no7_api.auth import (
 from no7_api.contracts import load_team_config
 from no7_api.metrics import metrics
 from no7_api.models import User
+from no7_api.office_tasks import install_office_worker_limiter, office_worker_limiter_backend
+from no7_api.office_tasks import router as office_tasks_router
 from no7_api.platform import router as platform_router
 from no7_api.projects import router as projects_router
 from no7_api.request_context import RequestContextMiddleware
@@ -94,8 +96,10 @@ async def lifespan(_: FastAPI):
     validate_team_config_at_startup()
     warn_about_oidc_configuration()
     install_failure_limiter()
+    install_office_worker_limiter()
     # This line decides whether the failure limit survives a second API process.
     startup_logger.info("auth_failure_limiter backend=%s", limiter_backend())
+    startup_logger.info("office_worker_request_limiter backend=%s", office_worker_limiter_backend())
     yield
 
 
@@ -143,6 +147,7 @@ app = FastAPI(
     openapi_url="/openapi.json" if _DOCS_URL else None,
 )
 app.include_router(projects_router)
+app.include_router(office_tasks_router)
 app.include_router(approvals_router)
 app.include_router(platform_router)
 app.include_router(tenants_router)

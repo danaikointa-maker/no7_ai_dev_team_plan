@@ -269,6 +269,151 @@ class ProjectRead(BaseModel):
     role: str | None
 
 
+class OfficeTaskLimits(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    max_runtime_seconds: int = Field(ge=1, le=3600)
+    max_attempts: int = Field(ge=1, le=3)
+    max_output_bytes: int | None = Field(default=None, ge=1, le=10485760)
+
+
+class OfficeTaskResourceScope(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    allowed_paths: list[str] = Field(max_length=100)
+
+
+class OfficeTaskSubmit(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    schema_version: Literal[1]
+    project_id: UUID
+    title: str = Field(min_length=1, max_length=160)
+    task_type: Literal["software", "quality_review", "documentation", "creative_video"]
+    requested_capabilities: list[str] = Field(max_length=4)
+    base_sha: str | None = Field(default=None, pattern=r"^[0-9a-f]{40}$")
+    resource_scope: OfficeTaskResourceScope
+    depends_on: list[UUID] = Field(max_length=100)
+    human_review_required: bool = False
+    limits: OfficeTaskLimits
+    expires_at: datetime
+
+    @model_validator(mode="after")
+    def require_pinned_source_for_code_work(self):
+        if {"patch.propose", "test.run_allowlisted"}.intersection(
+            self.requested_capabilities
+        ) and not self.base_sha:
+            raise ValueError("base_sha is required for patch and test capabilities")
+        return self
+
+
+class OfficeTaskRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: UUID
+    tenant_id: UUID
+    project_id: UUID
+    requester_id: UUID
+    task_type: str
+    state: str
+    task_contract: dict[str, Any]
+    artifact_manifest: dict[str, dict[str, str | int]]
+    created_at: datetime
+    expires_at: datetime
+    cancelled_at: datetime | None
+    completed_at: datetime | None
+    attempt_count: int
+
+
+class OfficeTaskClaimRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    lease_seconds: int = Field(default=60, ge=10, le=300)
+
+
+class OfficeTaskLeaseRead(BaseModel):
+    id: UUID
+    project_id: UUID
+    task_type: str
+    task_contract: dict[str, Any]
+    lease_generation: int
+    lease_expires_at: datetime
+    attempt_count: int
+
+
+class OfficeTaskHeartbeatRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    lease_generation: int = Field(ge=1)
+    lease_seconds: int = Field(default=60, ge=10, le=300)
+
+
+class OfficeTaskHeartbeatRead(BaseModel):
+    id: UUID
+    lease_generation: int
+    lease_expires_at: datetime
+
+
+class OfficeTaskReleaseRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    lease_generation: int = Field(ge=1)
+    reason: str = Field(default="worker_released", min_length=1, max_length=120)
+
+
+class OfficeTaskCompleteRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    lease_generation: int = Field(ge=1)
+
+
+class OfficeTaskExpiryRead(BaseModel):
+    expired_count: int
+    has_more: bool
+
+
+class OfficeWorkerCredentialCreate(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    name: str = Field(min_length=1, max_length=80)
+    ttl_seconds: int = Field(default=3600, ge=60, le=86400)
+
+    @field_validator("name")
+    @classmethod
+    def normalize_worker_name(cls, value: str) -> str:
+        value = value.strip()
+        if not value:
+            raise ValueError("worker name cannot be blank")
+        return value
+
+
+class OfficeWorkerCredentialIssued(BaseModel):
+    credential_id: UUID
+    project_id: UUID
+    name: str
+    token: str
+    expires_at: datetime
+
+
+class OfficeWorkerIdentityRead(BaseModel):
+    credential_id: UUID
+    project_id: UUID
+    name: str
+    expires_at: datetime
+
+
+class OfficeWorkerCredentialSummary(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: UUID
+    project_id: UUID
+    name: str
+    created_at: datetime
+    expires_at: datetime
+    revoked_at: datetime | None
+    last_used_at: datetime | None
+
+
 class ProjectMemberCreate(BaseModel):
     model_config = ConfigDict(extra="forbid")
 

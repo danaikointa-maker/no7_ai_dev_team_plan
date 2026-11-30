@@ -18,12 +18,18 @@ from no7_api.models import (
 )
 from no7_api.office_review import checkpoint_review, claim_review
 from sqlalchemy import select
-from test_office_approvals import payload, setup
+from test_office_approvals import (
+    payload,
+    setup,
+    upload_required_artifacts,
+    with_required_artifacts,
+)
+from test_office_tasks import task_request
 from test_projects import project_test_app
 
 
 @asynccontextmanager
-async def review_app():
+async def review_app(tmp_path, monkeypatch):
     async with project_test_app() as (client, active, owner, developer, factory, tenant_id):
         path = await setup(client, factory, developer, tenant_id)
         project_id = UUID(path.split("/")[4])
@@ -40,9 +46,15 @@ async def review_app():
             )
             await session.commit()
         active["id"] = developer.id
-        body = payload()
+        body, artifacts = with_required_artifacts(payload())
         body["manifest"]["paths"] = ["docs/a.md", "docs/b.md"]
         row = (await client.post(path, json=body)).json()
+        monkeypatch.setattr(
+            approvals,
+            "get_settings",
+            lambda: type("Settings", (), {"artifact_root": str(tmp_path)})(),
+        )
+        await upload_required_artifacts(client, path, row, body, artifacts)
         active["id"] = owner.id
         assert (
             await client.post(
@@ -62,9 +74,19 @@ def args(row, project_id, reviewer):
     )
 
 
-def test_review_api_is_bounded_readonly_and_no_replay():
+def test_review_api_is_bounded_readonly_and_no_replay(tmp_path, monkeypatch):
     async def scenario():
-        async with review_app() as (client, active, _, _, reviewer, factory, path, row, _):
+        async with review_app(tmp_path, monkeypatch) as (
+            client,
+            active,
+            _,
+            _,
+            reviewer,
+            factory,
+            path,
+            row,
+            _,
+        ):
             active["id"] = reviewer.id
             result = await client.post(
                 f"{path}/{row['id']}/review", json={"fingerprint": row["fingerprint"]}
@@ -97,9 +119,267 @@ def test_review_api_is_bounded_readonly_and_no_replay():
     asyncio.run(scenario())
 
 
-def test_restart_resume_lease_fencing_and_checkpoint_order(monkeypatch):
+@pytest.mark.parametrize("review_decision", ["accepted", "changes_requested"])
+def test_review_required_task_waits_for_linked_acceptance_before_unblocking(
+    tmp_path, monkeypatch, review_decision
+):
     async def scenario():
-        async with review_app() as (_, _, _, _, reviewer, factory, _, row, project_id):
+        async with review_app(tmp_path, monkeypatch) as (
+            client,
+            active,
+            owner,
+            developer,
+            reviewer,
+            _factory,
+            path,
+            _unlinked_row,
+            project_id,
+        ):
+            task_url = f"/api/v1/projects/{project_id}/office-tasks"
+            task_body = task_request(str(project_id))
+            task_body["human_review_required"] = True
+            active["id"] = developer.id
+            task = await client.post(
+                task_url,
+                json=task_body,
+                headers={"Idempotency-Key": "review-gated-task-0001"},
+            )
+            assert task.status_code == 201, task.text
+            child = await client.post(
+                task_url,
+                json=task_request(str(project_id), depends_on=[task.json()["id"]]),
+                headers={"Idempotency-Key": "review-gated-child-0001"},
+            )
+            assert child.json()["state"] == "blocked"
+
+            approval_body, artifacts = with_required_artifacts(payload())
+            approval_body["manifest"]["office_task_id"] = task.json()["id"]
+            approval_body["manifest"]["task_ref"] = task.json()["id"]
+            linked_approval = await client.post(path, json=approval_body)
+            assert linked_approval.status_code == 201, linked_approval.text
+            approval = linked_approval.json()
+            duplicate_body = dict(approval_body)
+            duplicate_body["idempotency_key"] = str(uuid4())
+            duplicate = await client.post(path, json=duplicate_body)
+            assert duplicate.status_code == 409
+            assert duplicate.json()["detail"] == "office_review_task_approval_exists"
+            await upload_required_artifacts(client, path, approval, approval_body, artifacts)
+            active["id"] = owner.id
+            queued = await client.post(
+                f"{path}/{approval['id']}/decision",
+                json={"fingerprint": approval["fingerprint"], "decision": "approve"},
+            )
+            assert queued.status_code == 200, queued.text
+
+            worker_credential = await client.post(
+                task_url + "/worker-credentials", json={"name": "review-gate-worker"}
+            )
+            headers = {"X-No7-Office-Worker": worker_credential.json()["token"]}
+            lease = await client.post(task_url + "/claim", json={}, headers=headers)
+            report = await client.post(
+                f"{task_url}/{task.json()['id']}/complete",
+                json={"lease_generation": lease.json()["lease_generation"]},
+                headers=headers,
+            )
+            assert report.status_code == 200, report.text
+            assert report.json()["state"] == "review"
+            assert report.json()["completed_at"] is None
+            assert (await client.get(task_url + "?state=blocked")).json()[0]["id"] == child.json()[
+                "id"
+            ]
+
+            active["id"] = reviewer.id
+            metadata = await client.post(
+                f"{path}/{approval['id']}/review",
+                json={"fingerprint": approval["fingerprint"]},
+            )
+            assert metadata.status_code == 200, metadata.text
+            decision = await client.post(
+                f"{path}/{approval['id']}/review-decision",
+                json={
+                    "fingerprint": approval["fingerprint"],
+                    "decision": review_decision,
+                    "inspected_artifacts": True,
+                },
+            )
+            assert decision.status_code == 200, decision.text
+            if review_decision == "accepted":
+                completed = await client.get(task_url, params={"state": "completed"})
+                assert [row["id"] for row in completed.json()] == [task.json()["id"]]
+                queued_child = await client.get(task_url, params={"state": "queued"})
+                assert [row["id"] for row in queued_child.json()] == [child.json()["id"]]
+                async with _factory() as session:
+                    actions = (await session.scalars(select(AuditLog.action))).all()
+                    assert "office.task_review_accepted" in actions
+                    assert "office.task_unblocked" in actions
+            else:
+                still_review = await client.get(task_url, params={"state": "review"})
+                assert [row["id"] for row in still_review.json()] == [task.json()["id"]]
+                blocked_child = await client.get(task_url, params={"state": "blocked"})
+                assert [row["id"] for row in blocked_child.json()] == [child.json()["id"]]
+
+    asyncio.run(scenario())
+
+
+def test_approval_cannot_link_unreviewed_or_mismatched_office_tasks(tmp_path, monkeypatch):
+    async def scenario():
+        async with review_app(tmp_path, monkeypatch) as (
+            client,
+            active,
+            _owner,
+            developer,
+            _reviewer,
+            _factory,
+            path,
+            _row,
+            project_id,
+        ):
+            task_url = f"/api/v1/projects/{project_id}/office-tasks"
+            active["id"] = developer.id
+            ordinary = await client.post(
+                task_url,
+                json=task_request(str(project_id)),
+                headers={"Idempotency-Key": "ordinary-office-task-0001"},
+            )
+            assert ordinary.status_code == 201
+            body = payload()
+            body["manifest"]["office_task_id"] = ordinary.json()["id"]
+            body["manifest"]["task_ref"] = ordinary.json()["id"]
+            unreviewed = await client.post(path, json=body)
+            assert unreviewed.status_code == 409
+            assert unreviewed.json()["detail"] == "office_review_task_link_invalid"
+
+            gated_contract = task_request(str(project_id))
+            gated_contract["human_review_required"] = True
+            gated = await client.post(
+                task_url,
+                json=gated_contract,
+                headers={"Idempotency-Key": "gated-office-task-00001"},
+            )
+            assert gated.status_code == 201
+            body["manifest"]["office_task_id"] = gated.json()["id"]
+            body["manifest"]["task_ref"] = "different-task-reference"
+            mismatch = await client.post(path, json=body)
+            assert mismatch.status_code == 409
+            assert mismatch.json()["detail"] == "office_review_task_link_invalid"
+
+    asyncio.run(scenario())
+
+
+@pytest.mark.parametrize(
+    ("decision", "expected_state"),
+    [("accepted", "queued"), ("changes_requested", "changes_requested")],
+)
+def test_independent_reviewer_decision_is_audited_immutable_and_non_executable(
+    tmp_path, monkeypatch, decision, expected_state
+):
+    async def scenario():
+        async with review_app(tmp_path, monkeypatch) as (
+            client,
+            active,
+            _,
+            _,
+            reviewer,
+            factory,
+            path,
+            row,
+            _,
+        ):
+            active["id"] = reviewer.id
+            metadata = await client.post(
+                f"{path}/{row['id']}/review", json={"fingerprint": row["fingerprint"]}
+            )
+            assert metadata.status_code == 200
+            decision_path = f"{path}/{row['id']}/review-decision"
+            decision_body = {
+                "fingerprint": row["fingerprint"],
+                "decision": decision,
+                "inspected_artifacts": True,
+            }
+            accepted = await client.post(decision_path, json=decision_body)
+            assert accepted.status_code == 200, accepted.text
+            body = accepted.json()
+            assert body["state"] == expected_state
+            assert body["review_decision"] == decision
+            assert body["review_decided_by"] == str(reviewer.id)
+            assert body["execution_enabled"] is False
+            replay = await client.post(decision_path, json=decision_body)
+            assert replay.status_code == 409
+            assert replay.json()["detail"] == (
+                "review_approval_unavailable"
+                if decision == "changes_requested"
+                else "approval_review_already_decided"
+            )
+            async with factory() as session:
+                stored = await session.get(OfficeApproval, UUID(row["id"]))
+                assert stored.state == expected_state
+                assert stored.review_decision == decision
+                assert stored.review_decided_by == reviewer.id
+                actions = (await session.scalars(select(AuditLog.action))).all()
+                assert actions.count("office.approval." + decision) == 1
+
+    asyncio.run(scenario())
+
+
+def test_independent_review_decision_requires_metadata_and_verified_artifacts(
+    tmp_path, monkeypatch
+):
+    async def scenario():
+        async with review_app(tmp_path, monkeypatch) as (
+            client,
+            active,
+            _,
+            _,
+            reviewer,
+            _,
+            path,
+            row,
+            _,
+        ):
+            active["id"] = reviewer.id
+            decision_path = f"{path}/{row['id']}/review-decision"
+            body = {
+                "fingerprint": row["fingerprint"],
+                "decision": "changes_requested",
+                "inspected_artifacts": True,
+            }
+            no_metadata = await client.post(decision_path, json=body)
+            assert no_metadata.status_code == 409
+            assert no_metadata.json()["detail"] == "approval_metadata_review_required"
+
+            assert (
+                await client.post(
+                    f"{path}/{row['id']}/review", json={"fingerprint": row["fingerprint"]}
+                )
+            ).status_code == 200
+            # Alter stored bytes; the reviewer decision must fail closed on digest mismatch.
+            from no7_api.approvals import artifact_store
+
+            store = artifact_store()
+            project_id = UUID(path.split("/")[4])
+            digest = row["manifest"]["manifest"]["patch_sha256"]
+            patch_path = store.root / str(project_id) / row["id"] / "patch" / digest
+            patch_path.write_bytes(b"tampered after upload")
+            mismatch = await client.post(decision_path, json=body)
+            assert mismatch.status_code == 409
+            assert mismatch.json()["detail"] == "approval_artifact_invalid"
+
+    asyncio.run(scenario())
+
+
+def test_restart_resume_lease_fencing_and_checkpoint_order(tmp_path, monkeypatch):
+    async def scenario():
+        async with review_app(tmp_path, monkeypatch) as (
+            _,
+            _,
+            _,
+            _,
+            reviewer,
+            factory,
+            _,
+            row,
+            project_id,
+        ):
             values = args(row, project_id, reviewer)
             async with factory() as session:
                 first = await claim_review(session, **values)
@@ -139,9 +419,19 @@ def test_restart_resume_lease_fencing_and_checkpoint_order(monkeypatch):
         "wrong_fingerprint",
     ],
 )
-def test_authority_and_scope_rechecked_at_checkpoint(mode, monkeypatch):
+def test_authority_and_scope_rechecked_at_checkpoint(mode, monkeypatch, tmp_path):
     async def scenario():
-        async with review_app() as (_, _, owner, developer, reviewer, factory, _, row, project_id):
+        async with review_app(tmp_path, monkeypatch) as (
+            _,
+            _,
+            owner,
+            developer,
+            reviewer,
+            factory,
+            _,
+            row,
+            project_id,
+        ):
             async with factory() as session:
                 lease = await claim_review(session, **args(row, project_id, reviewer))
             async with factory() as session:
@@ -186,9 +476,19 @@ def test_authority_and_scope_rechecked_at_checkpoint(mode, monkeypatch):
     asyncio.run(scenario())
 
 
-def test_attempt_cap_and_role_separation(monkeypatch):
+def test_attempt_cap_and_role_separation(tmp_path, monkeypatch):
     async def scenario():
-        async with review_app() as (_, _, owner, _, reviewer, factory, _, row, project_id):
+        async with review_app(tmp_path, monkeypatch) as (
+            _,
+            _,
+            owner,
+            _,
+            reviewer,
+            factory,
+            _,
+            row,
+            project_id,
+        ):
             async with factory() as session:
                 with pytest.raises(HTTPException):
                     await claim_review(session, **args(row, project_id, owner))
@@ -271,9 +571,9 @@ def test_review_migration_persists_checkpoint_and_guards_rollback(tmp_path):
 
 
 @pytest.mark.parametrize("mode", ["owner", "developer", "forged_worker", "pending"])
-def test_review_endpoint_rejects_elevation_and_unapproved_jobs(mode):
+def test_review_endpoint_rejects_elevation_and_unapproved_jobs(mode, tmp_path, monkeypatch):
     async def scenario():
-        async with review_app() as (
+        async with review_app(tmp_path, monkeypatch) as (
             client,
             active,
             owner,

@@ -8,7 +8,124 @@ Scope reminder: production deployment, agent execution and the OIDC login UI are
 Until an approved identity provider and the Proxmox staging VM are available, the API is exercised with
 `NO7_ENVIRONMENT=development` and the Compose stack in `infra/compose.yaml`.
 
-## 1. Health and status
+## 0. VM100 Office API connectivity preflight
+
+This read-only helper sends no credentials. It checks only `GET /health/live` and `GET /health/ready`,
+refuses redirects, verifies TLS, ignores ambient proxies and caps each response at 8 KiB. The default
+origin is `https://agent.youridea168.com`; a private HTTP origin requires an explicit development flag.
+Readiness passes only when every dependency reports `available`.
+
+```bash
+PYTHONPATH=apps/api .venv/bin/python scripts/vm100_connectivity_check.py
+PYTHONPATH=apps/api .venv/bin/python scripts/vm100_connectivity_check.py \
+  --base-url http://192.168.1.10:8000 --allow-private-http
+PYTHONPATH=apps/api .venv/bin/python scripts/vm100_connectivity_check.py \
+  --base-url http://127.0.0.1:8000 --allow-loopback-http
+```
+
+Windows PowerShell:
+
+```powershell
+.\.venv\Scripts\python.exe scripts\vm100_connectivity_check.py
+.\.venv\Scripts\python.exe scripts\vm100_connectivity_check.py `
+  --base-url http://192.168.1.10:8000 --allow-private-http
+```
+
+Use the private or loopback form only when the API is already bound to that approved address. A
+Cloudflare Access redirect fails closed; this helper never bypasses Access or supplies a service token.
+It does not create a tunnel, change firewall rules, install a service or prove authenticated worker
+access. After health passes, separately verify the project-scoped worker identity through the
+secret-aware procedure below.
+
+## 1. One-shot Office task expiry sweep
+
+The expirer calls the existing project-scoped endpoint once and handles at most 100 overdue tasks.
+Inject `NO7_OFFICE_TASK_API_ORIGIN` and `NO7_OFFICE_TASK_WORKER_TOKEN` through the host's approved
+secret mechanism; these are client-only environment variables, not API `Settings`. Never place the
+worker credential in this file, a command line, URL or log. An external scheduler may invoke the
+command periodically. No service is installed by this script. HTTPS is required except for the
+explicit loopback-only development example:
+
+```bash
+PYTHONPATH=apps/api .venv/bin/python scripts/office_task_expirer.py \
+  --project-id 00000000-0000-4000-8000-000000000000
+PYTHONPATH=apps/api .venv/bin/python scripts/office_task_expirer.py \
+  --project-id 00000000-0000-4000-8000-000000000000 --allow-loopback-http
+```
+
+One invocation makes one POST and never replays an ambiguous timeout; check server state before any
+manual retry. The repository includes a hardened systemd service/timer template for Linux staging.
+The timer invokes one bounded batch per project approximately once per minute, with up to 25 seconds
+of timer coalescing/random delay. It does not drain a large backlog in a tight loop.
+
+Before installation, provision `/opt/no7/office` as a root-owned, read-only checkout with its venv,
+create a project-scoped worker token, and inject the origin/token into
+`/etc/no7/office-task-expirer/<project-uuid>.env` via the approved secret process. The file must be
+owned by root and mode `0600`; the service manager reads it before launching the dynamic service
+account. Never place the token in a unit file, command line, shell history, or journal. Then install
+and validate the units:
+
+```bash
+sudo install -d -o root -g root -m 0700 /etc/no7/office-task-expirer
+sudo install -o root -g root -m 0644 infra/systemd/no7-office-task-expirer@.service /etc/systemd/system/
+sudo install -o root -g root -m 0644 infra/systemd/no7-office-task-expirer@.timer /etc/systemd/system/
+sudo chown root:root /etc/no7/office-task-expirer/00000000-0000-4000-8000-000000000000.env
+sudo chmod 0600 /etc/no7/office-task-expirer/00000000-0000-4000-8000-000000000000.env
+sudo systemd-analyze verify /etc/systemd/system/no7-office-task-expirer@.service /etc/systemd/system/no7-office-task-expirer@.timer
+sudo systemctl daemon-reload
+sudo systemctl enable --now no7-office-task-expirer@00000000-0000-4000-8000-000000000000.timer
+sudo systemctl list-timers 'no7-office-task-expirer@*'
+sudo journalctl -u no7-office-task-expirer@00000000-0000-4000-8000-000000000000.service --since today
+```
+
+Each project needs its own environment file and worker credential. Check the worker identity is
+project-scoped and has a sufficient TTL before activation. To roll back, stop and disable the
+instance timer first, then remove the two unit files and run `systemctl daemon-reload`; revoke its
+worker credential through the owner API. These templates are not installed on VM100 by this change.
+
+### Worker credential rotation and revocation
+
+There is no dedicated rotate endpoint. A project owner issues a replacement through
+`POST /api/v1/projects/{project_id}/office-tasks/worker-credentials`; the response contains the
+secret once. Keep the new token in the approved secret manager while updating the project's
+EnvironmentFile atomically. Preserve root ownership and mode `0600`, then verify the replacement
+identity with `GET /api/v1/projects/{project_id}/office-tasks/worker-identity` through an approved
+secret-aware client. Do not pass the token as a command argument or print it into a terminal,
+shell history, CI log, or journal. Each project must use its own credential and environment file.
+
+After identity verification, revoke the old credential with the owner-only
+`POST /api/v1/projects/{project_id}/office-tasks/worker-credentials/{credential_id}/revoke` route.
+If a credential may be exposed, revoke it immediately and issue a replacement; accept downtime
+until the new secret has been safely installed. Keep the credential ID, issue/revoke timestamps and
+operator identity in the audit trail, but never copy the token into the change record. This procedure
+does not provide mTLS or a transport certificate; that acceptance is still open.
+
+Worker credentials are limited to **120 requests per 60-second window each**. Configure
+`NO7_REDIS_URL` on every API instance to share the counter; without Redis, the API uses a bounded
+per-process counter, so the effective budget can multiply across instances. The worker receives
+HTTP `429 office_worker_rate_limited` with `Retry-After` when the budget is exhausted; client
+polling should wait for that header instead of retrying rapidly. This limit and Redis behavior have
+unit/API coverage, but target VM100 multi-instance behavior remains NOT TESTED.
+
+## 2. Bounded Office metadata review
+
+The review client checks manifest consistency only. It does not read repository files, run tests, call an
+LLM, write code or execute an approval. Provision its API origin and project-scoped reviewer credential via
+the operator's secret injection process; never put the credential in a command, URL, log or repository.
+The client requires HTTPS except for an explicit local-only development run:
+
+```bash
+PYTHONPATH=apps/api .venv/bin/python scripts/office_review_worker.py \
+  --project-id 00000000-0000-4000-8000-000000000000 --cycles 1 --interval 5
+PYTHONPATH=apps/api .venv/bin/python scripts/office_review_worker.py \
+  --project-id 00000000-0000-4000-8000-000000000000 --cycles 1 --interval 5 --allow-loopback-http
+```
+
+The second command is for loopback-only development endpoints. Keep polling bounded (at most 300 cycles,
+1–30 seconds between rounds); a transport-ambiguous POST stops without retry. Review details and known
+limitations are in [OFFICE_REVIEW_WORKER_P3.md](OFFICE_REVIEW_WORKER_P3.md).
+
+## 3. Health and status
 
 ```bash
 curl -fsS http://127.0.0.1:8000/health/live      # process liveness only

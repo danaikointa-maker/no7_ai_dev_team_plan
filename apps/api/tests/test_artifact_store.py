@@ -147,3 +147,87 @@ def test_artifact_read_rejects_symlinked_parent_even_inside_root(tmp_path: Path)
         pytest.skip(f"directory symlink creation unavailable on this runner: {exc}")
     with pytest.raises(ArtifactStoreError, match="artifact_path_unsafe"):
         store.read(reference)
+
+
+def test_task_artifact_uses_shared_store_with_a_separate_scope_and_immutability(tmp_path: Path):
+    store = ImmutableArtifactStore(tmp_path / "artifacts")
+    project_id = uuid4()
+    task_id = uuid4()
+    content = b"diff --git a/a b/a\n"
+    digest = sha256(content).hexdigest()
+
+    reference = store.put_task(
+        project_id=project_id,
+        task_id=task_id,
+        kind="patch",
+        content=content,
+        expected_sha256=digest,
+    )
+
+    assert store.read_task(reference) == content
+    loaded, actual = store.read_task_digest(
+        project_id=project_id,
+        task_id=task_id,
+        kind="patch",
+        expected_sha256=digest,
+    )
+    assert loaded == reference
+    assert actual == content
+    assert store._task_path(reference).is_file()
+    assert not store._path(
+        ArtifactReference(project_id, task_id, "patch", digest, len(content))
+    ).exists()
+
+    with pytest.raises(ArtifactStoreError, match="artifact_digest_mismatch"):
+        store.put_task(
+            project_id=project_id,
+            task_id=task_id,
+            kind="patch",
+            content=b"different",
+            expected_sha256=digest,
+        )
+
+
+def test_task_artifact_migration_adds_manifest_and_guards_nonempty_downgrade(tmp_path: Path):
+    import importlib.util
+
+    from alembic.migration import MigrationContext
+    from alembic.operations import Operations
+    from sqlalchemy import create_engine, inspect, text
+
+    migration_path = (
+        Path(__file__).resolve().parents[3]
+        / "infra/migrations/versions/20261130_17_office_task_artifacts.py"
+    )
+    spec = importlib.util.spec_from_file_location("office_task_artifacts", migration_path)
+    assert spec is not None and spec.loader is not None
+    migration = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(migration)
+
+    engine = create_engine("sqlite:///" + str(tmp_path / "task-artifacts.db"))
+    with engine.begin() as connection:
+        connection.execute(text("CREATE TABLE office_tasks (id INTEGER PRIMARY KEY)"))
+        with Operations.context(MigrationContext.configure(connection)):
+            migration.upgrade()
+        assert "artifact_manifest" in {
+            column["name"] for column in inspect(connection).get_columns("office_tasks")
+        }
+
+        connection.execute(
+            text("INSERT INTO office_tasks (artifact_manifest) VALUES (:manifest)"),
+            {"manifest": '{"patch":{"sha256":"' + "a" * 64 + '"}}'},
+        )
+        with Operations.context(MigrationContext.configure(connection)):
+            with pytest.raises(RuntimeError, match="resolve task artifact manifests"):
+                migration.downgrade()
+        assert "artifact_manifest" in {
+            column["name"] for column in inspect(connection).get_columns("office_tasks")
+        }
+
+        connection.execute(text("DELETE FROM office_tasks"))
+        with Operations.context(MigrationContext.configure(connection)):
+            migration.downgrade()
+        assert "artifact_manifest" not in {
+            column["name"] for column in inspect(connection).get_columns("office_tasks")
+        }
+    engine.dispose()

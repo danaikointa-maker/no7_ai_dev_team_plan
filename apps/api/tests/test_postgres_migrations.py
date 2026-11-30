@@ -1,5 +1,8 @@
 import asyncio
+import json
 import os
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
 from uuid import UUID, uuid4
 
 import asyncpg
@@ -8,11 +11,12 @@ from alembic import command
 from alembic.config import Config
 from fastapi import Request
 from httpx import ASGITransport, AsyncClient
-from no7_api import main
+from no7_api import approvals, main
 from no7_api.auth import get_current_user
 from no7_api.database import database_url, get_db_session
-from no7_api.models import AuditLog, ProjectMembership, TenantMembership, User
-from sqlalchemy import func, select
+from no7_api.models import AuditLog, OfficeTask, ProjectMembership, TenantMembership, User
+from sqlalchemy import func, select, text
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 
@@ -59,7 +63,11 @@ async def verify_postgres_api_scope_and_concurrency(
 
             # PostgreSQL row locks must serialize duplicate requests/approval clicks.
             from no7_api.models import OfficeApproval
-            from test_office_approvals import payload
+            from test_office_approvals import (
+                payload,
+                upload_required_artifacts,
+                with_required_artifacts,
+            )
 
             configured = await client.patch(
                 f"/api/v1/projects/{project_id}",
@@ -67,7 +75,7 @@ async def verify_postgres_api_scope_and_concurrency(
             )
             assert configured.status_code == 200
             inbox = f"/api/v1/projects/{project_id}/approvals"
-            request_body = payload()
+            request_body, artifacts = with_required_artifacts(payload())
             requests = await asyncio.gather(
                 *[
                     client.post(inbox, json=request_body, headers={"x-test-user": str(member_id)})
@@ -77,6 +85,7 @@ async def verify_postgres_api_scope_and_concurrency(
             assert [response.status_code for response in requests] == [201, 201]
             approval = requests[0].json()
             assert requests[1].json()["id"] == approval["id"]
+            await upload_required_artifacts(client, inbox, approval, request_body, artifacts)
             decisions = await asyncio.gather(
                 *[
                     client.post(
@@ -124,6 +133,27 @@ async def verify_postgres_api_scope_and_concurrency(
             )
             assert completed["execution_enabled"] is False
             assert completed["artifact_content_verified"] is False
+            review_decisions = await asyncio.gather(
+                *[
+                    client.post(
+                        inbox + f"/{approval['id']}/review-decision",
+                        json={
+                            "fingerprint": approval["fingerprint"],
+                            "decision": "accepted",
+                            "inspected_artifacts": True,
+                        },
+                        headers={"x-test-user": str(reviewer.id)},
+                    )
+                    for _ in range(2)
+                ]
+            )
+            assert sorted(response.status_code for response in review_decisions) == [200, 409]
+            review_result = next(
+                response.json() for response in review_decisions if response.status_code == 200
+            )
+            assert review_result["review_decision"] == "accepted"
+            assert review_result["state"] == "queued"
+            assert review_result["execution_enabled"] is False
 
             from sqlalchemy import delete
 
@@ -296,14 +326,134 @@ async def verify_postgres_api_scope_and_concurrency(
         await engine.dispose()
 
 
-def test_postgres_migration_backfills_tenant_scope() -> None:
+async def verify_postgres_office_claim_fencing(tenant_id, super_admin_id) -> None:
+    """PostgreSQL must fence competing claims and serialize dependency fanout."""
+    engine = create_async_engine(database_url())
+    factory = async_sessionmaker(engine, expire_on_commit=False)
+
+    async def override_db():
+        async with factory() as session:
+            yield session
+
+    async def override_user(request: Request) -> User | None:
+        user_id = UUID(request.headers.get("x-test-user", str(super_admin_id)))
+        async with factory() as session:
+            return await session.get(User, user_id)
+
+    main.app.dependency_overrides[get_db_session] = override_db
+    main.app.dependency_overrides[get_current_user] = override_user
+    project_id: UUID | None = None
+    try:
+        async with AsyncClient(
+            transport=ASGITransport(app=main.app),
+            base_url="http://test",
+            headers={"x-test-user": str(super_admin_id)},
+        ) as client:
+            created_project = await client.post(
+                "/api/v1/projects",
+                json={"tenant_id": str(tenant_id), "name": "Concurrent Office claim"},
+            )
+            assert created_project.status_code == 201
+            project_id = UUID(created_project.json()["id"])
+            url = f"/api/v1/projects/{project_id}/office-tasks"
+            payload = json.loads(
+                (
+                    Path(__file__).resolve().parents[3] / "examples" / "office-task-v1.json"
+                ).read_text(encoding="utf-8")
+            )
+            payload["project_id"] = str(project_id)
+            payload["expires_at"] = (datetime.now(UTC) + timedelta(minutes=10)).isoformat()
+            submitted = await client.post(
+                url, json=payload, headers={"Idempotency-Key": "postgres-claim-task-001"}
+            )
+            assert submitted.status_code == 201
+            dependent_payload = {**payload, "depends_on": [submitted.json()["id"]]}
+            dependent = await client.post(
+                url,
+                json=dependent_payload,
+                headers={"Idempotency-Key": "postgres-dependent-task-01"},
+            )
+            assert dependent.status_code == 201
+            assert dependent.json()["state"] == "blocked"
+            issued = await client.post(url + "/worker-credentials", json={"name": "pg-worker"})
+            assert issued.status_code == 201
+            headers = {"X-No7-Office-Worker": issued.json()["token"]}
+            claims = await asyncio.gather(
+                client.post(url + "/claim", json={}, headers=headers),
+                client.post(url + "/claim", json={}, headers=headers),
+            )
+            assert sorted(response.status_code for response in claims) == [200, 204]
+            lease = next(response.json() for response in claims if response.status_code == 200)
+            completed = await client.post(
+                f"{url}/{lease['id']}/complete",
+                json={"lease_generation": lease["lease_generation"]},
+                headers=headers,
+            )
+            assert completed.status_code == 200
+            assert completed.json()["state"] == "completed"
+            assert completed.json()["attempt_count"] == 1
+            ready = await client.get(url + "?state=queued")
+            assert [row["id"] for row in ready.json()] == [dependent.json()["id"]]
+            async with factory() as session:
+                task = await session.get(OfficeTask, UUID(dependent.json()["id"]))
+                assert task is not None
+                assert task.state == "queued"
+
+            fanout_parent = await client.post(
+                url,
+                json=payload,
+                headers={"Idempotency-Key": "postgres-fanout-parent-01"},
+            )
+            assert fanout_parent.status_code == 201
+            fanout_payload = {**payload, "depends_on": [fanout_parent.json()["id"]]}
+            fanout_requests = await asyncio.gather(
+                client.post(
+                    url,
+                    json=fanout_payload,
+                    headers={"Idempotency-Key": "postgres-fanout-child-a1"},
+                ),
+                client.post(
+                    url,
+                    json=fanout_payload,
+                    headers={"Idempotency-Key": "postgres-fanout-child-b1"},
+                ),
+            )
+            assert sorted(response.status_code for response in fanout_requests) == [201, 409]
+            refused = next(response for response in fanout_requests if response.status_code == 409)
+            assert refused.json()["detail"] == "office_task_dependency_fanout_limit"
+    finally:
+        if project_id is not None:
+            async with engine.begin() as connection:
+                await connection.execute(
+                    text(
+                        "DELETE FROM audit_logs WHERE project_id = :project_id "
+                        "AND action = 'office.task_claimed'"
+                    ),
+                    {"project_id": project_id},
+                )
+                await connection.execute(
+                    text("DELETE FROM projects WHERE id = :project_id"),
+                    {"project_id": project_id},
+                )
+        main.app.dependency_overrides.pop(get_db_session, None)
+        main.app.dependency_overrides.pop(get_current_user, None)
+        await engine.dispose()
+
+
+def test_postgres_migration_backfills_tenant_scope(monkeypatch, tmp_path) -> None:
     if os.getenv("NO7_TEST_POSTGRES") != "1":
         pytest.skip("set NO7_TEST_POSTGRES=1 to run the disposable PostgreSQL migration test")
 
     config = Config("alembic.ini")
     command.upgrade(config, "20261110_01")
 
-    creator_id, member_id, outsider_id, project_id = uuid4(), uuid4(), uuid4(), uuid4()
+    creator_id, member_id, outsider_id, project_id, attempt_backfill_id = (
+        uuid4(),
+        uuid4(),
+        uuid4(),
+        uuid4(),
+        uuid4(),
+    )
 
     async def scenario() -> None:
         connection = await asyncpg.connect(
@@ -355,6 +505,39 @@ def test_postgres_migration_backfills_tenant_scope() -> None:
             await connection.close()
 
     asyncio.run(scenario())
+    command.upgrade(config, "20261128_12")
+
+    async def insert_pre_cap_task() -> None:
+        connection = await asyncpg.connect(
+            host=os.environ["NO7_DATABASE_HOST"],
+            port=int(os.getenv("NO7_DATABASE_PORT", "5432")),
+            user=os.environ["NO7_DATABASE_USER"],
+            password=os.environ["NO7_DATABASE_PASSWORD"],
+            database=os.environ["NO7_DATABASE_NAME"],
+        )
+        try:
+            tenant_id = await connection.fetchval(
+                "SELECT tenant_id FROM projects WHERE id = $1", project_id
+            )
+            await connection.execute(
+                "INSERT INTO office_tasks "
+                "(id, tenant_id, project_id, requester_id, idempotency_key, "
+                "request_fingerprint, task_type, state, task_contract, expires_at, "
+                "lease_generation) "
+                "VALUES ($1, $2, $3, $4, $5, $6, 'documentation', 'queued', $7::json, "
+                "NOW() + interval '1 hour', 2)",
+                attempt_backfill_id,
+                tenant_id,
+                project_id,
+                creator_id,
+                "migration-attempt-backfill",
+                "1" * 64,
+                json.dumps({"limits": {"max_attempts": 3}}),
+            )
+        finally:
+            await connection.close()
+
+    asyncio.run(insert_pre_cap_task())
     command.upgrade(config, "head")
 
     async def verify():
@@ -380,6 +563,39 @@ def test_postgres_migration_backfills_tenant_scope() -> None:
                 "WHERE table_name = 'audit_logs' AND column_name = 'actor_user_id'"
             )
             assert actor_nullable == "YES"
+            assert (
+                await connection.fetchval("SELECT to_regclass('public.office_tasks')")
+                == "office_tasks"
+            )
+            assert (
+                await connection.fetchval("SELECT to_regclass('public.office_worker_credentials')")
+                == "office_worker_credentials"
+            )
+            assert (
+                await connection.fetchval("SELECT to_regclass('public.office_task_dependencies')")
+                == "office_task_dependencies"
+            )
+            lease_columns = {
+                row["column_name"]
+                for row in await connection.fetch(
+                    "SELECT column_name FROM information_schema.columns "
+                    "WHERE table_name = 'office_tasks'"
+                )
+            }
+            assert {
+                "lease_generation",
+                "leased_by_credential_id",
+                "lease_expires_at",
+                "completed_at",
+                "attempt_count",
+            } <= lease_columns
+            assert (
+                await connection.fetchval(
+                    "SELECT attempt_count FROM office_tasks WHERE id = $1", attempt_backfill_id
+                )
+                == 2
+            )
+            await connection.execute("DELETE FROM office_tasks WHERE id = $1", attempt_backfill_id)
 
             audit_indexes = {
                 row["indexname"]
@@ -436,13 +652,152 @@ def test_postgres_migration_backfills_tenant_scope() -> None:
         finally:
             await connection.close()
 
+    from no7_api import office_tasks
+
+    monkeypatch.setattr(
+        approvals,
+        "get_settings",
+        lambda: type("Settings", (), {"artifact_root": str(tmp_path)})(),
+    )
+
+    monkeypatch.setattr(office_tasks, "MAX_TASK_DEPENDENTS", 1)
     tenant_id = asyncio.run(verify())
     asyncio.run(
         verify_postgres_api_scope_and_concurrency(
             tenant_id, project_id, creator_id, member_id, outsider_id
         )
     )
-    command.downgrade(config, "20261110_01")
+    asyncio.run(verify_postgres_office_claim_fencing(tenant_id, outsider_id))
+    credential_id = uuid4()
+    task_id = uuid4()
+
+    async def insert_and_remove_credential(remove: bool = False) -> None:
+        connection = await asyncpg.connect(
+            host=os.environ["NO7_DATABASE_HOST"],
+            port=int(os.getenv("NO7_DATABASE_PORT", "5432")),
+            user=os.environ["NO7_DATABASE_USER"],
+            password=os.environ["NO7_DATABASE_PASSWORD"],
+            database=os.environ["NO7_DATABASE_NAME"],
+        )
+        try:
+            if remove:
+                await connection.execute(
+                    "DELETE FROM office_worker_credentials WHERE id = $1", credential_id
+                )
+            else:
+                await connection.execute(
+                    "INSERT INTO office_worker_credentials "
+                    "(id, tenant_id, project_id, created_by, token_hash, name, expires_at) "
+                    "VALUES ($1, $2, $3, $4, $5, 'migration-proof', NOW() + interval '1 hour')",
+                    credential_id,
+                    tenant_id,
+                    project_id,
+                    creator_id,
+                    "a" * 64,
+                )
+        finally:
+            await connection.close()
+
+    async def insert_and_remove_task(remove: bool = False) -> None:
+        connection = await asyncpg.connect(
+            host=os.environ["NO7_DATABASE_HOST"],
+            port=int(os.getenv("NO7_DATABASE_PORT", "5432")),
+            user=os.environ["NO7_DATABASE_USER"],
+            password=os.environ["NO7_DATABASE_PASSWORD"],
+            database=os.environ["NO7_DATABASE_NAME"],
+        )
+        try:
+            if remove:
+                await connection.execute("DELETE FROM office_tasks WHERE id = $1", task_id)
+            else:
+                await connection.execute(
+                    "INSERT INTO office_tasks "
+                    "(id, tenant_id, project_id, requester_id, idempotency_key, "
+                    "request_fingerprint, task_type, state, task_contract, expires_at) "
+                    "VALUES ($1, $2, $3, $4, $5, $6, 'documentation', 'queued', '{}', "
+                    "NOW() + interval '1 hour')",
+                    task_id,
+                    tenant_id,
+                    project_id,
+                    creator_id,
+                    "migration-downgrade-proof",
+                    "0" * 64,
+                )
+        finally:
+            await connection.close()
+
+    async def set_task_state(state: str) -> None:
+        connection = await asyncpg.connect(
+            host=os.environ["NO7_DATABASE_HOST"],
+            port=int(os.getenv("NO7_DATABASE_PORT", "5432")),
+            user=os.environ["NO7_DATABASE_USER"],
+            password=os.environ["NO7_DATABASE_PASSWORD"],
+            database=os.environ["NO7_DATABASE_NAME"],
+        )
+        try:
+            await connection.execute(
+                "UPDATE office_tasks SET state = $1, lease_generation = 1, "
+                "lease_expires_at = NOW() + interval '1 minute' WHERE id = $2",
+                state,
+                task_id,
+            )
+        finally:
+            await connection.close()
+
+    asyncio.run(insert_and_remove_task())
+    asyncio.run(set_task_state("expired"))
+    with pytest.raises(RuntimeError, match="refusing to remove Office task expiry history"):
+        command.downgrade(config, "20261128_13")
+    asyncio.run(set_task_state("completed"))
+    with pytest.raises(
+        RuntimeError, match="refusing to remove Office task completion/dependency history"
+    ):
+        command.downgrade(config, "20261128_11")
+    asyncio.run(set_task_state("queued"))
+    asyncio.run(set_task_state("leased"))
+    with pytest.raises(RuntimeError, match="refusing to remove active Office task leases"):
+        command.downgrade(config, "20261128_10")
+    asyncio.run(set_task_state("queued"))
+    command.downgrade(config, "20261128_10")
+
+    asyncio.run(insert_and_remove_credential())
+    with pytest.raises(RuntimeError, match="refusing to remove Office worker credential history"):
+        command.downgrade(config, "20261128_09")
+    asyncio.run(insert_and_remove_credential(remove=True))
+    command.downgrade(config, "20261128_09")
+    with pytest.raises(RuntimeError, match="refusing to remove non-empty office task backlog"):
+        command.downgrade(config, "20261128_08")
+    asyncio.run(insert_and_remove_task(remove=True))
+    command.downgrade(config, "20261128_08")
+    # The API paths above intentionally write platform audit rows without an actor.
+    # Downgrading 20261110_06 would make actor_user_id NOT NULL and must refuse to
+    # strand those rows. Keep the disposable database at the last compatible schema.
+    with pytest.raises(IntegrityError, match="actor_user_id"):
+        command.downgrade(config, "20261110_01")
+
+    async def verify_guarded_downgrade() -> None:
+        connection = await asyncpg.connect(
+            host=os.environ["NO7_DATABASE_HOST"],
+            port=int(os.getenv("NO7_DATABASE_PORT", "5432")),
+            user=os.environ["NO7_DATABASE_USER"],
+            password=os.environ["NO7_DATABASE_PASSWORD"],
+            database=os.environ["NO7_DATABASE_NAME"],
+        )
+        try:
+            # Alembic rolls the whole downgrade command back, including earlier revisions.
+            assert await connection.fetchval("SELECT version_num FROM alembic_version") == (
+                "20261128_08"
+            )
+            assert (
+                await connection.fetchval(
+                    "SELECT COUNT(*) FROM audit_logs WHERE actor_user_id IS NULL"
+                )
+                > 0
+            )
+        finally:
+            await connection.close()
+
+    asyncio.run(verify_guarded_downgrade())
 
 
 def test_audit_composite_indexes_are_declared_on_the_model() -> None:

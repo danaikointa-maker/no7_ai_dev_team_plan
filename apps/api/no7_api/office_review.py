@@ -66,7 +66,7 @@ async def _context(
         "tenant_id": str(project.tenant_id),
         "project_id": str(project.id),
         "repository_url": project.repository_url,
-        "manifest": parsed.model_dump(mode="json"),
+        "manifest": parsed.model_dump(mode="json", exclude_none=True),
     }
     digest = sha256(json.dumps(scope, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
     if row.fingerprint != fingerprint or digest != fingerprint or scope != row.manifest:
