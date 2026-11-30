@@ -100,9 +100,9 @@ security = info.get("host", {}).get("security", {})
 rootless = security.get("rootless") is True
 seccomp = security.get("seccompEnabled") is True
 apparmor = security.get("apparmorEnabled") is True
-print(f"RootlessPodman={'PASS' if rootless else 'FAIL'}")
-print(f"Seccomp={'PASS' if seccomp else 'FAIL'}")
-print(f"PodmanAppArmor={'PASS' if apparmor else 'FAIL'}")
+print("RootlessPodman=" + ("PASS" if rootless else "FAIL"))
+print("Seccomp=" + ("PASS" if seccomp else "FAIL"))
+print("PodmanAppArmor=" + ("PASS" if apparmor else "FAIL"))
 print("PodmanPolicy=" + ("PASS" if rootless and seccomp and apparmor else "FAIL"))
 ' <<<"${podman_info}" 2>"${runtime_dir}/parse.stderr")"; then
   printf 'PodmanJsonError: %s\n' "$(cat "${runtime_dir}/parse.stderr")" >&2

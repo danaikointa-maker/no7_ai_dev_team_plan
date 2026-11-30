@@ -1,3 +1,6 @@
+import json
+import subprocess
+import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -58,6 +61,8 @@ def test_vm100_worker_verifier_checks_isolation_without_running_an_image() -> No
     assert '2>&1)"' not in script
     assert "PodmanJsonError:" in script
     assert 'find "${runtime_dir}" -mindepth 1 -delete' in script
+    assert 'info.get("host", {}).get("security", {})' in script
+    assert "{'PASS'" not in script
     assert "/etc/subuid" in script
     assert "/etc/subgid" in script
     assert "RootlessPodmanError (first 20 lines):" in script
@@ -89,3 +94,37 @@ def test_vm100_worker_verifier_reports_runtime_security_before_failing_policy_ga
     assert 'print("PodmanPolicy="' in script
     assert "AppArmorModule=%s" in script
     assert "AppArmorEnforcedProfiles=%s" in script
+
+
+def test_vm100_worker_verifier_parses_podman_json_without_shell_quote_breakage() -> None:
+    script = VERIFY_SCRIPT.read_text(encoding="utf-8")
+    marker = "podman_report=\"$(python3 -c '\n"
+    start = script.index(marker) + len(marker)
+    end = script.index("\n' <<<\"${podman_info}", start)
+    python_source = script[start:end]
+    payload = json.dumps(
+        {
+            "host": {
+                "security": {
+                    "rootless": True,
+                    "seccompEnabled": True,
+                    "apparmorEnabled": True,
+                }
+            }
+        }
+    )
+
+    assert "'" not in python_source
+    result = subprocess.run(
+        [sys.executable, "-c", python_source],
+        input=payload,
+        capture_output=True,
+        check=True,
+        text=True,
+    )
+    assert result.stdout.splitlines() == [
+        "RootlessPodman=PASS",
+        "Seccomp=PASS",
+        "PodmanAppArmor=PASS",
+        "PodmanPolicy=PASS",
+    ]
