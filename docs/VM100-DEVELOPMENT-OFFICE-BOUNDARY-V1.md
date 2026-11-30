@@ -77,6 +77,8 @@ API backlog ใช้ `POST/GET /api/v1/projects/{project_id}/office-tasks`, can
 
 **Workstation connectivity recheck — 2026-11-30:** the DNS name still resolves to Cloudflare A/AAAA records, but direct SSH to `danai@192.168.1.10:22` timed out. The credential-free GET-only preflight returned `origin_unreachable` for both `http://192.168.1.10:8000` and the expected loopback forward `http://127.0.0.1:18181`. No request was sent to the public hostname and no VM100 configuration was changed. Connectivity from this execution environment remains NOT TESTED; the reported LAN and SSH tunnel are not reachable from this process.
 
+**Operator-side SSH result — 2026-11-30:** the user reported `Test-NetConnection 192.168.1.10 -Port 22` succeeded from Windows, while `ssh -o BatchMode=yes danai@192.168.1.10` returned `Permission denied (publickey,password)`. This confirms TCP reachability from the operator's PowerShell, not an authenticated session. In the execution environment, the Windows `ssh-agent` service is stopped and no agent identity is available; BatchMode cannot unlock a key interactively. No VM commands were run from this environment.
+
 The new `scripts/vm100_connectivity_check.py` is a credential-free GET-only preflight: it verifies `/health/live` and `/health/ready`, rejects redirects, ignores system proxies, verifies TLS and bounds response bodies to 8 KiB. Its ten contract tests pass. TCP handshakes from this workstation to VM100 ports 22, 8000 and 18181 all failed; VM100 internal API/SSH acceptance remains NOT TESTED.
 
 ## แผนเริ่มงานเป็นเฟส
