@@ -77,6 +77,8 @@ The observed distinction is consistent with Podman's rootless AppArmor limitatio
 
 The operator-run verifier reports `RootfulPodman=PASS`, `RootfulSeccomp=PASS` and `RootfulAppArmor=PASS` using temporary storage paths. This is a runtime capability probe only. It did not create a container or prove that a process inside a container receives an enforced AppArmor profile. The rootless path remains rejected.
 
+`scripts/office_rootful_podman_policy.py` is an offline policy builder, not a broker or service. It returns a fixed Podman argv only when given an administrator-owned digest-pinned profile, an explicit AppArmor name, a seccomp file under the dedicated policy root, a UUID task ID and a real non-symlink worktree below the fixed worktree root. It cannot run Podman, claim tasks or accept task-provided command/argv. Its unit tests verify the security flags and reject unsafe profile/path inputs; passing them is not evidence of VM100 enforcement.
+
 If this candidate is implemented, use one root-owned, fixed-purpose controller as the only process allowed to invoke rootful Podman. Do not grant `sudo podman`, Docker/Podman socket access, or arbitrary root command execution to `no7-office-worker`. The controller must:
 
 - Claim work only from the existing project-scoped Office API, validate project and lease fencing, and map a known capability to a root-owned profile. Task text, paths, profile IDs, image references and commands must never be interpolated into a shell command.
