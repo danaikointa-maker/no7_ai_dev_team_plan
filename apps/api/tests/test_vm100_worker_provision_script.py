@@ -66,6 +66,10 @@ def test_vm100_worker_verifier_checks_isolation_without_running_an_image() -> No
     assert "/etc/subuid" in script
     assert "/etc/subgid" in script
     assert "RootlessPodmanError (first 20 lines):" in script
+    assert '--root "${rootful_probe_dir}/storage"' in script
+    assert '--runroot "${rootful_probe_dir}/run"' in script
+    assert "RootfulAppArmor=" in script
+    assert "RootfulSeccomp=" in script
 
 
 def test_vm100_worker_verifier_is_read_only_except_temporary_runtime_metadata() -> None:
@@ -127,4 +131,29 @@ def test_vm100_worker_verifier_parses_podman_json_without_shell_quote_breakage()
         "Seccomp=PASS",
         "PodmanAppArmor=PASS",
         "PodmanPolicy=PASS",
+    ]
+
+
+def test_vm100_worker_verifier_parses_rootful_candidate_without_shell_quote_breakage() -> None:
+    script = VERIFY_SCRIPT.read_text(encoding="utf-8")
+    marker = "rootful_podman_report=\"$(python3 -c '\n"
+    start = script.index(marker) + len(marker)
+    end = script.index("\n' <<<\"${rootful_podman_info}", start)
+    python_source = script[start:end]
+    payload = json.dumps(
+        {"host": {"security": {"rootless": False, "seccompEnabled": True, "apparmorEnabled": True}}}
+    )
+
+    assert "'" not in python_source
+    result = subprocess.run(
+        [sys.executable, "-c", python_source],
+        input=payload,
+        capture_output=True,
+        check=True,
+        text=True,
+    )
+    assert result.stdout.splitlines() == [
+        "RootfulPodman=PASS",
+        "RootfulSeccomp=PASS",
+        "RootfulAppArmor=PASS",
     ]

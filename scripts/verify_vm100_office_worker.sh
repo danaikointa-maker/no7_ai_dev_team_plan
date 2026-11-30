@@ -58,6 +58,7 @@ if [[ ! "${apparmor_enforced_count}" =~ ^[0-9]+$ ]]; then
 fi
 
 runtime_dir="$(mktemp -d /run/no7-office-worker-check.XXXXXX)"
+rootful_probe_dir="$(mktemp -d /tmp/no7-office-podman-rootful-check.XXXXXX)"
 cleanup_runtime_dir() {
   case "${runtime_dir}" in
     /run/no7-office-worker-check.*)
@@ -66,6 +67,16 @@ cleanup_runtime_dir() {
       ;;
     *)
       printf 'Refusing to clean unexpected runtime path: %s\n' "${runtime_dir}" >&2
+      return 1
+      ;;
+  esac
+  case "${rootful_probe_dir}" in
+    /tmp/no7-office-podman-rootful-check.*)
+      find "${rootful_probe_dir}" -mindepth 1 -delete
+      rmdir "${rootful_probe_dir}"
+      ;;
+    *)
+      printf 'Refusing to clean unexpected rootful probe path: %s\n' "${rootful_probe_dir}" >&2
       return 1
       ;;
   esac
@@ -115,9 +126,38 @@ if [[ -s "${podman_stderr}" ]]; then
   sed -n '1,20p' "${podman_stderr}" >&2
 fi
 
+rootful_podman_stderr="${rootful_probe_dir}/podman.stderr"
+if ! rootful_podman_info="$(/usr/bin/podman \
+  --root "${rootful_probe_dir}/storage" \
+  --runroot "${rootful_probe_dir}/run" \
+  --cgroup-manager=cgroupfs info --format json 2>"${rootful_podman_stderr}")"; then
+  printf 'RootfulPodmanError (first 20 lines):\n' >&2
+  sed -n '1,20p' "${rootful_podman_stderr}" >&2
+  fail "rootful Podman temporary-storage info failed"
+fi
+if ! rootful_podman_report="$(python3 -c '
+import json
+import sys
+
+try:
+    info = json.loads(sys.stdin.read())
+except json.JSONDecodeError as exc:
+    print(f"invalid rootful Podman JSON at line {exc.lineno}, column {exc.colno}", file=sys.stderr)
+    raise SystemExit(1)
+security = info.get("host", {}).get("security", {})
+print("RootfulPodman=" + ("PASS" if security.get("rootless") is False else "FAIL"))
+print("RootfulSeccomp=" + ("PASS" if security.get("seccompEnabled") is True else "FAIL"))
+print("RootfulAppArmor=" + ("PASS" if security.get("apparmorEnabled") is True else "FAIL"))
+' <<<"${rootful_podman_info}" 2>"${rootful_probe_dir}/parse.stderr")"; then
+  printf 'RootfulPodmanJsonError: %s\n' \
+    "$(cat "${rootful_probe_dir}/parse.stderr")" >&2
+  fail "could not parse rootful Podman security information"
+fi
+
 printf 'Account: %s (uid=%s gid=%s); locked password; nologin; home 0700.\n' \
   "${WORKER_USER}" "${worker_uid}" "${worker_gid}"
 printf '%s\n' "${podman_report}"
+printf '%s\n' "${rootful_podman_report}"
 printf 'AppArmorModule=%s\nAppArmorEnforcedProfiles=%s\n' \
   "${apparmor_module:-unknown}" "${apparmor_enforced_count}"
 printf 'No image was pulled, no container was started, and no persistent service was changed.\n'
