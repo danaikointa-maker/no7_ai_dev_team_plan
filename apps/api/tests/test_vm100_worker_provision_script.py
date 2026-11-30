@@ -2,6 +2,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[3]
 SCRIPT = ROOT / "scripts" / "provision_vm100_office_worker.sh"
+VERIFY_SCRIPT = ROOT / "scripts" / "verify_vm100_office_worker.sh"
 
 
 def test_vm100_worker_provisioner_is_locked_to_the_reviewed_host_and_account() -> None:
@@ -38,3 +39,46 @@ def test_vm100_worker_provisioner_does_not_install_or_start_runtime_services() -
         "loginctl enable-linger",
     ):
         assert forbidden not in script
+
+
+def test_vm100_worker_verifier_checks_isolation_without_running_an_image() -> None:
+    script = VERIFY_SCRIPT.read_text(encoding="utf-8")
+
+    assert 'EXPECTED_HOST="ai-server"' in script
+    assert 'WORKER_USER="no7-office-worker"' in script
+    assert "passwd -S" in script
+    assert "XDG_RUNTIME_DIR" in script
+    assert "runuser -u" in script
+    assert "aa-status --enforced" in script
+    assert 'security.get("seccompEnabled") is True' in script
+    assert 'security.get("apparmorEnabled") is True' in script
+    assert "/etc/subuid" in script
+    assert "/etc/subgid" in script
+
+
+def test_vm100_worker_verifier_is_read_only_except_temporary_runtime_metadata() -> None:
+    script = VERIFY_SCRIPT.read_text(encoding="utf-8").lower()
+
+    for forbidden in (
+        "apt install",
+        "apt-get install",
+        "curl ",
+        "wget ",
+        "podman pull",
+        "podman run",
+        "docker run",
+        "systemctl enable",
+        "systemctl start",
+        "loginctl enable-linger",
+    ):
+        assert forbidden not in script
+
+
+def test_vm100_worker_verifier_reports_runtime_security_before_failing_policy_gates() -> None:
+    script = VERIFY_SCRIPT.read_text(encoding="utf-8")
+
+    assert 'apparmor_module="$(cat /sys/module/apparmor/parameters/enabled' in script
+    assert 'apparmor_enforced_count="$(aa-status --enforced' in script
+    assert 'print("PodmanPolicy="' in script
+    assert "AppArmorModule=%s" in script
+    assert "AppArmorEnforcedProfiles=%s" in script
