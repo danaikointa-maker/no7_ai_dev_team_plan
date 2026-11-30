@@ -12,13 +12,29 @@ from datetime import UTC, datetime, timedelta
 from typing import Annotated, Literal
 from uuid import UUID, uuid4
 
-from fastapi import APIRouter, Depends, Header, HTTPException, Query, Response, Security, status
+from fastapi import (
+    APIRouter,
+    Depends,
+    Header,
+    HTTPException,
+    Query,
+    Request,
+    Response,
+    Security,
+    status,
+)
 from fastapi.security import APIKeyHeader
 from jsonschema.exceptions import ValidationError
 from sqlalchemy import and_, func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from no7_api.artifact_store import (
+    ARTIFACT_KINDS,
+    MAX_ARTIFACT_BYTES,
+    ArtifactStoreError,
+    ImmutableArtifactStore,
+)
 from no7_api.auth import get_current_user
 from no7_api.contracts import validate_office_task
 from no7_api.database import get_db_session
@@ -34,7 +50,7 @@ from no7_api.models import (
 )
 from no7_api.office_task_reviews import _unblock_dependents, has_accepted_task_review
 from no7_api.pagination import DEFAULT_PAGE_SIZE, PageLimit, PageOffset
-from no7_api.policy import project_role
+from no7_api.policy import project_role, require_project_role
 from no7_api.rate_limit import (
     FixedWindowRequestLimiter,
     RedisRequestLimiter,
@@ -134,6 +150,16 @@ def _fingerprint(payload: OfficeTaskSubmit) -> tuple[dict, str]:
 
 def _read(task: OfficeTask) -> OfficeTaskRead:
     return OfficeTaskRead.model_validate(task)
+
+
+def task_artifact_store() -> ImmutableArtifactStore:
+    root = get_settings().artifact_root
+    if not root:
+        raise HTTPException(status_code=503, detail="artifact_storage_not_configured")
+    try:
+        return ImmutableArtifactStore(root)
+    except ArtifactStoreError as exc:
+        raise HTTPException(status_code=503, detail="artifact_storage_not_ready") from exc
 
 
 def _as_utc(value: datetime) -> datetime:
@@ -636,6 +662,154 @@ async def complete_office_task(
     await session.commit()
     await session.refresh(task)
     return _read(task)
+
+
+@router.put("/{task_id}/artifacts/{kind}")
+async def upload_office_task_artifact(
+    project_id: UUID,
+    task_id: UUID,
+    kind: str,
+    request: Request,
+    session: Annotated[AsyncSession, Depends(get_db_session)],
+    worker: Annotated[OfficeWorkerCredential, Depends(require_office_worker)],
+    lease_generation: Annotated[int, Header(alias="X-No7-Office-Lease-Generation")],
+    x_artifact_sha256: Annotated[str, Header()],
+) -> dict[str, str | int | bool]:
+    """Store a fenced worker result in the existing immutable artifact store."""
+    if kind not in ARTIFACT_KINDS:
+        raise HTTPException(status_code=422, detail="invalid_artifact_kind")
+    if not re.fullmatch(r"[a-f0-9]{64}", x_artifact_sha256):
+        raise HTTPException(status_code=422, detail="invalid_artifact_digest")
+    if (
+        request.headers.get("content-type", "").split(";", 1)[0].strip().lower()
+        != "application/octet-stream"
+    ):
+        raise HTTPException(status_code=415, detail="artifact_content_type_required")
+
+    worker = await _lock_active_worker(session, project_id, worker.id)
+    task = await session.scalar(
+        select(OfficeTask)
+        .where(
+            OfficeTask.tenant_id == worker.tenant_id,
+            OfficeTask.project_id == project_id,
+            OfficeTask.id == task_id,
+        )
+        .with_for_update()
+    )
+    now = utc_now()
+    if (
+        task is None
+        or task.state != "leased"
+        or task.leased_by_credential_id != worker.id
+        or task.lease_generation != lease_generation
+        or task.lease_expires_at is None
+        or _as_utc(task.lease_expires_at) <= now
+        or _as_utc(task.expires_at) <= now
+    ):
+        raise HTTPException(status_code=409, detail="office_task_lease_lost")
+
+    capabilities = set(task.task_contract.get("requested_capabilities", []))
+    if kind in {"patch", "rollback"} and "patch.propose" not in capabilities:
+        raise HTTPException(status_code=409, detail="office_task_artifact_not_allowed")
+
+    manifest = dict(task.artifact_manifest or {})
+    existing = manifest.get(kind)
+    if existing is not None and existing.get("sha256") != x_artifact_sha256:
+        raise HTTPException(status_code=409, detail="office_task_artifact_immutable")
+
+    content_buffer = bytearray()
+    async for chunk in request.stream():
+        content_buffer.extend(chunk)
+        if len(content_buffer) > MAX_ARTIFACT_BYTES:
+            raise HTTPException(status_code=413, detail="artifact_size_invalid")
+    content = bytes(content_buffer)
+    try:
+        reference = task_artifact_store().put_task(
+            project_id=project_id,
+            task_id=task_id,
+            kind=kind,
+            content=content,
+            expected_sha256=x_artifact_sha256,
+        )
+    except ArtifactStoreError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except OSError as exc:
+        raise HTTPException(status_code=503, detail="artifact_storage_unavailable") from exc
+
+    if existing is None:
+        manifest[kind] = {"sha256": reference.sha256, "size_bytes": reference.size_bytes}
+        task.artifact_manifest = manifest
+        session.add(
+            AuditLog(
+                actor_user_id=None,
+                tenant_id=worker.tenant_id,
+                project_id=project_id,
+                action="office.task.artifact_stored",
+                resource_type="office_task",
+                resource_id=str(task.id),
+                details=sanitize_audit_details(
+                    attach_request_id(
+                        {
+                            "event_version": OFFICE_TASK_EVENT_VERSION,
+                            "task_id": str(task.id),
+                            "worker_credential_id": str(worker.id),
+                            "lease_generation": lease_generation,
+                            "kind": kind,
+                            "sha256": reference.sha256,
+                            "size_bytes": reference.size_bytes,
+                        }
+                    )
+                ),
+            )
+        )
+        await session.commit()
+
+    return {
+        "task_id": str(task_id),
+        "kind": kind,
+        "sha256": reference.sha256,
+        "size_bytes": reference.size_bytes,
+        "immutable": True,
+    }
+
+
+@router.get("/{task_id}/artifacts/{kind}")
+async def read_office_task_artifact(
+    project_id: UUID,
+    task_id: UUID,
+    kind: str,
+    session: Annotated[AsyncSession, Depends(get_db_session)],
+    user: Annotated[User, Depends(get_current_user)],
+) -> Response:
+    if kind not in ARTIFACT_KINDS:
+        raise HTTPException(status_code=422, detail="invalid_artifact_kind")
+    await require_project_role(
+        session, project_id, user, {"owner", "developer", "reviewer", "viewer", "super_admin"}
+    )
+    task = await session.scalar(
+        select(OfficeTask).where(OfficeTask.project_id == project_id, OfficeTask.id == task_id)
+    )
+    if task is None:
+        raise HTTPException(status_code=404, detail="office_task_not_found")
+    entry = (task.artifact_manifest or {}).get(kind)
+    if not isinstance(entry, dict) or not isinstance(entry.get("sha256"), str):
+        raise HTTPException(status_code=404, detail="office_task_artifact_not_found")
+    try:
+        reference, content = task_artifact_store().read_task_digest(
+            project_id=project_id,
+            task_id=task_id,
+            kind=kind,
+            expected_sha256=entry["sha256"],
+        )
+    except ArtifactStoreError as exc:
+        code = str(exc)
+        status_code = 404 if code == "artifact_not_found" else 409
+        raise HTTPException(status_code=status_code, detail=code) from exc
+    except OSError as exc:
+        raise HTTPException(status_code=503, detail="artifact_storage_unavailable") from exc
+    if reference.size_bytes != entry.get("size_bytes"):
+        raise HTTPException(status_code=409, detail="artifact_size_changed")
+    return Response(content=content, media_type="text/plain; charset=utf-8")
 
 
 @router.post("/expire", response_model=OfficeTaskExpiryRead)

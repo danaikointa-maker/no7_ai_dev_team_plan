@@ -317,6 +317,7 @@ class OfficeTaskRead(BaseModel):
     task_type: str
     state: str
     task_contract: dict[str, Any]
+    artifact_manifest: dict[str, dict[str, str | int]]
     created_at: datetime
     expires_at: datetime
     cancelled_at: datetime | None

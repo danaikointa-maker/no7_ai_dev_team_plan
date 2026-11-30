@@ -31,6 +31,15 @@ class ArtifactReference:
     size_bytes: int
 
 
+@dataclass(frozen=True)
+class TaskArtifactReference:
+    project_id: UUID
+    task_id: UUID
+    kind: str
+    sha256: str
+    size_bytes: int
+
+
 class ImmutableArtifactStore:
     """Content-addressed storage for bounded UTF-8 review artifacts.
 
@@ -59,6 +68,81 @@ class ImmutableArtifactStore:
             / reference.kind
             / reference.sha256
         )
+
+    def _task_path(self, reference: TaskArtifactReference) -> Path:
+        return (
+            self.root
+            / str(reference.project_id)
+            / "t"
+            / str(reference.task_id)
+            / reference.kind
+            / reference.sha256
+        )
+
+    @staticmethod
+    def _validate_task(project_id: UUID, task_id: UUID, kind: str) -> None:
+        if not isinstance(project_id, UUID) or not isinstance(task_id, UUID):
+            raise ArtifactStoreError("invalid_artifact_scope")
+        if kind not in ARTIFACT_KINDS:
+            raise ArtifactStoreError("invalid_artifact_kind")
+
+    def _write_immutable(self, target: Path, content: bytes) -> bool:
+        """Write beneath the configured root; return false if the digest path already exists."""
+        self.root.mkdir(parents=True, exist_ok=True)
+        try:
+            target.parent.relative_to(self.root)
+        except ValueError as exc:
+            raise ArtifactStoreError("artifact_path_unsafe") from exc
+        # Create nested parents in one operation (the prior iterative mkdir path could
+        # leave deeper parents absent on Windows). Recheck every component afterward.
+        target.parent.mkdir(parents=True, exist_ok=True)
+        self._reject_symlink_components(target.parent)
+        if not target.parent.resolve().is_relative_to(self.root):
+            raise ArtifactStoreError("artifact_path_unsafe")
+        flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_BINARY", 0)
+        flags |= getattr(os, "O_NOFOLLOW", 0)
+        try:
+            descriptor = os.open(target, flags, 0o600)
+        except FileExistsError:
+            return False
+        try:
+            with os.fdopen(descriptor, "wb") as stream:
+                stream.write(content)
+                stream.flush()
+                os.fsync(stream.fileno())
+        except Exception:
+            target.unlink(missing_ok=True)
+            raise
+        return True
+
+    def _read_content(self, target: Path, *, expected_sha256: str) -> bytes:
+        try:
+            self._reject_symlink_components(target)
+            if not target.resolve(strict=True).is_relative_to(self.root):
+                raise ArtifactStoreError("artifact_path_unsafe")
+            flags = os.O_RDONLY | getattr(os, "O_BINARY", 0) | getattr(os, "O_NOFOLLOW", 0)
+            descriptor = os.open(target, flags)
+            with os.fdopen(descriptor, "rb") as stream:
+                if not stat.S_ISREG(os.fstat(stream.fileno()).st_mode):
+                    raise ArtifactStoreError("artifact_not_regular_file")
+                content = stream.read(MAX_ARTIFACT_BYTES + 1)
+        except FileNotFoundError as exc:
+            raise ArtifactStoreError("artifact_not_found") from exc
+        except OSError as exc:
+            raise ArtifactStoreError("artifact_unavailable") from exc
+        if len(content) > MAX_ARTIFACT_BYTES:
+            raise ArtifactStoreError("artifact_size_changed")
+        try:
+            text = content.decode("utf-8", errors="strict")
+            if "\x00" in text:
+                raise ArtifactStoreError("artifact_must_be_text")
+        except UnicodeDecodeError as exc:
+            raise ArtifactStoreError("artifact_must_be_text") from exc
+        if any(marker.search(content) for marker in SECRET_MARKERS):
+            raise ArtifactStoreError("artifact_content_sensitive")
+        if hashlib.sha256(content).hexdigest() != expected_sha256:
+            raise ArtifactStoreError("artifact_digest_changed")
+        return content
 
     def _reject_symlink_components(self, target: Path) -> None:
         current = self.root
@@ -92,33 +176,66 @@ class ImmutableArtifactStore:
             raise ArtifactStoreError("artifact_digest_mismatch")
         reference = ArtifactReference(project_id, approval_id, kind, digest, len(content))
         target = self._path(reference)
-
-        # The configured root is trusted operator state; reject symlinks below it so an
-        # untrusted worktree cannot redirect artifact writes outside the store.
-        self.root.mkdir(parents=True, exist_ok=True)
-        parent = self.root
-        for part in target.parent.relative_to(self.root).parts:
-            parent = parent / part
-            parent.mkdir(exist_ok=True)
-            if parent.is_symlink() or not parent.resolve().is_relative_to(self.root):
-                raise ArtifactStoreError("artifact_path_unsafe")
-
-        flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_BINARY", 0)
-        flags |= getattr(os, "O_NOFOLLOW", 0)
-        try:
-            descriptor = os.open(target, flags, 0o600)
-        except FileExistsError:
+        if not self._write_immutable(target, content):
             self.read(reference)
-            return reference
-        try:
-            with os.fdopen(descriptor, "wb") as stream:
-                stream.write(content)
-                stream.flush()
-                os.fsync(stream.fileno())
-        except Exception:
-            target.unlink(missing_ok=True)
-            raise
         return reference
+
+    def put_task(
+        self,
+        *,
+        project_id: UUID,
+        task_id: UUID,
+        kind: str,
+        content: bytes,
+        expected_sha256: str,
+    ) -> TaskArtifactReference:
+        self._validate_task(project_id, task_id, kind)
+        if not isinstance(content, bytes) or not 1 <= len(content) <= MAX_ARTIFACT_BYTES:
+            raise ArtifactStoreError("artifact_size_invalid")
+        try:
+            content.decode("utf-8", errors="strict")
+        except UnicodeDecodeError as exc:
+            raise ArtifactStoreError("artifact_must_be_text") from exc
+        if b"\x00" in content:
+            raise ArtifactStoreError("artifact_must_be_text")
+        if any(marker.search(content) for marker in SECRET_MARKERS):
+            raise ArtifactStoreError("artifact_content_sensitive")
+        digest = hashlib.sha256(content).hexdigest()
+        if not isinstance(expected_sha256, str) or digest != expected_sha256:
+            raise ArtifactStoreError("artifact_digest_mismatch")
+        reference = TaskArtifactReference(project_id, task_id, kind, digest, len(content))
+        if not self._write_immutable(self._task_path(reference), content):
+            self.read_task(reference)
+        return reference
+
+    def read_task(self, reference: TaskArtifactReference) -> bytes:
+        self._validate_task(reference.project_id, reference.task_id, reference.kind)
+        if (
+            len(reference.sha256) != 64
+            or any(char not in "0123456789abcdef" for char in reference.sha256)
+            or not 1 <= reference.size_bytes <= MAX_ARTIFACT_BYTES
+        ):
+            raise ArtifactStoreError("invalid_artifact_reference")
+        content = self._read_content(self._task_path(reference), expected_sha256=reference.sha256)
+        if len(content) != reference.size_bytes:
+            raise ArtifactStoreError("artifact_size_changed")
+        return content
+
+    def read_task_digest(
+        self, *, project_id: UUID, task_id: UUID, kind: str, expected_sha256: str
+    ) -> tuple[TaskArtifactReference, bytes]:
+        self._validate_task(project_id, task_id, kind)
+        if (
+            not isinstance(expected_sha256, str)
+            or len(expected_sha256) != 64
+            or any(char not in "0123456789abcdef" for char in expected_sha256)
+        ):
+            raise ArtifactStoreError("invalid_artifact_reference")
+        reference = TaskArtifactReference(project_id, task_id, kind, expected_sha256, 1)
+        content = self._read_content(self._task_path(reference), expected_sha256=expected_sha256)
+        return TaskArtifactReference(
+            project_id, task_id, kind, expected_sha256, len(content)
+        ), content
 
     def read(self, reference: ArtifactReference) -> bytes:
         self._validate(reference.project_id, reference.approval_id, reference.kind)

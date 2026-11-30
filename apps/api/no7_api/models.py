@@ -223,6 +223,9 @@ class OfficeTask(Base):
     task_type: Mapped[str] = mapped_column(String(32), nullable=False)
     state: Mapped[str] = mapped_column(String(32), nullable=False)
     task_contract: Mapped[dict[str, Any]] = mapped_column(JSON, nullable=False)
+    artifact_manifest: Mapped[dict[str, Any]] = mapped_column(
+        JSON, default=dict, server_default="{}", nullable=False
+    )
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=utc_now, server_default=func.now()
     )

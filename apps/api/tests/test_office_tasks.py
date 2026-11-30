@@ -1,10 +1,12 @@
 import asyncio
 import json
 from datetime import UTC, datetime, timedelta
+from hashlib import sha256
 from pathlib import Path
 from uuid import UUID
 
 from no7_api import office_tasks
+from no7_api.artifact_store import ImmutableArtifactStore
 from no7_api.models import (
     AuditLog,
     OfficeTask,
@@ -960,5 +962,99 @@ def test_office_task_claim_scope_expiry_and_owner_cancellation() -> None:
                 stored = await session.get(OfficeTask, UUID(task.json()["id"]))
                 assert stored.leased_by_credential_id is None
                 assert stored.lease_expires_at is None
+
+    asyncio.run(scenario())
+
+
+def test_worker_task_artifacts_are_fenced_immutable_and_project_readable(
+    tmp_path: Path, monkeypatch
+) -> None:
+    store = ImmutableArtifactStore(tmp_path / "artifacts")
+    monkeypatch.setattr(office_tasks, "task_artifact_store", lambda: store)
+
+    async def scenario():
+        async with project_test_app() as (client, _active, _user_a, _user_b, factory, tenant_id):
+            project = await client.post(
+                "/api/v1/projects", json={"tenant_id": str(tenant_id), "name": "Artifact task"}
+            )
+            project_id = project.json()["id"]
+            task_url = f"/api/v1/projects/{project_id}/office-tasks"
+            payload = task_request(project_id)
+            payload["requested_capabilities"] = ["repo.read", "patch.propose"]
+            payload["base_sha"] = "a" * 40
+            created = await client.post(
+                task_url,
+                json=payload,
+                headers={"Idempotency-Key": "artifact-task-000001"},
+            )
+            assert created.status_code == 201
+            task_id = created.json()["id"]
+
+            issued = await client.post(
+                task_url + "/worker-credentials", json={"name": "artifact-worker"}
+            )
+            headers = {"X-No7-Office-Worker": issued.json()["token"]}
+            lease = await client.post(task_url + "/claim", json={}, headers=headers)
+            assert lease.status_code == 200
+            generation = lease.json()["lease_generation"]
+
+            content = b"diff --git a/source.py b/source.py\n"
+            digest = sha256(content).hexdigest()
+            upload_headers = {
+                **headers,
+                "X-No7-Office-Lease-Generation": str(generation),
+                "X-Artifact-Sha256": digest,
+                "Content-Type": "application/octet-stream",
+            }
+            upload_url = f"{task_url}/{task_id}/artifacts/patch"
+            uploaded = await client.put(upload_url, content=content, headers=upload_headers)
+            assert uploaded.status_code == 200
+            assert uploaded.json() == {
+                "task_id": task_id,
+                "kind": "patch",
+                "sha256": digest,
+                "size_bytes": len(content),
+                "immutable": True,
+            }
+
+            repeated = await client.put(upload_url, content=content, headers=upload_headers)
+            assert repeated.status_code == 200
+            changed = b"different patch\n"
+            changed_headers = {**upload_headers, "X-Artifact-Sha256": sha256(changed).hexdigest()}
+            conflict = await client.put(upload_url, content=changed, headers=changed_headers)
+            assert conflict.status_code == 409
+            stale_headers = {**upload_headers, "X-No7-Office-Lease-Generation": "0"}
+            stale = await client.put(upload_url, content=content, headers=stale_headers)
+            assert stale.status_code == 409
+            oversized = b"x" * (64 * 1024 + 1)
+            oversized_headers = {
+                **upload_headers,
+                "X-Artifact-Sha256": sha256(oversized).hexdigest(),
+            }
+            too_large = await client.put(upload_url, content=oversized, headers=oversized_headers)
+            assert too_large.status_code == 413
+
+            task_read = await client.get(task_url)
+            assert task_read.status_code == 200
+            assert task_read.json()[0]["artifact_manifest"]["patch"] == {
+                "sha256": digest,
+                "size_bytes": len(content),
+            }
+            download = await client.get(upload_url)
+            assert download.status_code == 200
+            assert download.content == content
+
+            async with factory() as session:
+                task = await session.get(OfficeTask, UUID(task_id))
+                assert task.artifact_manifest["patch"]["sha256"] == digest
+                events = list(
+                    await session.scalars(
+                        select(AuditLog.details).where(
+                            AuditLog.action == "office.task.artifact_stored"
+                        )
+                    )
+                )
+                assert len(events) == 1
+                assert_versioned_task_events(events)
 
     asyncio.run(scenario())
