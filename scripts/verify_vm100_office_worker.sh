@@ -59,26 +59,43 @@ fi
 
 runtime_dir="$(mktemp -d /run/no7-office-worker-check.XXXXXX)"
 cleanup_runtime_dir() {
-  rmdir "${runtime_dir}" 2>/dev/null || true
+  case "${runtime_dir}" in
+    /run/no7-office-worker-check.*)
+      find "${runtime_dir}" -mindepth 1 -delete
+      rmdir "${runtime_dir}"
+      ;;
+    *)
+      printf 'Refusing to clean unexpected runtime path: %s\n' "${runtime_dir}" >&2
+      return 1
+      ;;
+  esac
 }
 trap cleanup_runtime_dir EXIT
 chown "${WORKER_USER}:${WORKER_USER}" "${runtime_dir}"
 chmod 0700 "${runtime_dir}"
+podman_stderr="${runtime_dir}/podman.stderr"
 
 if ! podman_info="$(runuser -u "${WORKER_USER}" -- env \
   HOME="${WORKER_HOME}" \
   XDG_RUNTIME_DIR="${runtime_dir}" \
   PATH=/usr/bin:/bin \
-  /bin/sh -c 'cd "$HOME" || exit; exec /usr/bin/podman --cgroup-manager=cgroupfs info --format json' 2>&1)"; then
+  /bin/sh -c 'cd "$HOME" || exit; exec /usr/bin/podman --cgroup-manager=cgroupfs info --format json' \
+  2>"${podman_stderr}")"; then
   printf 'RootlessPodmanError (first 20 lines):\n' >&2
-  sed -n '1,20p' <<<"${podman_info}" >&2
+  sed -n '1,20p' "${podman_stderr}" >&2
+  printf 'RootlessPodmanOutput (first 20 lines):\n%s\n' \
+    "$(sed -n '1,20p' <<<"${podman_info}")" >&2
   fail "rootless Podman info failed for worker account"
 fi
-podman_report="$(python3 -c '
+if ! podman_report="$(python3 -c '
 import json
 import sys
 
-info = json.loads(sys.stdin.read())
+try:
+    info = json.loads(sys.stdin.read())
+except json.JSONDecodeError as exc:
+    print(f"invalid Podman JSON at line {exc.lineno}, column {exc.colno}", file=sys.stderr)
+    raise SystemExit(1)
 security = info.get("host", {}).get("security", {})
 rootless = security.get("rootless") is True
 seccomp = security.get("seccompEnabled") is True
@@ -87,7 +104,16 @@ print(f"RootlessPodman={'PASS' if rootless else 'FAIL'}")
 print(f"Seccomp={'PASS' if seccomp else 'FAIL'}")
 print(f"PodmanAppArmor={'PASS' if apparmor else 'FAIL'}")
 print("PodmanPolicy=" + ("PASS" if rootless and seccomp and apparmor else "FAIL"))
-' <<<"${podman_info}")" || fail "could not parse rootless Podman security information"
+' <<<"${podman_info}" 2>"${runtime_dir}/parse.stderr")"; then
+  printf 'PodmanJsonError: %s\n' "$(cat "${runtime_dir}/parse.stderr")" >&2
+  printf 'RootlessPodmanOutput (first 20 lines):\n%s\n' \
+    "$(sed -n '1,20p' <<<"${podman_info}")" >&2
+  fail "could not parse rootless Podman security information"
+fi
+if [[ -s "${podman_stderr}" ]]; then
+  printf 'RootlessPodmanWarnings (first 20 lines):\n' >&2
+  sed -n '1,20p' "${podman_stderr}" >&2
+fi
 
 printf 'Account: %s (uid=%s gid=%s); locked password; nologin; home 0700.\n' \
   "${WORKER_USER}" "${worker_uid}" "${worker_gid}"

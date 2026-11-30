@@ -54,6 +54,10 @@ def test_vm100_worker_verifier_checks_isolation_without_running_an_image() -> No
     assert 'security.get("apparmorEnabled") is True' in script
     assert 'cd "$HOME" || exit' in script
     assert "--cgroup-manager=cgroupfs" in script
+    assert '2>"${podman_stderr}")"' in script
+    assert '2>&1)"' not in script
+    assert "PodmanJsonError:" in script
+    assert 'find "${runtime_dir}" -mindepth 1 -delete' in script
     assert "/etc/subuid" in script
     assert "/etc/subgid" in script
     assert "RootlessPodmanError (first 20 lines):" in script
