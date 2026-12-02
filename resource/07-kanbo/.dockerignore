@@ -1,0 +1,13 @@
+node_modules
+.next
+.git
+.env
+.env.*
+!.env.example
+data
+storage
+tests
+.test-runtime
+coverage
+npm-debug.log*
+.DS_Store

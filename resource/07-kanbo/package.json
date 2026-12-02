@@ -1,0 +1,53 @@
+{
+  "name": "kanbo",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Kanbo \u2014 production-ready collaborative project management workspace",
+  "scripts": {
+    "dev": "next dev",
+    "build": "next build",
+    "start": "node scripts/start.mjs",
+    "agents:worker": "node scripts/agent-worker.mjs",
+    "codex:runner": "node scripts/codex-runner.mjs",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:integration": "node tests/integration.mjs",
+    "test:e2e": "node tests/e2e.mjs",
+    "test:acceptance": "npm run build && node tests/run-acceptance.mjs",
+    "verify": "npm run typecheck && npm run test && npm run test:migration && npm run test:oauth && npm run test:oauth-preflight && npm run test:agent-gate && npm run test:agent-projects && npm run test:local-sources && npm run test:github && npm run test:compose && npm run test:egress && npm run test:runner && npm run test:acceptance",
+    "db:seed": "tsx scripts/seed.ts",
+    "test:migration": "tsx tests/legacy-migration.ts",
+    "test:oauth": "tsx tests/chatgpt-oauth.ts",
+    "oauth:preflight": "node scripts/chatgpt-oauth-preflight.mjs",
+    "test:oauth-preflight": "node tests/chatgpt-oauth-preflight.mjs",
+    "test:agent-gate": "tsx tests/agent-production-gate.ts",
+    "test:agent-projects": "tsx tests/agent-project-proposals.ts",
+    "test:local-sources": "tsx tests/local-sources.ts",
+    "test:github": "tsx tests/github-phase2.ts && tsx tests/github-runner-lifecycle.ts",
+    "test:compose": "node tests/compose-hardening.mjs",
+    "test:runner": "node tests/codex-runner-protocol.mjs",
+    "test:egress": "node tests/codex-egress-proxy.mjs"
+  },
+  "dependencies": {
+    "@libsql/client": "^0.18.0",
+    "framer-motion": "^12.23.0",
+    "jose": "^6.2.19",
+    "lucide-react": "^0.525.0",
+    "next": "^16.0.0",
+    "react": "^19.1.0",
+    "react-dom": "^19.1.0",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.65.2",
+    "@tailwindcss/postcss": "^4.1.0",
+    "@types/node": "^22.0.0",
+    "@types/react": "^19.1.0",
+    "@types/react-dom": "^19.1.0",
+    "playwright": "^1.65.2",
+    "tailwindcss": "^4.1.0",
+    "tsx": "^4.23.15",
+    "typescript": "^5.8.0",
+    "vitest": "^4.1.12"
+  }
+}

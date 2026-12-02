@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" role="img" aria-label="LM">
+  <rect width="128" height="128" rx="64" fill="#CFE3FF"/>
+  <circle cx="64" cy="64" r="59" fill="none" stroke="#ffffff" stroke-width="6"/>
+  <text x="64" y="78" text-anchor="middle" font-family="Arial, sans-serif" font-size="42" font-weight="700" fill="#23212B">LM</text>
+</svg>

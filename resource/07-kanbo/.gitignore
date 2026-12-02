@@ -1,0 +1,14 @@
+node_modules/
+.next/
+.env
+.env.local
+.env.production
+*.log
+data/*.db
+data/*.db-*
+storage/uploads/*
+!storage/uploads/.gitkeep
+.test-runtime/
+coverage/
+*.tsbuildinfo
+tests/*.png

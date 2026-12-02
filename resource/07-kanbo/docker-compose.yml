@@ -1,0 +1,174 @@
+services:
+  kanbo:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    ports:
+      - "${KANBO_PORT:-3000}:3000"
+    environment:
+      DATABASE_URL: "${DATABASE_URL:-file:/app/data/kanbo.db}"
+      DATABASE_AUTH_TOKEN: "${DATABASE_AUTH_TOKEN:-}"
+      UPLOAD_DIR: "${UPLOAD_DIR:-/app/storage/uploads}"
+      UNATTACHED_UPLOAD_RETENTION_HOURS: "${UNATTACHED_UPLOAD_RETENTION_HOURS:-24}"
+      FILE_CLEANUP_RETRY_BASE_SECONDS: "${FILE_CLEANUP_RETRY_BASE_SECONDS:-30}"
+      FILE_CLEANUP_LEASE_SECONDS: "${FILE_CLEANUP_LEASE_SECONDS:-300}"
+      SEED_DEMO: "${SEED_DEMO:-false}"
+      DEMO_PASSWORD: "${DEMO_PASSWORD:-}"
+      APP_BASE_URL: "${APP_BASE_URL:-}"
+      ALLOW_PRIVATE_AGENT_ENDPOINTS: "${ALLOW_PRIVATE_AGENT_ENDPOINTS:-false}"
+      ALLOW_INSECURE_AGENT_ENDPOINTS: "${ALLOW_INSECURE_AGENT_ENDPOINTS:-false}"
+      AGENT_JOBS_PER_HOUR: "${AGENT_JOBS_PER_HOUR:-30}"
+      AGENT_WORKER_TOKEN: "${AGENT_WORKER_TOKEN:-}"
+      AGENT_JOB_MAX_ATTEMPTS: "${AGENT_JOB_MAX_ATTEMPTS:-3}"
+      AGENT_JOB_RETRY_BASE_SECONDS: "${AGENT_JOB_RETRY_BASE_SECONDS:-15}"
+      AGENT_JOB_LEASE_SECONDS: "${AGENT_JOB_LEASE_SECONDS:-300}"
+      AGENT_APPROVAL_LEASE_SECONDS: "${AGENT_APPROVAL_LEASE_SECONDS:-300}"
+      AGENT_CALLBACK_TIMEOUT_MINUTES: "${AGENT_CALLBACK_TIMEOUT_MINUTES:-30}"
+      OPENAI_CHATGPT_CLIENT_ID: "${OPENAI_CHATGPT_CLIENT_ID:-}"
+      OPENAI_CHATGPT_CLIENT_SECRET: "${OPENAI_CHATGPT_CLIENT_SECRET:-}"
+      OPENAI_CHATGPT_TOKEN_AUTH_METHOD: "${OPENAI_CHATGPT_TOKEN_AUTH_METHOD:-client_secret_post}"
+      # Production OAuth is intentionally pinned to OpenAI's approved issuer
+      # and ChatGPT-plan resource; test mocks do not run through Compose.
+      OPENAI_CHATGPT_ISSUER: "https://auth.openai.com"
+      OPENAI_CHATGPT_RESOURCE: "https://api.openai.com/v1"
+      OPENAI_CHATGPT_REDIRECT_URI: "${OPENAI_CHATGPT_REDIRECT_URI:-}"
+      OPENAI_CHATGPT_SCOPES: "openid profile email offline_access resource.invoke chatgpt.tokens.use.direct"
+      CHATGPT_OAUTH_TOKEN_ENCRYPTION_KEY: "${CHATGPT_OAUTH_TOKEN_ENCRYPTION_KEY:-}"
+      # Test-only custom issuer support is intentionally never forwarded to a
+      # deployment container; production is pinned to auth.openai.com.
+      GITHUB_APP_ID: "${GITHUB_APP_ID:-}"
+      GITHUB_APP_SLUG: "${GITHUB_APP_SLUG:-}"
+      GITHUB_APP_INSTALL_URL: "${GITHUB_APP_INSTALL_URL:-}"
+      GITHUB_APP_PRIVATE_KEY: "${GITHUB_APP_PRIVATE_KEY:-}"
+      GITHUB_APP_PRIVATE_KEY_BASE64: "${GITHUB_APP_PRIVATE_KEY_BASE64:-}"
+      GITHUB_API_URL: "${GITHUB_API_URL:-https://api.github.com}"
+      GITHUB_APP_BOT_NAME: "${GITHUB_APP_BOT_NAME:-kanbo-codex[bot]}"
+      GITHUB_APP_BOT_EMAIL: "${GITHUB_APP_BOT_EMAIL:-kanbo-codex[bot]@users.noreply.github.com}"
+      CODEX_RUNNER_TOKEN: "${CODEX_RUNNER_TOKEN:-}"
+      CODEX_AUTONOMY_ENABLED: "${CODEX_AUTONOMY_ENABLED:-false}"
+      CODEX_KILL_SWITCH: "${CODEX_KILL_SWITCH:-true}"
+      CODEX_RUNNER_LEASE_SECONDS: "${CODEX_RUNNER_LEASE_SECONDS:-1200}"
+      CODEX_JOB_MAX_ATTEMPTS: "${CODEX_JOB_MAX_ATTEMPTS:-1}"
+      CODEX_WORKSPACE_TOKENS_PER_DAY: "${CODEX_WORKSPACE_TOKENS_PER_DAY:-250000}"
+      CODEX_JOBS_PER_WORKSPACE_HOUR: "${CODEX_JOBS_PER_WORKSPACE_HOUR:-6}"
+      CODEX_JOBS_PER_USER_HOUR: "${CODEX_JOBS_PER_USER_HOUR:-2}"
+    volumes:
+      - ./data:/app/data
+      - ./storage/uploads:/app/storage/uploads
+    # The runner reaches Kanbo only on this internal network. Kanbo remains on
+    # the default network for its public reverse proxy / normal application use.
+    networks:
+      - default
+      - codex-private
+    restart: unless-stopped
+
+  agent-worker:
+    profiles: ["agents"]
+    build:
+      context: .
+      dockerfile: Dockerfile
+    command: ["node", "scripts/agent-worker.mjs"]
+    environment:
+      AGENT_WORKER_TOKEN: "${AGENT_WORKER_TOKEN:-}"
+      AGENT_WORKER_URL: "http://kanbo:3000/api/internal/agent-worker"
+      AGENT_WORKER_POLL_MS: "${AGENT_WORKER_POLL_MS:-1000}"
+    depends_on:
+      kanbo:
+        condition: service_healthy
+    restart: unless-stopped
+
+  # The only Codex-profile service with an external network. It accepts HTTPS
+  # CONNECT tunnels only to an exact administrator allowlist; it has no Kanbo,
+  # ChatGPT, GitHub App, or browser credentials.
+  codex-egress-proxy:
+    profiles: ["codex-runner"]
+    init: true
+    build:
+      context: .
+      dockerfile: Dockerfile.codex-egress-proxy
+    environment:
+      CODEX_EGRESS_PROXY_PORT: "3128"
+      # GitHub Enterprise users must include both their GitHub API/clone host
+      # and api.openai.com; do not use wildcard or IP destinations.
+      CODEX_RUNNER_EGRESS_ALLOWED_HOSTS: "${CODEX_RUNNER_EGRESS_ALLOWED_HOSTS:-api.openai.com,api.github.com,github.com}"
+      CODEX_EGRESS_PROXY_TIMEOUT_MS: "${CODEX_EGRESS_PROXY_TIMEOUT_MS:-30000}"
+      CODEX_EGRESS_PROXY_MAX_CONNECTIONS: "${CODEX_EGRESS_PROXY_MAX_CONNECTIONS:-64}"
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=32m
+      - /home/kanbo-proxy:rw,nosuid,size=16m
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    pids_limit: 64
+    mem_limit: "${CODEX_EGRESS_PROXY_MEMORY_LIMIT:-128m}"
+    cpus: "${CODEX_EGRESS_PROXY_CPUS:-0.5}"
+    networks:
+      - codex-egress
+      - codex-private
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3128/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 15s
+      timeout: 3s
+      retries: 3
+      start_period: 5s
+    restart: unless-stopped
+
+  # Phase 2 code execution is opt-in and has a distinct build/profile. It does
+  # not mount Kanbo's database, uploads, source tree, GitHub App private key,
+  # or any persistent Codex home. The web service sends it one scoped GitHub
+  # installation token and one user OAuth access token per claimed job only.
+  codex-runner:
+    profiles: ["codex-runner"]
+    init: true
+    build:
+      context: .
+      dockerfile: Dockerfile.codex-runner
+    environment:
+      CODEX_RUNNER_TOKEN: "${CODEX_RUNNER_TOKEN:-}"
+      CODEX_RUNNER_URL: "http://kanbo:3000"
+      CODEX_RUNNER_ID: "${CODEX_RUNNER_ID:-compose-codex-runner}"
+      CODEX_RUNNER_POLL_MS: "${CODEX_RUNNER_POLL_MS:-1000}"
+      CODEX_RUNNER_HEARTBEAT_MS: "${CODEX_RUNNER_HEARTBEAT_MS:-8000}"
+      CODEX_RUNNER_WORK_ROOT: "/work"
+      # The runner is attached only to codex-private. All OpenAI/GitHub HTTPS
+      # traffic must traverse this CONNECT-only, host-allowlisted gateway.
+      CODEX_RUNNER_EGRESS_PROXY: "http://codex-egress-proxy:3128"
+      CODEX_RUNNER_ALLOW_DIRECT_EGRESS_FOR_TESTS: "false"
+      # Both bundled wrappers use Bubblewrap and fail closed if the deployment
+      # kernel blocks unprivileged namespaces; do not replace either with raw shell.
+      CODEX_TEST_SANDBOX_WRAPPER: "/usr/local/bin/kanbo-test-sandbox"
+      CODEX_APP_SERVER_SANDBOX_WRAPPER: "/usr/local/bin/kanbo-codex-app-sandbox"
+      GITHUB_APP_BOT_NAME: "${GITHUB_APP_BOT_NAME:-kanbo-codex[bot]}"
+      GITHUB_APP_BOT_EMAIL: "${GITHUB_APP_BOT_EMAIL:-kanbo-codex[bot]@users.noreply.github.com}"
+    depends_on:
+      kanbo:
+        condition: service_healthy
+      codex-egress-proxy:
+        condition: service_healthy
+    # No default Docker network: direct Internet egress is unavailable even if
+    # a repository-controlled process escapes a language-level proxy setting.
+    networks:
+      - codex-private
+    read_only: true
+    tmpfs:
+      - /work:rw,mode=0700,size=${CODEX_RUNNER_WORK_TMPFS_SIZE:-2g}
+      - /tmp:rw,noexec,nosuid,size=256m
+      - /home/kanbo:rw,nosuid,size=64m
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    pids_limit: 256
+    mem_limit: "${CODEX_RUNNER_MEMORY_LIMIT:-4g}"
+    cpus: "${CODEX_RUNNER_CPUS:-2.0}"
+    restart: unless-stopped
+
+# A runner-only backplane. Containers connected solely to an `internal` Docker
+# network have no direct route to the Internet. The proxy alone joins a second,
+# isolated egress network after enforcing its exact-host CONNECT policy.
+networks:
+  codex-private:
+    internal: true
+  codex-egress: {}

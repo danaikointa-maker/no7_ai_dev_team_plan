@@ -1,0 +1,208 @@
+@import "tailwindcss";
+
+/* ───────────────────────── Kanbo design tokens ───────────────────────── */
+@theme {
+  --font-sans: var(--font-dm), ui-sans-serif, system-ui, sans-serif;
+  --font-display: var(--font-brico), var(--font-dm), ui-sans-serif, sans-serif;
+
+  /* surfaces */
+  --color-canvas: #f3edf5; /* cream with a hint of lilac */
+  --color-sheet: #fffdf9; /* main panel */
+  --color-card: #ffffff;
+  --color-line: #ebe4ef;
+  --color-line-strong: #ddd4e3;
+
+  /* ink */
+  --color-ink: #23212b;
+  --color-ink-2: #5d5869;
+  --color-ink-3: #948ea0;
+
+  /* pastels (fills) */
+  --color-peach: #ffd6c2;
+  --color-mint: #cdefd9;
+  --color-sky: #cfe3ff;
+  --color-lilac: #e2d9ff;
+  --color-butter: #fff1b8;
+  --color-rose: #ffd3dd;
+
+  /* deep tones (marks, accents, text on pastel) */
+  --color-peach-deep: #f08b5e;
+  --color-mint-deep: #2f9a63;
+  --color-sky-deep: #4f8fea;
+  --color-lilac-deep: #8a68ee;
+  --color-butter-deep: #d9a62b;
+  --color-rose-deep: #e0466e;
+
+  /* text-safe darker tones for labels on pastel chips */
+  --color-peach-ink: #a8461c;
+  --color-mint-ink: #1d6b42;
+  --color-sky-ink: #2257a8;
+  --color-lilac-ink: #5a3cc2;
+  --color-butter-ink: #85620a;
+  --color-rose-ink: #a82147;
+
+  --radius-chunk: 22px;
+
+  /* ambient loops — CSS keyframes run on the compositor, so they stay smooth under load */
+  --animate-ping-soft: ping-soft 1.8s cubic-bezier(0, 0, 0.2, 1) infinite;
+  --animate-bob: bob 2.8s ease-in-out infinite;
+  --animate-shadow-squash: shadow-squash 2.8s ease-in-out infinite;
+  --animate-blink: blink 3.6s linear infinite;
+  --animate-typing: typing 0.9s ease-in-out infinite;
+  --animate-spin-slow: spin 6s linear infinite;
+  --animate-float: float 2.4s ease-in-out infinite;
+  --animate-breathe: breathe 2.2s ease-in-out infinite;
+  --animate-drift: drift 18s ease-in-out infinite;
+
+  @keyframes ping-soft {
+    0% { transform: scale(1); opacity: 0.55; }
+    100% { transform: scale(2.5); opacity: 0; }
+  }
+  @keyframes bob {
+    0%, 100% { transform: translateY(0) rotate(-3deg); }
+    50% { transform: translateY(-7px) rotate(2deg); }
+  }
+  @keyframes shadow-squash {
+    0%, 100% { transform: translateX(-50%) scaleX(1); opacity: 0.9; }
+    50% { transform: translateX(-50%) scaleX(0.78); opacity: 0.5; }
+  }
+  @keyframes blink {
+    0%, 90%, 96%, 100% { transform: scaleY(1); }
+    93% { transform: scaleY(0.1); }
+  }
+  @keyframes typing {
+    0%, 100% { transform: translateY(0); opacity: 0.45; }
+    50% { transform: translateY(var(--amp, -4px)); opacity: 1; }
+  }
+  @keyframes float {
+    0%, 100% { transform: translateY(0); }
+    50% { transform: translateY(var(--amp, -3px)); }
+  }
+  @keyframes breathe {
+    0%, 100% { opacity: 0.9; transform: scale(1); }
+    50% { opacity: 0.15; transform: scale(1.012); }
+  }
+  @keyframes drift {
+    0%, 100% { transform: translate(0, 0); }
+    50% { transform: translate(var(--dx, 40px), var(--dy, 30px)); }
+  }
+  @keyframes blink-caret {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0; }
+  }
+  @keyframes orbit-spin {
+    from { transform: rotateZ(0deg); }
+    to { transform: rotateZ(360deg); }
+  }
+  @keyframes orbit-face {
+    from { transform: rotateZ(0deg) rotateX(-62deg); }
+    to { transform: rotateZ(-360deg) rotateX(-62deg); }
+  }
+  @keyframes shimmer {
+    0% { transform: translateX(-120%) skewX(-18deg); }
+    100% { transform: translateX(320%) skewX(-18deg); }
+  }
+  @keyframes beam {
+    0% { transform: translateY(-100%); opacity: 0; }
+    15% { opacity: 1; }
+    85% { opacity: 1; }
+    100% { transform: translateY(900%); opacity: 0; }
+  }
+}
+
+/* ── materials ── */
+/* clay: puffy inner highlight + soft long shadow */
+.clay {
+  box-shadow:
+    inset 0 1px 0 #fff,
+    inset 0 -3px 0 rgba(35, 33, 43, 0.035),
+    0 1px 1px rgba(35, 33, 43, 0.04),
+    0 4px 8px -4px rgba(70, 50, 110, 0.12),
+    0 16px 30px -18px rgba(70, 50, 110, 0.42);
+}
+.sheet {
+  background:
+    radial-gradient(120% 60% at 50% -10%, rgba(255, 255, 255, 1), rgba(255, 253, 249, 0) 60%),
+    #fffdf9;
+  box-shadow:
+    inset 0 1px 0 #fff,
+    0 1px 0 rgba(35, 33, 43, 0.03),
+    0 40px 80px -40px rgba(70, 40, 120, 0.35),
+    0 12px 24px -16px rgba(70, 40, 120, 0.15);
+}
+.clay-panel {
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.95),
+    inset 0 -4px 0 rgba(70, 50, 110, 0.05),
+    0 2px 4px rgba(35, 33, 43, 0.04),
+    0 30px 50px -30px rgba(70, 50, 110, 0.45);
+}
+.mesh-copilot {
+  background:
+    radial-gradient(60% 120% at 10% 40%, rgba(226, 217, 255, 0.95), transparent 60%),
+    radial-gradient(45% 90% at 42% -10%, rgba(255, 214, 194, 0.85), transparent 60%),
+    radial-gradient(50% 110% at 66% 115%, rgba(207, 227, 255, 0.95), transparent 60%),
+    radial-gradient(40% 80% at 92% 10%, rgba(205, 239, 217, 0.75), transparent 60%),
+    #fffbf7;
+}
+.mesh-soft {
+  background:
+    radial-gradient(70% 90% at 0% 0%, rgba(226, 217, 255, 0.7), transparent 60%),
+    radial-gradient(60% 80% at 100% 0%, rgba(255, 214, 194, 0.55), transparent 60%),
+    radial-gradient(70% 90% at 50% 120%, rgba(207, 227, 255, 0.6), transparent 60%),
+    #fffdfa;
+}
+.grain {
+  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='160' height='160'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 0.14 0 0 0 0 0.13 0 0 0 0 0.17 0 0 0 .45 0'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>");
+  background-size: 160px 160px;
+  pointer-events: none;
+}
+/* gradient hairline border (used by AI surfaces) */
+.ai-border {
+  border: 1.5px solid transparent;
+  background:
+    linear-gradient(#fffdfa, #fffdfa) padding-box,
+    linear-gradient(120deg, #8a68ee, #f08b5e 45%, #4f8fea 80%, #2f9a63) border-box;
+}
+
+/* SVG elements transform around their own centre */
+.svg-center { transform-box: fill-box; transform-origin: center; }
+
+html,
+body {
+  background: var(--color-canvas);
+  color: var(--color-ink);
+}
+
+.no-scrollbar { scrollbar-width: none; }
+.no-scrollbar::-webkit-scrollbar { display: none; }
+.tabular { font-variant-numeric: tabular-nums; }
+
+/* soft, thin scrollbars inside panels */
+.soft-scroll { scrollbar-width: thin; scrollbar-color: #dcd3e3 transparent; }
+.soft-scroll::-webkit-scrollbar { width: 8px; height: 8px; }
+.soft-scroll::-webkit-scrollbar-thumb { background: #dcd3e3; border-radius: 99px; }
+
+/* hatched fill used for over-capacity segments and weekends */
+.hatch {
+  background-image: repeating-linear-gradient(135deg, rgba(224, 70, 110, 0.55) 0 3px, transparent 3px 7px);
+}
+.weekend-stripes {
+  background-image: repeating-linear-gradient(135deg, rgba(35, 33, 43, 0.035) 0 2px, transparent 2px 7px);
+}
+
+/* dotted canvas texture */
+.canvas-dots {
+  background-image: radial-gradient(rgba(35, 33, 43, 0.07) 1px, transparent 1.2px);
+  background-size: 18px 18px;
+}
+
+:focus-visible {
+  outline: 2.5px solid var(--color-lilac-deep);
+  outline-offset: 2px;
+  border-radius: 12px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
+}

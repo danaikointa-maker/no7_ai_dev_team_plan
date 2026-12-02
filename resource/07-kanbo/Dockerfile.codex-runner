@@ -1,0 +1,29 @@
+# syntax=docker/dockerfile:1
+# This image is intentionally separate from the Kanbo web/agent-worker image.
+# It contains no application database, upload mount, GitHub App private key, or
+# persistent Codex home. Every job gets a temporary /work directory and the
+# App Server is launched through a second Bubblewrap boundary.
+FROM node:20-bookworm-slim
+
+ENV NODE_ENV=production \
+    NPM_CONFIG_UPDATE_NOTIFIER=false \
+    NPM_CONFIG_FUND=false \
+    NPM_CONFIG_AUDIT=false
+
+RUN apt-get update \
+  && apt-get install -y --no-install-recommends ca-certificates git bubblewrap util-linux \
+  && rm -rf /var/lib/apt/lists/* \
+  && groupadd --system --gid 1001 kanbo \
+  && useradd --system --uid 1001 --gid kanbo --create-home --home-dir /home/kanbo kanbo \
+  && npm install --global @openai/codex@0.173.0 \
+  && mkdir -p /work /runner \
+  && chown -R kanbo:kanbo /work /runner /home/kanbo
+
+WORKDIR /runner
+COPY --chown=kanbo:kanbo scripts/codex-runner.mjs /runner/codex-runner.mjs
+COPY --chown=kanbo:kanbo scripts/kanbo-test-sandbox.sh /usr/local/bin/kanbo-test-sandbox
+COPY --chown=kanbo:kanbo scripts/kanbo-codex-app-sandbox.sh /usr/local/bin/kanbo-codex-app-sandbox
+RUN chmod 0555 /runner/codex-runner.mjs /usr/local/bin/kanbo-test-sandbox /usr/local/bin/kanbo-codex-app-sandbox
+
+USER 1001:1001
+ENTRYPOINT ["node", "/runner/codex-runner.mjs"]

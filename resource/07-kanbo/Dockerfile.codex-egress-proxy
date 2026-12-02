@@ -1,0 +1,19 @@
+# syntax=docker/dockerfile:1
+# Minimal, credential-free CONNECT-only egress gateway for the Codex runner.
+# It is separate from both the Kanbo web process and the code-execution image.
+FROM node:20-bookworm-slim
+
+ENV NODE_ENV=production
+
+RUN groupadd --system --gid 1002 kanbo-proxy \
+  && useradd --system --uid 1002 --gid kanbo-proxy --create-home --home-dir /home/kanbo-proxy kanbo-proxy \
+  && mkdir -p /proxy \
+  && chown -R kanbo-proxy:kanbo-proxy /proxy /home/kanbo-proxy
+
+WORKDIR /proxy
+COPY --chown=kanbo-proxy:kanbo-proxy scripts/codex-egress-proxy.mjs /proxy/codex-egress-proxy.mjs
+RUN chmod 0555 /proxy/codex-egress-proxy.mjs
+
+USER 1002:1002
+EXPOSE 3128
+ENTRYPOINT ["node", "/proxy/codex-egress-proxy.mjs"]
