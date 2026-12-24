@@ -322,6 +322,44 @@ def test_local_control_events_are_idempotent_durable_ordered_and_nonexecuting() 
     asyncio.run(scenario())
 
 
+def test_local_control_events_are_isolated_between_projects_in_same_tenant() -> None:
+    async def scenario() -> None:
+        async with local_control_event_test_app() as harness:
+            async with harness.factory() as session:
+                other = Project(
+                    tenant_id=harness.tenant_id,
+                    name="Other project",
+                    description="",
+                    created_by=harness.users["owner"],
+                )
+                session.add(other)
+                await session.commit()
+                other_id = other.id
+
+            opening = event_document(event_type="control.run.opened", sequence=0)
+            assert (await submit_event(harness, opening)).status_code == 201
+            other_base = f"/api/v1/projects/{other_id}/control-events"
+            missing_task = await harness.client.post(other_base, json={"event": opening})
+            assert missing_task.status_code == 409
+            assert missing_task.json()["detail"] == "local_control_event_runtime_task_not_found"
+            board = await harness.client.get(f"{other_base}/board")
+            assert board.status_code == 200
+            assert board.json()["snapshots"] == []
+            for suffix in ("snapshot", "replay"):
+                response = await harness.client.get(f"{other_base}/runs/{RUN_ID}/{suffix}")
+                assert response.status_code == 404
+            assert await ledger_counts(harness) == (1, 1, 1, 1)
+
+            harness.as_user("viewer")
+            for path in (f"{other_base}/board", f"{other_base}/runs/{RUN_ID}/snapshot"):
+                response = await harness.client.get(path)
+                assert response.status_code == 404
+                assert response.json()["detail"] == "project_not_found"
+            assert await ledger_counts(harness) == (1, 1, 1, 1)
+
+    asyncio.run(scenario())
+
+
 def test_local_control_event_transaction_failure_rolls_back_every_staged_row(monkeypatch) -> None:
     async def reject_snapshot(*_args, **_kwargs):
         # Simulate a database write failure after the handler staged the event and
