@@ -59,3 +59,42 @@ def test_http_is_loopback_only_and_never_follows_redirect(adapter):
             adapter.request_json("/api/tags")
     assert connection.call_args.args == ("127.0.0.1", 11434)
     connection.return_value.close.assert_called_once()
+
+
+@pytest.mark.parametrize("body", [b"not-json", b"[]", b"x" * (256 * 1024 + 1)])
+def test_invalid_http_body_is_rejected_and_connection_closed(adapter, body):
+    with patch.object(adapter, "HTTPConnection") as connection:
+        response = connection.return_value.getresponse.return_value
+        response.status = 200
+        response.read.return_value = body
+        with pytest.raises(adapter.LocalModelError, match="local_model_invalid_response"):
+            adapter.request_json("/api/tags")
+    response.read.assert_called_once_with(adapter.MAX_RESPONSE_BYTES + 1)
+    connection.return_value.close.assert_called_once()
+
+
+@pytest.mark.parametrize(
+    "response",
+    [
+        {"model": "other", "done": True, "done_reason": "stop", "response": "answer"},
+        {"model": "qwen3.5:4b", "done": False, "done_reason": "stop", "response": "answer"},
+        {"model": "qwen3.5:4b", "done": True, "done_reason": "length", "response": "answer"},
+        {"model": "qwen3.5:4b", "done": True, "done_reason": "stop", "response": " "},
+        {"model": "qwen3.5:4b", "done": True, "done_reason": "stop", "response": "x" * 16385},
+    ],
+)
+def test_incomplete_or_invalid_model_output_is_not_returned(adapter, response):
+    with patch.object(adapter, "request_json") as request:
+        request.side_effect = [{"models": [{"name": adapter.MODEL}]}, response]
+        with pytest.raises(adapter.LocalModelError, match="local_model_invalid_response"):
+            adapter.generate_advice("synthetic request", enabled=True)
+    assert request.call_count == 2
+
+
+def test_duplicate_model_matches_refused_before_generation(adapter):
+    with patch.object(
+        adapter, "request_json", return_value={"models": [{"name": adapter.MODEL}] * 2}
+    ) as request:
+        with pytest.raises(adapter.LocalModelError, match="local_model_unavailable"):
+            adapter.generate_advice("synthetic request", enabled=True)
+    request.assert_called_once_with("/api/tags")
