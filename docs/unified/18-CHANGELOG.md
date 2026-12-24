@@ -21,3 +21,5 @@ Git is authoritative for revisions. Historical evidence appears in the tracker.
   no integration, target access or migration performed.
 - Batch 10: recorded authorized redacted local service inventory; host-to-VM100
   identity and service relationships remain unverified.
+- Batch 11: prepared unapproved worker lifecycle, fencing and evidence proposal;
+  no worker runtime or host test was created or run.

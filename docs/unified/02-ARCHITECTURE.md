@@ -66,6 +66,7 @@ options and outlines cutover/recovery gates; it remains a proposal.
 4. **Agent presence:** absent heartbeat or unconfirmed assignment must not appear as
    active work. Freshness thresholds, OFFLINE versus UNKNOWN and permitted details
    need contract and tests; do not infer status from the current control ledger.
+   See the unapproved [worker contract proposal](05-WORKER-CONTRACT-PROPOSAL.md).
 
 ## Verification gates
 

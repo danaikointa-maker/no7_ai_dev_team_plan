@@ -21,6 +21,8 @@ Canonical plan is `01-MASTER-PLAN.md`; do not restart Phase 0 without reason.
 - Batch 10: owner permitted redacted read-only service inventory. Local hostname
   `ai-server` is observed, but its VM100 identity and service relationships are
   not verified; no configuration, real data or credentials were inspected.
+- Batch 11: `05-WORKER-CONTRACT-PROPOSAL.md` proposes worker lifecycle and
+  evidence tests; it grants no worker, execution, source or host authorization.
 - Local 4B advisory is opt-in, with RBAC, pre-inference requested audit and a
   process-local lock. It is not a worker; shared rate/concurrency limits are absent.
 - Advisory `data_confirmed` requires an actual JSON boolean `true`; confirmation

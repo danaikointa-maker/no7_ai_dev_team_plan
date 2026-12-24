@@ -120,6 +120,16 @@ Ollama advisory. Independent QA/security review remains pending; no release clai
 - No real data/configuration, active network probe or service mutation. Phase 0
   remains blocked; security review was self-review, not independent.
 
+## Batch 11 — worker contract preparation
+
+- Started from clean `96f1b45`, matched remote main. Prepared a proposal for
+  worker claim/lease/fencing, cancellation, recovery and honest status projection,
+  with synthetic acceptance cases in `05-WORKER-CONTRACT-PROPOSAL.md`.
+- No worker implementation or host test. Existing U5/U8 remains blocked-only;
+  no policy, retry, sandbox, target or source rights were selected or approved.
+- Architecture/security review is self-review; actual concurrency, sandbox, IdP,
+  termination, independent review and end-to-end evidence remain NOT_RUN.
+
 ## Blockers / decisions
 
 - Confirm canonical Kanbo and Lamplark provenance and permission for modification,
