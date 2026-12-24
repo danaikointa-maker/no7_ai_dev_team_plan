@@ -47,6 +47,8 @@ authority, but do not modify routing or delete Kanbo storage until source/licens
 existing data ownership, migration, dual-write avoidance, rollback, and approvals
 are understood. Existing namespace mapping remains a gateway contract only; it
 does not establish data ownership or authorization by itself.
+The [owner decision preparation](04-AUTHORITY-DECISION.md) compares authority
+options and outlines cutover/recovery gates; it remains a proposal.
 
 ## Unresolved options and failure behavior
 

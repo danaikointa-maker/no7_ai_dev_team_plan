@@ -16,6 +16,8 @@ Canonical plan is `01-MASTER-PLAN.md`; do not restart Phase 0 without reason.
 - Phase 0 remains BLOCKED: target identity/DB/ingress scope, template provenance and
   rights are unconfirmed. Scoped audit and gap analysis exist; not a full audit.
 - Phase 1 architecture and integration acceptance are proposals, not accepted ADRs.
+- Batch 9 prepares the task-authority decision in `04-AUTHORITY-DECISION.md`;
+  the options, cutover and recovery gates are unapproved and not executed.
 - Local 4B advisory is opt-in, with RBAC, pre-inference requested audit and a
   process-local lock. It is not a worker; shared rate/concurrency limits are absent.
 - Advisory `data_confirmed` requires an actual JSON boolean `true`; confirmation

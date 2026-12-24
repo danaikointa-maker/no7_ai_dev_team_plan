@@ -99,6 +99,16 @@ Ollama advisory. Independent QA/security review remains pending; no release clai
 - This does not verify real IdP revocation, target PostgreSQL concurrency,
   all tenant endpoints, live transport, workers, or unified target acceptance.
 
+## Batch 9 — authority decision preparation
+
+- At start `32c10ed` was clean and matched remote main. Compared the existing
+  gateway contract, non-executing control metadata and owner-requested target.
+- Added `04-AUTHORITY-DECISION.md` with alternatives, proposed acceptance,
+  explicit owner questions, cutover gates and post-write recovery limitations.
+  No architecture decision, data transfer, template access or deployment is approved.
+- Documentation/architecture review is self-review only; target inventory,
+  independent review and migration/restore rehearsal remain NOT_RUN/BLOCKED.
+
 ## Blockers / decisions
 
 - Confirm canonical Kanbo and Lamplark provenance and permission for modification,

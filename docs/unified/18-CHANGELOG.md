@@ -17,3 +17,5 @@ Git is authoritative for revisions. Historical evidence appears in the tracker.
   no runtime behavior change or worker implementation.
 - Batch 8: added isolated cross-tenant ledger and replay membership-revocation
   regression, with simulated identity and no production behavior change.
+- Batch 9: prepared unapproved task-authority options and cutover/recovery gates;
+  no integration, target access or migration performed.
