@@ -89,3 +89,22 @@ gap analysis แต่ยังไม่ใช่ “full system audit” ตา
 provenance ของ templates, ตัวตน/ขอบเขต service และ deployment target รวมถึง
 IdP/DB/ingress และ policy สำหรับตรวจอย่างปลอดภัย. การปิด audit แบบจำกัดขอบเขต
 ไม่เท่ากับ owner acceptance, security sign-off หรือ production readiness.
+
+## Owner-authorized redacted service inventory
+
+Owner authorized a read-only, redacted inventory of service names/status and
+relationships, excluding credentials and user data, without changing services.
+On 2026-12-24 `hostname` and `hostnamectl --static` both returned `ai-server`;
+this alone does **not** establish that the host is VM100. Local systemd listed
+Ollama, Redis and cloudflared as active; matching No7, Kanbo, Lamplark, PostgreSQL,
+Caddy, Nginx, Keycloak or Authentik service names were not listed by the scoped
+name filter. This is not evidence that these components are absent, since they
+could use other names, processes, hosts or external providers.
+
+Local `ss -lnt` showed listeners, but process ownership, application identity,
+tunnel destination and DB/IdP/ingress relationships were not established. No
+configuration, environment, credentials or database content was read; no active
+network probing or service change was performed. This snapshot does not establish
+public reachability, authorization policy, backup, identity or target acceptance.
+Full Phase 0 audit remains **BLOCKED**, including target identity confirmation,
+permitted configuration metadata scope and template provenance/rights.

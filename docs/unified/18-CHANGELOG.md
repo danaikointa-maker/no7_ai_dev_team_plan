@@ -19,3 +19,5 @@ Git is authoritative for revisions. Historical evidence appears in the tracker.
   regression, with simulated identity and no production behavior change.
 - Batch 9: prepared unapproved task-authority options and cutover/recovery gates;
   no integration, target access or migration performed.
+- Batch 10: recorded authorized redacted local service inventory; host-to-VM100
+  identity and service relationships remain unverified.

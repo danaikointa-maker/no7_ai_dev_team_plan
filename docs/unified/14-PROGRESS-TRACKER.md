@@ -109,6 +109,17 @@ Ollama advisory. Independent QA/security review remains pending; no release clai
 - Documentation/architecture review is self-review only; target inventory,
   independent review and migration/restore rehearsal remain NOT_RUN/BLOCKED.
 
+## Batch 10 — authorized redacted service inventory
+
+- Owner approved read-only redacted service/status/relationship inventory,
+  excluding credentials and user data and without service changes.
+- Local hostname is `ai-server`; its identity as VM100 remains unverified. The
+  filtered systemd and local listener snapshot is summarized in `00-SYSTEM-AUDIT.md`.
+  Process ownership, DB/IdP/ingress relationships and tunnel destination remain
+  unknown; a missing unit name does not establish absence of a component.
+- No real data/configuration, active network probe or service mutation. Phase 0
+  remains blocked; security review was self-review, not independent.
+
 ## Blockers / decisions
 
 - Confirm canonical Kanbo and Lamplark provenance and permission for modification,

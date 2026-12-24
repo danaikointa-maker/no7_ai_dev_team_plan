@@ -18,6 +18,9 @@ Canonical plan is `01-MASTER-PLAN.md`; do not restart Phase 0 without reason.
 - Phase 1 architecture and integration acceptance are proposals, not accepted ADRs.
 - Batch 9 prepares the task-authority decision in `04-AUTHORITY-DECISION.md`;
   the options, cutover and recovery gates are unapproved and not executed.
+- Batch 10: owner permitted redacted read-only service inventory. Local hostname
+  `ai-server` is observed, but its VM100 identity and service relationships are
+  not verified; no configuration, real data or credentials were inspected.
 - Local 4B advisory is opt-in, with RBAC, pre-inference requested audit and a
   process-local lock. It is not a worker; shared rate/concurrency limits are absent.
 - Advisory `data_confirmed` requires an actual JSON boolean `true`; confirmation
