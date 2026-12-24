@@ -25,6 +25,17 @@ Ollama advisory. Independent QA/security review remains pending; no release clai
 - QA/security inspection is self-review in this session, not independent review.
 - No production API behavior, dependencies, services, database or model policy changed.
 
+## Phase 1 / Batch 3 — architecture and acceptance preparation
+
+- Recorded observed and proposed boundaries in `02-ARCHITECTURE.md` and initial
+  measurable checks in `03-INTEGRATION-MATRIX.md`; no ADR decision is accepted.
+- Identified conflict: legacy gateway describes Kanbo-owned command/project/approval
+  state, while master prompt requires a shared engine. Ownership, cutover and
+  rollback must be decided before integration; no existing route was changed.
+- No production behavior changed. Independent architecture/security and target
+  acceptance reviews remain pending. Documentation tests: 25 passed, 1 skipped
+  (partial collection 4/73); relative links in five unified documents all resolve.
+
 ## Blockers / decisions
 
 - Confirm canonical Kanbo and Lamplark provenance and permission for modification,

@@ -49,5 +49,6 @@ identity, execution or deployment wait for relevant decisions and safety gates.
 `PASS` requires a named test or observable target result. `NOT_RUN`, `BLOCKED`, and
 historical evidence are not passes. Do not compute percentages until each category
 has a complete, measurable acceptance denominator and evidence; report `N/A` rather
-than guessing. See `14-PROGRESS-TRACKER.md` and existing `../IMPLEMENTATION_BACKLOG.md`,
+than guessing. See [integration matrix](03-INTEGRATION-MATRIX.md),
+[proposed architecture](02-ARCHITECTURE.md), `14-PROGRESS-TRACKER.md` and existing `../IMPLEMENTATION_BACKLOG.md`,
 `../ARCHITECTURE_DECISIONS.md`, `../UNIFIED_OPERATING_MODEL.md` for detailed history.
