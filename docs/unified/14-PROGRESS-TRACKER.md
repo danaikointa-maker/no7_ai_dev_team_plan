@@ -145,6 +145,16 @@ Ollama advisory. Independent QA/security review remains pending; no release clai
 - Shared identity/task authority, target identity and execution sandbox remain open;
   no source edit or deployment should bypass those gates. QA/security self-review only.
 
+## Batch 13 — authorized integration seam inventory
+
+- Started at clean `48c1b7a`, matching remote main. Inspected selected Kanbo
+  identity/project/task source and Lamplark demo/runtime/storage/config source.
+- Recorded paraphrased observations and a proposed dependency order in
+  `06-INTEGRATION-SEAM-INVENTORY.md`; no template source/assets copied to Git.
+- No app, worker, model, database, frontend build or live identity test was run.
+  Node/npm remain absent from PATH. QA/architecture/security is self-review;
+  task authority, identity, target and sandbox decisions remain open.
+
 ## Blockers / decisions
 
 - Owner confirms canonical source and project use rights for inspection/modification/

@@ -25,3 +25,5 @@ Git is authoritative for revisions. Historical evidence appears in the tracker.
   no worker runtime or host test was created or run.
 - Batch 12: recorded owner-confirmed canonical templates and project-use scope;
   redistribution remains unauthorized, target deployment separately gated.
+- Batch 13: recorded scoped template identity, task, simulation and gateway seams;
+  no template source/assets published and no integration executed.

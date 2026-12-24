@@ -35,6 +35,8 @@ Canonical plan is `01-MASTER-PLAN.md`; do not restart Phase 0 without reason.
   modification, build and deployment for this project; source/assets redistribution
   is not authorized. Preserve license obligations and separately approve actual target
   deployment. Lamplark simulation is not actual worker activity.
+- Batch 13 identifies source-backed integration seams in
+  `06-INTEGRATION-SEAM-INVENTORY.md`; no source/assets were copied into Git.
 - Node/npm not found in PATH during prior checks; no frontend build proof. Existing
   cloudflared is active, ownership and configuration unknown; do not modify services.
 - Prior audit checks and blockers are in tracker; check live facts afresh.

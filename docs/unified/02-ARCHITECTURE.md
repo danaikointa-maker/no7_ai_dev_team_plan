@@ -21,6 +21,7 @@ plan is [01-MASTER-PLAN.md](01-MASTER-PLAN.md).
   See [`UNIFIED_GATEWAY_CONTRACT.md`](../UNIFIED_GATEWAY_CONTRACT.md).
 - Local Kanbo has its own app/storage; local Lamplark has a scripted world. Neither
   is proven integrated, licensed for redistribution, or authoritative for live work.
+  See [scoped template seams](06-INTEGRATION-SEAM-INVENTORY.md) for source evidence.
 
 ## Target responsibilities (proposal)
 
