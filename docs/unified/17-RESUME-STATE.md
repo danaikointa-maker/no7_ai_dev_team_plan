@@ -18,6 +18,8 @@ Canonical plan is `01-MASTER-PLAN.md`; do not restart Phase 0 without reason.
 - Phase 1 architecture and integration acceptance are proposals, not accepted ADRs.
 - Local 4B advisory is opt-in, with RBAC, pre-inference requested audit and a
   process-local lock. It is not a worker; shared rate/concurrency limits are absent.
+- Advisory `data_confirmed` requires an actual JSON boolean `true`; confirmation
+  does not establish consent or guarantee that input contains no sensitive material.
 - Local templates are excluded and must not be copied, modified or published without
   confirmed rights. Lamplark simulation is not actual worker activity.
 - Node/npm not found in PATH during prior checks; no frontend build proof. Existing

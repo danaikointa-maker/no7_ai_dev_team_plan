@@ -58,6 +58,19 @@ Ollama advisory. Independent QA/security review remains pending; no release clai
 5. Created `17-RESUME-STATE.md` and `18-CHANGELOG.md`. Phase 0 and subsequent
    dependency gates remain blocked as listed below; QA/security was self-review only.
 
+## Batch 6 — strict advisory confirmation
+
+1. Checked Git/source/test scope at `2eab2cb`; working tree and remote matched.
+2. Reproduced a validation defect: JSON `1` and `1.0` were accepted by
+   `Literal[True]` and reached model invocation, despite requiring confirmation.
+3. Added pre-validation requiring actual boolean `true`; invalid confirmation
+   returns the existing private 422 error, before audit/model. This tightens the
+   API contract; clients sending numeric 1 must send JSON true instead.
+4. Isolated SQLite/mock regression initially failed for 1 and 1.0, then focused
+   tests passed (45); scoped Ruff lint/format passed. No real Ollama was called.
+5. Updated documentation/checkpoint; QA/security review was self-review, not
+   independent. Confirmation does not prove consent or protect against secrets.
+
 ## Blockers / decisions
 
 - Confirm canonical Kanbo and Lamplark provenance and permission for modification,

@@ -11,3 +11,5 @@ Git is authoritative for revisions. Historical evidence appears in the tracker.
 - `1909e68`: Phase 0 scoped audit blockers and import-order lint correction.
 - Current batch: expanded mocked Ollama response validation regression coverage;
   created explicit resume/changelog records. Tests and limitations are in tracker.
+- Batch 6: fixed advisory confirmation accepting numeric `1`/`1.0`; requires JSON
+  boolean `true`, with isolated regression and unchanged private error handling.
