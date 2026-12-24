@@ -12,6 +12,7 @@
 | Platform | Python 3.11.18; FastAPI, SQLAlchemy, React/Vite ระบุใน manifest | `pyproject.toml`, `apps/dashboard/package.json`; ไม่ยืนยัน deployment จริง |
 | เครื่อง | 4 logical CPUs, RAM 23 GiB, available 19 GiB ณ เวลาตรวจ; `nvidia-smi` ไม่พบ | `nproc`, `free -h`; ไม่ยืนยัน GPU อื่นหรือ capacity ภายใต้ load |
 | Services | Ollama และ Redis systemd active; พบ listener loopback 11434, 6379, 6380 | `systemctl list-units`, `ss -lnt`; ไม่ระบุ owner ของ 6380 และไม่เปลี่ยน service |
+| Service follow-up | `cloudflared.service` active ใน snapshot เพิ่มเติม; ไม่ทราบว่าเป็นของ No7 หรือชี้ ingress ไหน | `systemctl list-units`; ไม่อ่าน tunnel credential/config และไม่เปลี่ยน service; ห้ามอนุมานว่า domain ใช้งานได้ |
 | Native target | ไม่พบ unit file ชื่อ `no7*` ในผล `systemctl list-unit-files`; ไม่พบ `nginx` ใน PATH | ไม่พิสูจน์ว่าไม่มีบริการที่ติดตั้งชื่ออื่นหรือ proxy อื่น |
 | Ollama | inventory มี `qwen3.5:4b` และ `qwen3.5:9b`; คำถามสังเคราะห์ 9B ผ่าน | `ollama list`; `scripts/ollama_check.py generate qwen3.5:9b`, exit 0; ไม่พิสูจน์ offline/WAN isolation หรือประสิทธิภาพ |
 | Model integration | API local advice opt-in, RBAC, pre-call audit และ process-local lock; model ปัก 4B | `apps/api/no7_api/local_advisory.py`, `local_ollama_adapter.py`; 9B probe ไม่ได้เปลี่ยน adapter |
@@ -57,3 +58,34 @@
   policy การส่งข้อมูล/retention, sandbox, DB backup/rollback และ ingress ก่อน gate ที่เกี่ยวข้อง.
 - มี source backup เฉพาะ 15 ไฟล์ที่ `/home/danai/no7-officer-source-backup-c3w0curb`;
   ไม่ใช่ DB backup หรือ restore drill.
+
+## Phase 0 checklist — final scoped audit pass
+
+Snapshot เพิ่มเติม 2026-12-24 baseline `97456a31739802db92e94e74a9963fbddb2cdc5b`;
+working tree สะอาดและ remote `main` ตรงกันก่อนเริ่มรอบนี้. การตรวจถูกจำกัดให้
+ไม่อ่าน secrets, user data, service configuration ที่อาจมี credentials หรือแก้บริการ.
+
+| รายการตาม master prompt | ผล / หลักฐาน | สถานะ |
+| --- | --- | --- |
+| Directory, branch, remote, local changes, commit | `git status -sb`, `git log`, `git ls-remote` | OBSERVED ตาม baseline ข้างต้น; ignored resource ไม่อยู่ใน Git status |
+| Documentation / architecture | ตรวจ README, ADR, gateway, security, unified operating model และ source ที่อ้างใน audit นี้ | SCOPED; เอกสารเก่าบางส่วนขัด master prompt; ดู `02-ARCHITECTURE.md` |
+| Backend, frontend, API, auth | manifests, routes, `models.py`, `auth.py`, `projects.py` และ route surface tests | SCOPED source inventory; ไม่ใช่ full runtime acceptance |
+| Database / migrations | migration files 01–11; disposable SQLite checks และ PostgreSQL SQL compilation ใน focused tests | SCOPED; ไม่ได้เชื่อม DB จริงหรือตรวจข้อมูล/migration state บน target |
+| Workers / AI | No7 status source ปิด execution; Lamplark เป็น scripted simulation; local advisory opt-in | SCOPED; ไม่รัน worker, ไม่มีหลักฐาน real production worker หรือ source/permission อื่นบน host |
+| Kanbo / Lamplark | พบ local source และ license Lamplark; ไม่พบ license Kanbo ในขอบเขตค้น root ถึง depth 3 ยกเว้น vendor/generated | OBSERVED; สิทธิ์/provenance ทั้งสองยังต้องยืนยัน; ไม่สร้าง template จำลอง |
+| Dependencies / tests | Python 3.11 venv, `pip check` ผ่าน; root Node/npm ไม่พบใน PATH/locations ที่ตรวจ; 73 backend test files, 5 dashboard `.test.ts` | SCOPED; ไม่สำรวจระบบทั้งหมดและไม่ติดตั้ง dependency |
+| Services / ports / Nginx / systemd | `systemctl list-units`, `list-unit-files no7*`, `ss -lnt`, executable PATH; พบ Ollama, Redis, cloudflared active | SCOPED; ไม่รู้ ownership/config ของ listener/tunnel; Nginx ไม่อยู่ใน PATH ไม่พิสูจน์ว่าไม่มี Nginx ในตำแหน่งอื่น |
+| Ollama | inventory 4B/9B และ 9B synthetic test จากรอบก่อน | SCOPED; retention, actual WAN boundary, context/performance/concurrency ไม่ยืนยัน |
+| Existing errors | ก่อนแก้ Ruff `I001` ใน `main.py`; แก้เฉพาะลำดับ import แล้ว lint/format ผ่าน 137 files | VERIFIED เฉพาะ local code quality; ไม่ใช่ runtime/security acceptance |
+
+**Checks รอบปิด audit:** `pip check` ผ่าน; `ruff check --no-cache apps/api scripts`
+ผ่านหลังแก้; `ruff format --check --no-cache apps/api scripts` ผ่าน 137 files;
+focused API/SQLite/migration tests **44 passed**. SQLite tests ใช้ DB ชั่วคราว และ
+SQL compilation ไม่ใช่ PostgreSQL target test. Frontend, real DB/IdP, browser,
+external ingress, concurrency/load, full suite และ independent review **NOT_RUN**.
+
+**Phase 0 verdict: BLOCKED, ไม่ใช่ DONE.** ข้อมูลและการตรวจข้างต้นเพียงพอส่งต่อ
+gap analysis แต่ยังไม่ใช่ “full system audit” ตามคำขอ: ต้องยืนยันสิทธิ์และ
+provenance ของ templates, ตัวตน/ขอบเขต service และ deployment target รวมถึง
+IdP/DB/ingress และ policy สำหรับตรวจอย่างปลอดภัย. การปิด audit แบบจำกัดขอบเขต
+ไม่เท่ากับ owner acceptance, security sign-off หรือ production readiness.

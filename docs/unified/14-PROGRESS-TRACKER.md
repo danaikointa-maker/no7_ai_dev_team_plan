@@ -8,7 +8,7 @@ Updated 2026-12-24. This file is a checkpoint, not a worker queue or approval sy
 | --- | --- | --- |
 | P0-1 Git + template/license inventory | CODE_COMPLETE | `00-SYSTEM-AUDIT.md`; source license/provenance still needs owner confirmation |
 | P0-2 host + Ollama inspection | CODE_COMPLETE | 9B synthetic probe passed; no production mutation; performance/WAN not assessed |
-| P0-3 source/gap audit | IN_PROGRESS | audit is bounded; actual target identity, DB, ingress and user data not inspected |
+| P0-3 source/gap audit | BLOCKED | scoped checklist recorded; actual target identity, DB, ingress and user data not inspected |
 | P0-4 focused checks | CODE_COMPLETE | Python 50 passed, scoped Ruff clean; frontend/DB/live browser not run |
 | P0-5 durable plan/instructions | CODE_COMPLETE | docs links checked; README/docs tests 25 passed, 1 skipped (partial collection: 4/73 modules); self-review only |
 
@@ -35,6 +35,17 @@ Ollama advisory. Independent QA/security review remains pending; no release clai
 - No production behavior changed. Independent architecture/security and target
   acceptance reviews remain pending. Documentation tests: 25 passed, 1 skipped
   (partial collection 4/73); relative links in five unified documents all resolve.
+
+## Phase 0 / Batch 4 — scoped closeout audit
+
+- Refreshed Git, host/service/port, dependency, migration and template-license inventory;
+  found `cloudflared.service` active but its ownership and routing remain unknown.
+- Detected Ruff I001 on `main.py`; changed import order only. Final Ruff check and
+  format across API/scripts passed (137 files); `pip check` passed.
+- Focused API, advisory and disposable SQLite/migration tests: **44 passed**. No
+  PostgreSQL target, frontend, browser, ingress, live IdP or full suite verification.
+- Phase 0 remains **BLOCKED**, not DONE: full host/DB/ingress audit and template
+  provenance need owner-confirmed scope/rights. No independent QA/security review.
 
 ## Blockers / decisions
 

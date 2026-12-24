@@ -20,7 +20,7 @@ not a declaration that any component is deployed or integrated.
 
 | Phase | Outcome / acceptance evidence | Depends on | State |
 | --- | --- | --- | --- |
-| 0 | Inventory + gap analysis, test evidence, no production mutation | confirmed project | IN_PROGRESS: `00-SYSTEM-AUDIT.md`; target/ownership still unknown |
+| 0 | Full inventory + gap analysis, test evidence, no production mutation | confirmed project and safe target audit scope | BLOCKED: scoped audit in `00-SYSTEM-AUDIT.md`; provenance/target ownership and runtime gaps remain |
 | 1 | Accepted contracts: identity, task authority, event and migration design, rollback | 0 + owner decisions | PLANNED |
 | 2 | shared login/shell/project context; denied and isolation tests | 1 + IdP | BLOCKED |
 | 3 | Kanbo real-data project/task flow and persistence | 1, 2 + source/license | BLOCKED |

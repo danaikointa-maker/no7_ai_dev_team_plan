@@ -18,8 +18,8 @@ from no7_api.auth import (
 from no7_api.contracts import load_team_config
 from no7_api.cross_project import receiver_state
 from no7_api.cross_project import router as cross_project_router
-from no7_api.local_control_events import router as local_control_events_router
 from no7_api.local_advisory import router as local_advisory_router
+from no7_api.local_control_events import router as local_control_events_router
 from no7_api.metrics import metrics
 from no7_api.models import User
 from no7_api.platform import router as platform_router
