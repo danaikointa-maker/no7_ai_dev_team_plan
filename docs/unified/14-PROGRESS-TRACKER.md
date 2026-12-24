@@ -47,6 +47,17 @@ Ollama advisory. Independent QA/security review remains pending; no release clai
 - Phase 0 remains **BLOCKED**, not DONE: full host/DB/ingress audit and template
   provenance need owner-confirmed scope/rights. No independent QA/security review.
 
+## Batch 5 — offline advisory checks and resume checkpoint
+
+1. Rechecked Git at `1909e68`, working tree clean and remote main matched.
+2. Inspected current local adapter and tests before editing; production behavior unchanged.
+3. Added mock-only negative coverage for malformed/oversize HTTP bodies, invalid
+   generation state/output and duplicate model names. No Ollama endpoint was called.
+4. Focused advisory/adapter/probe/route tests: **40 passed**; scoped Ruff check and
+   format passed. Local mocked tests are not real service or security acceptance.
+5. Created `17-RESUME-STATE.md` and `18-CHANGELOG.md`. Phase 0 and subsequent
+   dependency gates remain blocked as listed below; QA/security was self-review only.
+
 ## Blockers / decisions
 
 - Confirm canonical Kanbo and Lamplark provenance and permission for modification,
