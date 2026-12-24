@@ -71,6 +71,20 @@ Ollama advisory. Independent QA/security review remains pending; no release clai
 5. Updated documentation/checkpoint; QA/security review was self-review, not
    independent. Confirmation does not prove consent or protect against secrets.
 
+## Batch 7 — local control metadata project isolation
+
+- At start `3bc0288` was clean and matched remote main. Added a same-tenant,
+  two-project regression for the existing non-executing local control ledger.
+- In-memory SQLite/ASGI test covers an authorized tenant owner seeing an empty
+  other-project board, missing task binding and hidden run, plus an unauthorized
+  viewer's 404; refused requests do not add ledger/cursor/snapshot/audit rows.
+- Focused local-control, schema, registry and SQLite migration tests: 16 passed;
+  changed test Ruff lint/format passed. The new test passed against existing code;
+  no production behavior was changed and no red/green bug fix is claimed.
+- QA/security inspection is self-review, not independent. No cross-tenant test,
+  target identity, PostgreSQL concurrency, worker execution or unified target
+  acceptance follows from this result. Phase 0 remains blocked.
+
 ## Blockers / decisions
 
 - Confirm canonical Kanbo and Lamplark provenance and permission for modification,

@@ -13,3 +13,5 @@ Git is authoritative for revisions. Historical evidence appears in the tracker.
   created explicit resume/changelog records. Tests and limitations are in tracker.
 - Batch 6: fixed advisory confirmation accepting numeric `1`/`1.0`; requires JSON
   boolean `true`, with isolated regression and unchanged private error handling.
+- Batch 7: added local control-event same-tenant project isolation regression;
+  no runtime behavior change or worker implementation.
