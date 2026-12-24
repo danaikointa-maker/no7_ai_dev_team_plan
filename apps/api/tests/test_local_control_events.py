@@ -360,6 +360,103 @@ def test_local_control_events_are_isolated_between_projects_in_same_tenant() -> 
     asyncio.run(scenario())
 
 
+def test_local_control_events_isolate_tenants_and_recheck_revoked_membership() -> None:
+    async def scenario() -> None:
+        async with local_control_event_test_app() as harness:
+            async with harness.factory() as session:
+                tenant = Tenant(name="Other tenant", created_by=harness.users["outsider"])
+                session.add(tenant)
+                await session.flush()
+                project = Project(
+                    tenant_id=tenant.id,
+                    name="Other tenant project",
+                    description="",
+                    created_by=harness.users["outsider"],
+                )
+                session.add(project)
+                await session.flush()
+                session.add_all(
+                    [
+                        TenantMembership(
+                            tenant_id=tenant.id, user_id=harness.users["outsider"], role="owner"
+                        ),
+                        UnifiedWorkRuntimeTask(
+                            tenant_id=tenant.id,
+                            project_id=project.id,
+                            runtime_task_id="urt_other-tenant-42",
+                            work_item_id="uwi_other-tenant-42",
+                            plan_id="uwp_other-tenant-42-v1",
+                            plan_sha256=DIGEST,
+                            work_package_id="wp_other-tenant-1",
+                            document_sha256=DIGEST,
+                            document={},
+                            registered_by=harness.users["outsider"],
+                            **RUNTIME_TASK_NON_EXECUTING_STATES,
+                        ),
+                    ]
+                )
+                await session.commit()
+                other_id = project.id
+
+            original = event_document(event_type="control.run.opened", sequence=0)
+            assert (await submit_event(harness, original)).status_code == 201
+            other_path = f"/api/v1/projects/{other_id}/control-events"
+            harness.as_user("outsider")
+            other_event = event_document(
+                event_type="control.run.opened",
+                sequence=0,
+                runtime_task_id="urt_other-tenant-42",
+            )
+            created = await harness.client.post(other_path, json={"event": other_event})
+            assert created.status_code == 201, created.text
+            for project_id, own_event in (
+                (other_id, other_event),
+                (harness.project_id, original),
+            ):
+                harness.as_user("outsider" if project_id == other_id else "owner")
+                base = f"/api/v1/projects/{project_id}/control-events"
+                replay = await harness.client.get(f"{base}/runs/{RUN_ID}/replay")
+                assert replay.status_code == 200
+                assert [event["event_id"] for event in replay.json()["events"]] == [
+                    own_event["event_id"]
+                ]
+                board = await harness.client.get(f"{base}/board")
+                assert board.status_code == 200
+                assert board.json()["total_persisted_snapshots"] == 1
+
+            harness.as_user("outsider")
+            original_base = f"/api/v1/projects/{harness.project_id}/control-events"
+            for path in (f"{original_base}/board", f"{original_base}/runs/{RUN_ID}/replay"):
+                response = await harness.client.get(path)
+                assert response.status_code == 404
+                assert response.json()["detail"] == "project_not_found"
+            denied = await harness.client.post(original_base, json={"event": original})
+            assert denied.status_code == 404
+            assert denied.json()["detail"] == "project_not_found"
+
+            harness.as_user("viewer")
+            replay_path = f"{original_base}/runs/{RUN_ID}/replay"
+            before = await harness.client.get(replay_path)
+            assert before.status_code == 200
+            cursor = before.json()["next_cursor"]["after_sequence"]
+            async with harness.factory() as session:
+                membership = await session.scalar(
+                    select(ProjectMembership).where(
+                        ProjectMembership.project_id == harness.project_id,
+                        ProjectMembership.user_id == harness.users["viewer"],
+                    )
+                )
+                assert membership is not None
+                await session.delete(membership)
+                await session.commit()
+            revoked = await harness.client.get(replay_path, params={"after_sequence": cursor})
+            assert revoked.status_code == 404
+            assert revoked.json()["detail"] == "project_not_found"
+            assert await ledger_counts(harness) == (2, 2, 2, 2)
+
+    asyncio.run(scenario())
+
+
 def test_local_control_event_transaction_failure_rolls_back_every_staged_row(monkeypatch) -> None:
     async def reject_snapshot(*_args, **_kwargs):
         # Simulate a database write failure after the handler staged the event and
