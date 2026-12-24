@@ -23,3 +23,5 @@ Git is authoritative for revisions. Historical evidence appears in the tracker.
   identity and service relationships remain unverified.
 - Batch 11: prepared unapproved worker lifecycle, fencing and evidence proposal;
   no worker runtime or host test was created or run.
+- Batch 12: recorded owner-confirmed canonical templates and project-use scope;
+  redistribution remains unauthorized, target deployment separately gated.

@@ -15,9 +15,11 @@
   necessary scope, rollback and authorization. No Docker is required.
 - Treat local model and all external inputs as untrusted. No cloud fallback or source
   disclosure without project policy; preserve RBAC, isolation, audit and fail-closed.
-- `resource/07-kanbo` and `resource/134-lamplark` are local third-party material.
-  Do not commit, distribute, modify, or integrate their source/assets until provenance,
-  license scope and owner authorization are confirmed. Do not run their worker scripts.
+- Owner confirmed `resource/07-kanbo` and `resource/134-lamplark` as canonical and
+  authorized inspection, modification, build and deployment for this project; source
+  and asset redistribution was not authorized. Do not commit or distribute them.
+  Preserve applicable license obligations and require separate target-specific
+  approval, rollback and safety gates before actual deployment. Do not run worker scripts.
 - The 3D office's scripted state is not real AI execution. Mark unknown/stale/offline
   honestly, and never infer worker activity from metadata or visual animation.
 - Protect secrets and customer data; avoid printing environment values, tokens,

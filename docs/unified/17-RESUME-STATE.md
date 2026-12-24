@@ -13,8 +13,8 @@ Canonical plan is `01-MASTER-PLAN.md`; do not restart Phase 0 without reason.
 
 ## Current checkpoint
 
-- Phase 0 remains BLOCKED: target identity/DB/ingress scope, template provenance and
-  rights are unconfirmed. Scoped audit and gap analysis exist; not a full audit.
+- Phase 0 remains BLOCKED: target identity/DB/ingress scope and independent license
+  verification remain open. Scoped audit and gap analysis exist; not a full audit.
 - Phase 1 architecture and integration acceptance are proposals, not accepted ADRs.
 - Batch 9 prepares the task-authority decision in `04-AUTHORITY-DECISION.md`;
   the options, cutover and recovery gates are unapproved and not executed.
@@ -31,8 +31,10 @@ Canonical plan is `01-MASTER-PLAN.md`; do not restart Phase 0 without reason.
   local control metadata; this is not PostgreSQL or unified target acceptance.
 - Batch 8 adds simulated cross-tenant run-ID isolation and membership-removal
   replay checks; authentication is overridden, not a real IdP revocation test.
-- Local templates are excluded and must not be copied, modified or published without
-  confirmed rights. Lamplark simulation is not actual worker activity.
+- Owner reports both local templates are canonical and authorizes inspection,
+  modification, build and deployment for this project; source/assets redistribution
+  is not authorized. Preserve license obligations and separately approve actual target
+  deployment. Lamplark simulation is not actual worker activity.
 - Node/npm not found in PATH during prior checks; no frontend build proof. Existing
   cloudflared is active, ownership and configuration unknown; do not modify services.
 - Prior audit checks and blockers are in tracker; check live facts afresh.
@@ -42,8 +44,8 @@ Canonical plan is `01-MASTER-PLAN.md`; do not restart Phase 0 without reason.
 1. Revalidate Git and preserve unrelated changes; inspect task-specific files/tests.
 2. Continue tests or analysis that do not depend on real data, template rights or
    deployment decisions. Use at most five bounded tasks and update tracker/changelog.
-3. Obtain owner confirmation of template rights and authorized redacted target
-   inventory, and choose IdP/session, data authority, retention and worker sandbox
+3. Verify license obligations and target identity/configuration scope, and choose
+   IdP/session, data authority, retention and worker sandbox
    before integration or execution that depends on them.
 4. Require target-specific backup/rollback and approval for deployment/migration;
    never treat commit/push authorization as deployment authorization.

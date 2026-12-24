@@ -130,10 +130,26 @@ Ollama advisory. Independent QA/security review remains pending; no release clai
 - Architecture/security review is self-review; actual concurrency, sandbox, IdP,
   termination, independent review and end-to-end evidence remain NOT_RUN.
 
+## Batch 12 — template authorization and initial source inventory
+
+- Owner reports both local Kanbo/Lamplark trees are canonical and authorizes
+  inspection, modification, build and deployment for this project; redistribution
+  of source/assets was explicitly not granted. This is an owner assertion, not an
+  independent license/provenance review or actual target deployment approval.
+- Inspected manifests, project instructions and route/module names only. Kanbo has
+  separate task and worker-related routes; Lamplark instructions describe a scripted
+  simulation. No template source or assets were copied, changed, staged or published.
+- Node/npm unavailable in PATH and office dependencies absent; no frontend build,
+  integration or worker was run. Git excludes resource trees via local `.git/info/exclude`;
+  this is local only, not a portable repository protection. Explicitly stage safe files.
+- Shared identity/task authority, target identity and execution sandbox remain open;
+  no source edit or deployment should bypass those gates. QA/security self-review only.
+
 ## Blockers / decisions
 
-- Confirm canonical Kanbo and Lamplark provenance and permission for modification,
-  deployment and redistribution separately; do not publish their source/assets.
+- Owner confirms canonical source and project use rights for inspection/modification/
+  build/deployment; independently verify applicable license obligations. Redistribution
+  is not authorized; do not publish source/assets. Target deployment needs separate approval.
 - Select identity provider/session, tenant/project policy, local-model data policy,
   retention and isolated worker sandbox before implementing those trust boundaries.
 - Node/npm absent in PATH and root dependencies absent; frontend test/build not run.

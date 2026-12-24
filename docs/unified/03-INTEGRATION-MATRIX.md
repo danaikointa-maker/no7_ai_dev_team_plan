@@ -16,7 +16,7 @@ denominator for a readiness percentage. See [architecture](02-ARCHITECTURE.md).
 | AGT-02 | Pause/resume/stop/retry are project-authorized, durable, bounded and auditable | denied actor, duplicate command, lease expiry and worker restart | worker/control command runtime not implemented; NOT_RUN |
 | AI-01 | Advisory is denied for inaccessible project, disabled mode, invalid input or failed audit | isolated API tests; never log prompt/response | focused tests exist; real IdP/DB target NOT_RUN |
 | AI-02 | Model data handling, retention, network boundary and global load limits meet policy | approved policy review plus isolated multi-process/load tests | policy and distributed controls unresolved; NOT_RUN |
-| SEC-01 | No template source/assets published before confirmed rights | provenance/license review and explicit scoped staging | local resource ignored; rights not confirmed |
+| SEC-01 | No template source/assets published without redistribution rights | provenance/license review and explicit scoped staging | owner confirms project-use rights, not redistribution; local-only ignore; independent review pending |
 | OPS-01 | Approved native staging can be backed up and restored without data loss | isolated restore drill and operator review | real target backup/restore NOT_RUN |
 | QA-01 | Test, review and approval gate precedes a completed work claim | synthetic end-to-end execution with recorded artifacts | actual worker/E2E and independent QA NOT_RUN |
 
@@ -24,5 +24,7 @@ denominator for a readiness percentage. See [architecture](02-ARCHITECTURE.md).
 
 Identity and authoritative data contracts precede task UI integration; verified
 worker state and event delivery precede live 3D mapping. No rollout, migration,
-template modification, extra database, real-data access or deployment follows from
-this matrix. Keep evidence and blockers in [14-PROGRESS-TRACKER.md](14-PROGRESS-TRACKER.md).
+extra database, real-data access or target deployment follows from this matrix.
+Owner has authorized project-use template modification/build, not redistribution;
+actual target deployment requires separate approval. Keep evidence and blockers in
+[14-PROGRESS-TRACKER.md](14-PROGRESS-TRACKER.md).
