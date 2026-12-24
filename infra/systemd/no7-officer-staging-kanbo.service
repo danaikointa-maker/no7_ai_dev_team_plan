@@ -1,0 +1,26 @@
+[Unit]
+Description=No7 AI Officer Team staging Kanbo primary shell
+After=network-online.target
+Wants=network-online.target
+ConditionPathExists=/opt/no7-officer-stage/current/resource/07-kanbo/package.json
+
+[Service]
+Type=simple
+User=no7staging
+Group=no7staging
+WorkingDirectory=/opt/no7-officer-stage/current/resource/07-kanbo
+Environment=NODE_ENV=production
+Environment=HOSTNAME=127.0.0.1
+Environment=PORT=3100
+ExecStart=/usr/bin/env npm run start -- --hostname 127.0.0.1 --port 3100
+Restart=on-failure
+RestartSec=5
+TimeoutStartSec=60
+TimeoutStopSec=30
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+
+[Install]
+WantedBy=no7-officer-staging.target

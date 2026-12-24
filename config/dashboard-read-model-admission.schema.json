@@ -1,0 +1,262 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://no7.local/contracts/dashboard-read-model-admission/1.0",
+  "title": "No7 Persisted Dashboard Read-Model Admission v1",
+  "description": "A blocked-only design record for any dashboard surface beyond the P5.1/P5.2 persisted checkpoint page. It cannot select an authoritative source, expose data, register an endpoint, create a materialization, poll, subscribe, infer lifecycle or live progress, invoke a worker, or dispatch externally.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "dashboard_read_model_admission_id",
+    "mode",
+    "admission_state",
+    "p5_binding",
+    "surface_admission_matrix",
+    "query_and_freshness_plan",
+    "rbac_and_refusal_plan",
+    "privacy_boundary",
+    "evidence_plan",
+    "owner_authorization_gate",
+    "implementation_constraints",
+    "admission_sha256"
+  ],
+  "properties": {
+    "schema_version": { "const": "1.0" },
+    "dashboard_read_model_admission_id": {
+      "type": "string",
+      "pattern": "^drma_[a-z0-9][a-z0-9_-]{2,61}$"
+    },
+    "mode": { "const": "dashboard_read_model_admission_design_only" },
+    "admission_state": {
+      "const": "blocked_pending_authoritative_source_rbac_privacy_and_owner_evidence"
+    },
+    "p5_binding": { "$ref": "#/$defs/p5_binding" },
+    "surface_admission_matrix": {
+      "type": "array",
+      "minItems": 6,
+      "maxItems": 6,
+      "items": { "$ref": "#/$defs/surface_admission" }
+    },
+    "query_and_freshness_plan": { "$ref": "#/$defs/query_and_freshness_plan" },
+    "rbac_and_refusal_plan": { "$ref": "#/$defs/rbac_and_refusal_plan" },
+    "privacy_boundary": { "$ref": "#/$defs/privacy_boundary" },
+    "evidence_plan": { "$ref": "#/$defs/evidence_plan" },
+    "owner_authorization_gate": { "$ref": "#/$defs/owner_authorization_gate" },
+    "implementation_constraints": { "$ref": "#/$defs/implementation_constraints" },
+    "admission_sha256": { "$ref": "#/$defs/sha256" }
+  },
+  "$defs": {
+    "opaque_ref": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128,
+      "pattern": "^[A-Za-z0-9._:-]+$"
+    },
+    "sha256": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{64}$"
+    },
+    "p5_binding": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "board_state",
+        "source_state",
+        "project_scope",
+        "transport_state",
+        "websocket_state",
+        "live_progress_state",
+        "p4_2_p4_3_design_data_state"
+      ],
+      "properties": {
+        "board_state": { "const": "persisted_local_control_metadata_only" },
+        "source_state": { "const": "local_control_run_snapshots" },
+        "project_scope": { "const": "one_project_per_request" },
+        "transport_state": { "const": "http_read_only" },
+        "websocket_state": { "const": "not_available" },
+        "live_progress_state": { "const": "not_available" },
+        "p4_2_p4_3_design_data_state": {
+          "const": "not_authoritative_for_dashboard_data"
+        }
+      }
+    },
+    "surface_admission": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "surface_id",
+        "admission_state",
+        "authoritative_source_state",
+        "scope_rbac_contract_state",
+        "safe_projection_contract_state",
+        "refusal_contract_state",
+        "implementation_state"
+      ],
+      "properties": {
+        "surface_id": {
+          "enum": [
+            "campus_or_tenant_aggregate",
+            "task_or_worker_inspector",
+            "activity_or_log_timeline",
+            "remote_search_or_alerts",
+            "roles_or_assignment_view",
+            "approval_console"
+          ]
+        },
+        "admission_state": { "const": "blocked_pending_authoritative_contract" },
+        "authoritative_source_state": { "const": "not_selected" },
+        "scope_rbac_contract_state": { "const": "not_selected" },
+        "safe_projection_contract_state": { "const": "not_selected" },
+        "refusal_contract_state": { "const": "not_selected" },
+        "implementation_state": { "const": "not_implemented" }
+      }
+    },
+    "query_and_freshness_plan": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "server_filter_contract_state",
+        "ordering_contract_state",
+        "freshness_contract_state",
+        "empty_result_semantics_state",
+        "pagination_or_cursor_contract_state",
+        "live_state"
+      ],
+      "properties": {
+        "server_filter_contract_state": { "const": "not_selected" },
+        "ordering_contract_state": { "const": "not_selected" },
+        "freshness_contract_state": { "const": "not_selected" },
+        "empty_result_semantics_state": { "const": "not_selected" },
+        "pagination_or_cursor_contract_state": { "const": "not_selected" },
+        "live_state": { "const": "not_available" }
+      }
+    },
+    "rbac_and_refusal_plan": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "existing_project_rbac_reuse_requirement",
+        "aggregate_scope_rbac_contract_state",
+        "non_disclosure_requirement",
+        "authorization_state",
+        "read_mutation_state"
+      ],
+      "properties": {
+        "existing_project_rbac_reuse_requirement": {
+          "const": "required_when_project_scoped"
+        },
+        "aggregate_scope_rbac_contract_state": { "const": "not_selected" },
+        "non_disclosure_requirement": { "const": "deny_without_disclosure" },
+        "authorization_state": { "const": "not_authorized" },
+        "read_mutation_state": { "const": "no_mutation" }
+      }
+    },
+    "privacy_boundary": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "safe_projection_contract_state",
+        "raw_event_payload_state",
+        "actor_identity_and_approval_outcome_state",
+        "opaque_document_source_artifact_command_credential_state",
+        "worker_log_identity_test_state",
+        "cross_project_payload_state",
+        "privacy_filter_implementation_state"
+      ],
+      "properties": {
+        "safe_projection_contract_state": { "const": "not_selected" },
+        "raw_event_payload_state": { "const": "excluded" },
+        "actor_identity_and_approval_outcome_state": { "const": "excluded" },
+        "opaque_document_source_artifact_command_credential_state": {
+          "const": "excluded"
+        },
+        "worker_log_identity_test_state": { "const": "excluded" },
+        "cross_project_payload_state": { "const": "excluded" },
+        "privacy_filter_implementation_state": { "const": "not_implemented" }
+      }
+    },
+    "evidence_plan": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["collection_state", "evidence_slots"],
+      "properties": {
+        "collection_state": { "const": "not_collected" },
+        "evidence_slots": {
+          "type": "array",
+          "minItems": 5,
+          "maxItems": 5,
+          "items": { "$ref": "#/$defs/evidence_slot" }
+        }
+      }
+    },
+    "evidence_slot": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["slot_id", "slot_ref", "collection_mode", "collection_state"],
+      "properties": {
+        "slot_id": {
+          "enum": [
+            "authoritative_persisted_source_and_materialization",
+            "scope_rbac_and_non_disclosure_refusal",
+            "safe_projection_and_privacy_refusal",
+            "query_order_freshness_empty_semantics",
+            "owner_product_browser_accessibility_review"
+          ]
+        },
+        "slot_ref": { "$ref": "#/$defs/opaque_ref" },
+        "collection_mode": {
+          "enum": [
+            "owner_manual_policy_review",
+            "owner_manual_browser_accessibility_review"
+          ]
+        },
+        "collection_state": { "const": "not_collected" }
+      }
+    },
+    "owner_authorization_gate": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["approval_state", "eligible_roles", "approval_slot_ref", "approval_scope"],
+      "properties": {
+        "approval_state": { "const": "not_recorded" },
+        "eligible_roles": {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 2,
+          "uniqueItems": true,
+          "items": { "enum": ["admin", "owner"] }
+        },
+        "approval_slot_ref": { "$ref": "#/$defs/opaque_ref" },
+        "approval_scope": {
+          "const": "one_dashboard_extension_contract_one_persisted_authoritative_source"
+        }
+      }
+    },
+    "implementation_constraints": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "route_registration_state",
+        "database_migration_state",
+        "read_model_materialization_state",
+        "polling_subscription_state",
+        "websocket_state",
+        "live_progress_state",
+        "worker_runtime_state",
+        "source_model_shell_test_state",
+        "external_dispatch_state"
+      ],
+      "properties": {
+        "route_registration_state": { "const": "not_registered" },
+        "database_migration_state": { "const": "not_created" },
+        "read_model_materialization_state": { "const": "not_created" },
+        "polling_subscription_state": { "const": "not_created" },
+        "websocket_state": { "const": "not_available" },
+        "live_progress_state": { "const": "not_available" },
+        "worker_runtime_state": { "const": "disabled" },
+        "source_model_shell_test_state": { "const": "disabled" },
+        "external_dispatch_state": { "const": "disabled" }
+      }
+    }
+  }
+}

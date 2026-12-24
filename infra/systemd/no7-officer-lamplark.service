@@ -1,0 +1,27 @@
+[Unit]
+Description=No7 AI Officer Team Lamplark virtual office
+After=network-online.target
+Wants=network-online.target
+ConditionPathExists=/opt/no7-officer/current/resource/134-lamplark/package.json
+
+[Service]
+Type=simple
+User=no7officer
+Group=no7officer
+WorkingDirectory=/opt/no7-officer/current/resource/134-lamplark
+Environment=NODE_ENV=production
+Environment=HOSTNAME=127.0.0.1
+Environment=PORT=3001
+Environment=NEXT_PUBLIC_NO7_API_BASE=/api
+ExecStart=/usr/bin/env npm run start -- --hostname 127.0.0.1 --port 3001
+Restart=on-failure
+RestartSec=5
+TimeoutStartSec=60
+TimeoutStopSec=30
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+
+[Install]
+WantedBy=no7-officer.target

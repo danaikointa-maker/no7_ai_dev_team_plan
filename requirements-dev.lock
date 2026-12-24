@@ -157,7 +157,7 @@ uri-template==1.3.0
     # via jsonschema
 uvicorn[standard]==0.54.0
     # via no7-ai-dev-team (pyproject.toml)
-uvloop==0.23.0
+uvloop==0.23.0; sys_platform != "win32"
     # via uvicorn
 watchfiles==1.3.0
     # via uvicorn

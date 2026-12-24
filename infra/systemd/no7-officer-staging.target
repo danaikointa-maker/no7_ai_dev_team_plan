@@ -1,0 +1,7 @@
+[Unit]
+Description=No7 AI Officer Team staging application stack
+Wants=no7-officer-staging-api.service no7-officer-staging-kanbo.service no7-officer-staging-lamplark.service no7-officer-staging-gateway.service
+After=network-online.target
+
+[Install]
+WantedBy=multi-user.target

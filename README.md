@@ -1,8 +1,10 @@
-# No7 AI Dev Team V2 — Implementation Package
+# No7 AI Officer Team — Implementation Package
+
+ชื่อผลิตภัณฑ์ที่ใช้สื่อสารคือ **No7 AI Officer Team**; ชื่อ package/repository `no7-ai-dev-team` และเอกสารประวัติศาสตร์ที่ใช้คำว่า “No7 AI Dev Team V2” ยังเป็น legacy technical identifiers จนกว่าจะมีแผนย้ายชื่อแยกต่างหาก.
 
 ชุดโครงสร้างและโค้ดตั้งต้นสำหรับ **VS Code + AI Coding Agents** เพื่อสร้าง "ทีมพัฒนาซอฟต์แวร์ AI" แบบหลายโปรเจกต์
-วันนี้โปรเจกต์นี้มี **registry ของ tenant/project, RBAC/OIDC แบบ fail-closed, audit log, แดชบอร์ดผู้ดูแล, failure limiter ที่ใช้ Redis ได้ และ `/metrics`** ที่รันและทดสอบได้จริงในเครื่อง
-แต่ยัง **ไม่ใช่** ระบบที่ติดตั้งเสร็จแล้ว: ยังไม่มี worker/orchestration, ยังไม่มีหน้า login และยังไม่ได้ยืนยัน Compose บนเครื่องเป้าหมาย
+วันนี้โปรเจกต์นี้มี **registry ของ tenant/project, RBAC/OIDC แบบ fail-closed, audit log, แดชบอร์ดผู้ดูแล, failure limiter ที่ใช้ Redis ได้, `/metrics`, Unified Work planning/reconciliation/Kanbo command-proposal/QA-QC/execution-delivery-readiness/host-acceptance-preparation/gateway-acceptance-preparation contracts แบบ read-only/proposal-only/blocked-only, ตัวตรวจ static runtime/route binding แบบ read-only, projection dependency topology แบบ proposal-only, declared agent capability registry แบบ deny-by-default, static schedule/capacity/budget preview แบบไม่ enqueue, immutable runtime-task control registry แบบไม่ enqueue, review-only task-control transition model, RBAC-scoped deterministic planner/reviewer metadata adapter ที่ไม่ invoke model หรือ authorize runtime, time-bounded human risky-action approval registry ที่ไม่ authorize runtime และ local metadata registry สำหรับ intake/plan/approval/evidence/QC** ที่รันและทดสอบได้จริงในเครื่อง
+แต่ยัง **ไม่ใช่** ระบบที่ติดตั้งเสร็จแล้ว: ยังไม่มี worker/orchestration runtime, ยังไม่มีหน้า login และยังไม่ได้ยืนยัน native Windows gateway, Cloudflare Access หรือ VM100 deployment จริง
 
 > ทุกอย่างที่ไฟล์นี้อ้างว่าทำแล้ว ตรวจสอบได้ด้วยคำสั่งในหัวข้อ [การทดสอบและ CI](#12-การทดสอบและ-ci)
 > รายการในหัวข้อ [ข้อจำกัดที่ยังไม่ปิด](#16-ข้อจำกัดที่ยังไม่ปิด-do-not-claim) คือสิ่งที่ **ยังไม่ได้ทำ** — กรุณาอย่าถือว่ามี
@@ -48,8 +50,8 @@ PYTHONPATH=apps/api .venv/bin/python scripts/smoke_check.py \
   --check-dashboard --dashboard-url http://127.0.0.1:5173
 
 # 4) ทดสอบ
-.venv/bin/python -m pytest -q                    # 363 tests, 6 skipped without Redis/PostgreSQL
-npm run dashboard:test                           # 51 tests
+.venv/bin/python -m pytest -q                    # 549 tests; native lifecycle check requires PowerShell 7
+npm run dashboard:test                           # 60 tests
 ```
 
 ยังไม่มีฐานข้อมูลในโหมดนี้: `/health/ready` จะ `503` และเส้นทางที่ต้องยืนยันตัวตนจะตอบ `503 database_not_configured`
@@ -60,9 +62,9 @@ npm run dashboard:test                           # 51 tests
 | คำถาม | คำตอบสั้น ๆ |
 | --- | --- |
 | นี่คืออะไร | ฐานราก (foundation) ของแพลตฟอร์มจัดการหลายโปรเจกต์ + ทีม AI: identity, tenant/workspace, project registry, สิทธิ์, audit, dashboard, limiter, metrics และเครื่องมือ operator |
-| สถานะ | Phase 1 foundation เสร็จ + Phase 2 ส่วน registry/RBAC/OIDC/audit เสร็จและทดสอบในเครื่อง (363 tests) |
-| ยังไม่มีอะไร | worker/orchestration, หน้า login/session, Compose ที่ยืนยันแล้วบน Proxmox, TLS/reverse proxy, metrics backend, log shipping, RLS, retention |
-| รันที่ไหนได้ | Linux VM (แนะนำ); ทุกพอร์ตผูกกับ loopback เท่านั้น — **ห้ามเปิดสู่อินเทอร์เน็ต** |
+| สถานะ | Phase 1 foundation + Phase 2 registry/RBAC/OIDC/audit และ Batch U1–U17 Unified Work planning/reconciliation/command-proposal/QA-QC/execution-delivery-readiness/host-acceptance-preparation/gateway-acceptance-preparation contracts กับ static runtime/route binding verifier, proposal-only dependency topology projection, deny-by-default agent capability registry, static schedule/capacity/budget preview, immutable non-enqueued runtime-task controls, review-only task-control transition model, RBAC-scoped deterministic planner/reviewer metadata adapter ที่ไม่ invoke model/ไม่สร้าง plan หรือ decision, time-bounded human risky-action approval metadata/audit registry ที่ยังไม่ authorize runtime และ local metadata registry เสร็จและทดสอบในเครื่อง; Phase A signed Kanbo work-state projection boundary ถูกเพิ่มแบบปิดโดยค่าเริ่มต้น |
+| ยังไม่มีอะไร | worker/orchestration runtime, หน้า login/session, canonical Kanbo/Lamplark UI integration, native Caddy/Cloudflare ที่ติดตั้งและยืนยันจริง, VM100 deployment, metrics backend, log shipping, RLS, retention |
+| รันที่ไหนได้ | Native Windows local-only หรือ Linux/VM100; ทุกพอร์ตผูกกับ loopback และ public ingress อนุญาตเฉพาะ Cloudflare Tunnel หลัง acceptance — **ห้ามเปิด port ตรงสู่อินเทอร์เน็ต** |
 | ใครใช้ไฟล์นี้ | operator ที่ต้องดูแล stack, developer ที่จะทำ Phase ถัดไป, และเจ้าของระบบที่ต้องอนุมัติ ADR |
 | ภาษา | เอกสาร/คอมมิต/PR เป็นภาษาไทย; โค้ด ตัวแปร และชื่อฟังก์ชันเป็นภาษาอังกฤษ |
 
@@ -88,7 +90,7 @@ flowchart TB
         mw["middleware<br/>request_context · request_limits"]
         authn["auth<br/>RS256 + JWKS แบบ fail-closed"]
         policy["policy<br/>tenant / project RBAC"]
-        routers["routers<br/>tenants · projects · platform"]
+        routers["routers<br/>tenants · projects · platform · unified-work registry · runtime-task controls"]
         audit["audit<br/>ทุก mutation + request_id"]
         limiter["rate_limit<br/>Redis หรือ in-process"]
         metrics["metrics<br/>bounded labels"]
@@ -99,7 +101,7 @@ flowchart TB
     end
 
     subgraph data["ข้อมูล"]
-        pg[("PostgreSQL 16<br/>6 ตาราง · Alembic")]
+        pg[("PostgreSQL 16<br/>13 ตาราง · Alembic")]
         redis[("Redis 7<br/>readiness · auth-failure window")]
     end
 
@@ -209,15 +211,42 @@ apps/api/                 FastAPI service
   no7_api/metrics.py        counter ขนาดเล็กสำหรับ /metrics (label จากชุดค่าคงที่เท่านั้น)
   no7_api/request_limits.py เพดานขนาด body/header
   no7_api/redaction.py      ล้างข้อมูลอ่อนไหว + attach_request_id
+  no7_api/cross_project.py  signed Kanbo projection-only receiver + link/RBAC/read model
+  no7_api/local_control_events.py  P4.1 local-only durable control-event ledger, cursor/snapshot/replay (no WebSocket or runtime)
+  no7_api/local_control_stream_transport_design.py  P4.2 blocked-only stream transport contract validator (no route, connection, credential/session, or runtime)
+  no7_api/local_control_stream_verification_design.py  P4.3 blocked-only replay/reconnect/privacy/load verification-design validator (no fixture runner, socket, load, or runtime)
+  no7_api/dashboard_read_model_admission.py  P5 blocked-only read-model extension admission validator (no source selection, route, materialization, live state, or runtime)
+  no7_api/dashboard_demo_e2e_admission.py  P5.3 blocked-only demo/E2E pilot admission validator (no model/pilot/demo/UI/runner/browser or live state)
+  no7_api/virtual_office_scene_architecture_admission.py  P6.1 blocked-only scene/source/asset admission validator (no source import, dependency, scene/asset/UI/build/browser)
+  no7_api/virtual_office_projection_admission.py  P6.2 blocked-only office-projection admission validator (no state/mapping/scene/asset/UI/browser or live state)
+  no7_api/unified_work_registry.py  local immutable registry for validated intake/plan/evidence/QC metadata
+  no7_api/unified_work_runtime_tasks.py  immutable non-enqueued control records bound to approved plan packages
+  no7_api/unified_work_task_control.py  pure review-only transition model for future task controls
+  no7_api/unified_work_planner_reviewer.py  deterministic metadata projection; no model invocation or decision
+  no7_api/unified_work_planner_reviews.py  RBAC-scoped GET adapter over one immutable stored plan
+  no7_api/unified_work_risky_action_approvals.py  time-bounded human decision metadata; never runtime authorization
   tests/                    pytest (SQLite async + PostgreSQL migration test)
 apps/dashboard/           React + Vite
-  src/App.tsx               สามแผง: readiness, operator registry, projects
+  src/App.tsx               แผง readiness, operator registry, projects และ P5.1/P5.2 persisted checkpoints (ไม่ใช่ live task board)
   src/operator.ts           helper บริสุทธิ์ที่ทดสอบได้ (header, error code, query, request id, identity)
-  src/operator.test.ts      node --test (51 tests: operator, metrics, audit, paging)
+  src/localControlBoard.ts  P5.1 strict parser/path + P5.2 local page/filter/language helpers สำหรับ P4.1 checkpoint page (no worker/live state)
+  src/*.test.ts             node --test (operator, metrics, audit, paging, persisted-board helpers)
 infra/compose.yaml        dev topology: postgres, redis, migrate, api, dashboard (loopback เท่านั้น)
-infra/migrations/         Alembic (head 20261110_06_optional_audit_actor)
+infra/migrations/         Alembic (head 20261202_11_local_control_events)
 config/team.example.yaml  ตัวอย่าง team config (validator ทดสอบได้, ยังไม่ใช่ runtime config จริง)
-scripts/                  dev.sh, smoke_check.py, provision_user.py, onboard_project.py, db_maintenance.py
+config/cross-project-event-envelope.schema.json  signed Phase A cross-project event contract (แยกจาก worker-event-v1)
+config/local-control-event-envelope.schema.json  P4.1 human-authenticated local control-event contract (ไม่ใช่ worker หรือ Kanbo transport)
+config/local-control-stream-transport-design.schema.json  P4.2 blocked-only future `/ws` design contract; ไม่มี route/connection/credential/session/origin configuration
+config/local-control-stream-verification-design.schema.json  P4.3 blocked-only replay/reconnect/order/privacy/load verification design; ไม่มี fixture runner/socket/load/host measurement
+config/dashboard-read-model-admission.schema.json  P5 blocked-only read-model extension admission; ไม่มี selected source/RBAC/privacy policy, route, materialization, or live state
+config/dashboard-demo-e2e-admission.schema.json  P5.3 blocked-only demo/E2E pilot admission; ไม่มี selected model/pilot, demo/UI/fixture, browser runner, or live state
+config/virtual-office-scene-architecture-admission.schema.json  P6.1 blocked-only scene/source/asset admission; ไม่มี selected source/license/asset, dependency, scene/layout/UI/build/browser
+config/virtual-office-projection-admission.schema.json  P6.2 blocked-only office-projection admission; ไม่มี selected worker/task state, mapping, scene/asset/UI, browser, or live state
+config/unified-work-runtime-task.schema.json  exact U14 non-enqueued task-control contract for an approved plan package
+config/runtime.example.json + runtime.schema.json  central native Windows/VM100 gateway contract (default local-only, no secrets)
+config/network-status.schema.json  measured-status contract for the future authorized Kanbo Network/Cloudflare UI
+config/release-manifest.schema.json  non-secret reviewed-release evidence required before VM100 deploy/rollback
+scripts/                  Python operator tools + fail-closed Windows lifecycle and VM100 deployment scaffolding (not executed on target hosts)
 docs/                     รายงาน Phase, ADR, runbook, security notes, backlog, คู่มือ bring-up
 prompts/                  prompt ชุด orchestrator/phase สำหรับ AI agent
 examples/                 ตัวอย่าง event/team config
@@ -232,18 +261,43 @@ erDiagram
     users ||--o{ tenant_memberships : "เป็นสมาชิกโดยมี role"
     users ||--o{ project_memberships : "ได้สิทธิ์ระดับโปรเจกต์"
     users ||--o{ audit_logs : "เป็นผู้กระทำ"
+    users ||--o{ unified_work_records : "ผู้บันทึก metadata"
+    users ||--o{ unified_work_runtime_tasks : "ผู้ลงทะเบียน task control"
+    users ||--o{ unified_work_risky_action_approvals : "ผู้ขอ/ผู้ตัดสินใจ"
+    users ||--o{ local_control_events : "ผู้บันทึก control event"
     tenants ||--o{ tenant_memberships : "มีสมาชิก"
     tenants ||--o{ projects : "มีโปรเจกต์"
     tenant_memberships ||--o{ project_memberships : "เป็นเงื่อนไขบังคับ"
     projects ||--o{ project_memberships : "มีสมาชิก"
     tenants ||--o{ audit_logs : "ขอบเขตของ audit"
+    tenants ||--o{ unified_work_records : "ขอบเขต metadata"
+    tenants ||--o{ unified_work_runtime_tasks : "ขอบเขต task control"
+    tenants ||--o{ unified_work_risky_action_approvals : "ขอบเขต approval"
+    tenants ||--o{ local_control_events : "ขอบเขต control event"
+    tenants ||--o{ local_control_run_cursors : "ขอบเขต cursor"
+    tenants ||--o{ local_control_run_snapshots : "ขอบเขต checkpoint"
     projects ||--o{ audit_logs : "ขอบเขตของ audit"
+    projects ||--o{ unified_work_records : "immutable unified work metadata"
+    projects ||--o{ unified_work_runtime_tasks : "non-enqueued task controls"
+    projects ||--o{ unified_work_risky_action_approvals : "metadata-only approvals"
+    projects ||--o{ local_control_events : "durable local control history"
+    projects ||--o{ local_control_run_cursors : "per-run sequence guards"
+    projects ||--o{ local_control_run_snapshots : "bounded latest checkpoints"
+    unified_work_runtime_tasks ||--o{ unified_work_risky_action_approvals : "bound future action scope"
+    unified_work_runtime_tasks ||--o{ local_control_events : "bound local control stream"
+    local_control_events ||--o{ local_control_run_cursors : "anchors accepted sequence"
+    local_control_events ||--o{ local_control_run_snapshots : "anchors latest checkpoint"
+    projects ||--o{ kanbo_project_links : "allow-list work-state projection"
+    kanbo_project_links ||--o{ cross_project_events : "รับ event แบบ idempotent"
+    kanbo_project_links ||--o{ cross_project_run_cursors : "guard sequence"
+    kanbo_project_links ||--o{ kanbo_project_projections : "latest metadata"
+    kanbo_project_links ||--o{ kanbo_task_projections : "safe task state"
 ```
 
 อ่านภาพที่ 4: `project_memberships` อ้างถึง `tenant_memberships` ที่ active ผ่าน FK ประกอบ —
 จึงเพิ่มคนเข้าโปรเจกต์ข้าม tenant ไม่ได้ และการถอดสมาชิก tenant จะถอดสิทธิ์โปรเจกต์ตามไปด้วย
 
-**ตาราง (6)**
+**ตาราง (17 หลัง migration head)**
 
 | ตาราง | เก็บอะไร | กติกาสำคัญ |
 | --- | --- | --- |
@@ -253,6 +307,17 @@ erDiagram
 | `projects` | โปรเจกต์ใน tenant | `status ∈ {registered, active, archived}`, `(tenant_id, id)` ไม่ซ้ำ |
 | `project_memberships` | user ↔ project | `role ∈ {owner, developer, reviewer, viewer}`, FK ประกอบบังคับให้ user ต้องเป็นสมาชิก tenant เดียวกัน |
 | `audit_logs` | ประวัติการเปลี่ยนแปลง | index ตาม tenant/project + เวลา + id, `details` ผ่าน `sanitize_audit_details` |
+| `unified_work_records` | intake/plan/evidence/QC metadata ที่ผ่าน contract validator | immutable ต่อ `(tenant, project, contract_type, record_key)`, เก็บ document digest/actor/time และไม่ใช่ job, source หรือ artifact store |
+| `unified_work_runtime_tasks` | control record คงที่ของ package ใน approved plan | unique ต่อ `(tenant, project, plan, package)`, ทุก state เป็น `registered_not_enqueued`/`not_admitted`/disabled; ไม่ใช่ queue, assignment หรือ worker job |
+| `unified_work_risky_action_approvals` | request/decision metadata ที่มีอายุจำกัดของ future risky action | ผูกกับ U14 runtime task, request key ไม่ซ้ำใน project, decision ต้องเป็น human คนละคนกับ requester และ expiry เป็น derived state; แม้ `approved` ก็ยังไม่ authorize queue/worker/source/shell/dispatch |
+| `local_control_events` | immutable P4.1 human-authenticated `control.*` metadata history | `event_id` เป็น global idempotency key, canonical digest แยก retry จาก conflict, payload finite ไม่มี free text/source/command/agent/worker/test/dispatch data, และ `(tenant, project, run, sequence)` ไม่ซ้ำ |
+| `local_control_run_cursors` | contiguous sequence guard ต่อ local logical control run | หนึ่งแถวต่อ project/run, event แรกต้อง sequence 0/open และทุกแถวถัดไปต้อง `last + 1`; stream ปิดแล้วรับ event ใหม่ไม่ได้ |
+| `local_control_run_snapshots` | latest checkpoint metadata ต่อ local logical control run | หนึ่งแถวต่อ project/run, update พร้อม event/cursor/audit, hash projection fixed deny-by-default และไม่มี event body/executable state |
+| `kanbo_project_links` | allow-list ของ Kanbo workspace/project ต่อ No7 project | Owner/Super Admin เป็นผู้สร้าง; signed producer สร้าง mapping เองไม่ได้ |
+| `cross_project_events` | event ปลอดภัยที่รับจาก Kanbo | `event_id` เป็น idempotency key; เก็บเฉพาะ work-state ที่ allow-list |
+| `cross_project_run_cursors` | ลำดับ event ต่อ link/run | ปฏิเสธ sequence ที่เท่าหรือน้อยกว่า cursor |
+| `kanbo_project_projections` | metadata ล่าสุดของ projection | event เก่ากว่าไม่ทำให้ current state ย้อนกลับ |
+| `kanbo_task_projections` | task work-state สำหรับการแสดงผล | ไม่มี title/description/source/command/credential และ unique ต่อ link/task |
 
 **กติกาเชิงพฤติกรรมที่บังคับใช้แล้ว**
 - tenant ที่ `suspended` จะมองไม่เห็นสำหรับทุกคนยกเว้น super admin (เหมือนไม่มีอยู่) — แต่ super admin ยังเห็นจำนวน members/projects เพื่อตัดสินใจก่อน restore
@@ -260,6 +325,59 @@ erDiagram
 - project membership ต้องอ้างถึง tenant membership ที่ active (FK ประกอบ) จึงแตกกลุ่มข้าม tenant ไม่ได้
 - super admin เห็นทุกอย่างแต่ไม่ใช่สมาชิก — `role` ของโปรเจกต์จึงเป็น `null` ในกรณีนั้น (แดชบอร์ดแสดงว่า "tenant admin")
 - การอ่านรายการทั้งหมดมีขอบเขต: `limit` 1–200 (default 100) และ `offset` เสมอ
+- Unified Work registry เก็บเฉพาะ document metadata ที่ผ่าน validator; record เดิมแก้/ลบไม่ได้, retry
+  digest เดิมเป็น duplicate, และการเปลี่ยน proposal ต้องใช้ plan ID/version ใหม่พร้อม approval ใหม่
+- Runtime-task control เก็บได้เฉพาะ package ของ plan ที่บันทึกและ approved แล้ว โดย Owner/Admin/Super
+  Admin; record เป็น immutable/idempotent, ไม่มี PATCH/DELETE/enqueue/assign/execute route และทุก state
+  ยังไม่รับเข้าคิวหรือ worker
+- Planner/reviewer adapter รับได้เพียง `GET` ของ plan metadata ที่ immutable และอยู่ใน project scope ผ่าน
+  RBAC; ตรวจ digest อีกครั้งแล้วคืน dependency/gate/package projection ที่ไม่ echo opaque refs หรือ approval
+  data. ไม่ generate plan/review decision, ไม่ invoke model และไม่เปลี่ยน lifecycle/runtime/audit
+- Risky-action approval request ผูกกับ U14 task เดียวและมีอายุ 5–60 นาที; Owner/Admin/Super Admin ที่เป็น
+  คนละคนกับ requester เท่านั้นจึงบันทึก decision ได้. `approved` เป็นเพียง audited metadata: task persistence
+  ยัง `unchanged` และ queue/worker/source/shell/external dispatch ยัง not-created/disabled/not-granted
+- P4.1 local control-event ledger รับได้เฉพาะ manager ที่ยืนยันตัวตนแล้วและ bind กับ U14 task เดิม; `event_id`
+  เดิมพร้อม canonical digest เดิมเป็น duplicate แต่ ID ที่ใช้ต่าง envelope เป็น conflict. stream ต่อ `ucr_…`
+  เริ่ม `control.run.opened` ที่ sequence 0 และต้องเรียงติดกัน; event/cursor/latest checkpoint/audit commit
+  พร้อมกัน. reader เห็นเฉพาะ safe metadata/replay ที่ bounded, ไม่มี actor/source/command/agent/worker data และ
+  checkpoint ยังคง `not_authorized`/not-enqueued/disabled เสมอ. ไม่มี WebSocket, queue หรือ worker path
+- P4.2 เพิ่มเพียง contract validator ของ future local-control stream ที่ return ได้แค่
+  `blocked_pending_owner_and_transport_evidence`: credential/session และ exact-origin source ยัง
+  `not_selected`, evidence/Owner approval ยัง `not_collected`/`not_recorded`, revalidate project/run RBAC ทุก
+  connect/subscribe/reconnect เป็น requirement เท่านั้น, และ `/ws` ยังไม่ registered/รับ connection ไม่ได้;
+  ดู [`P4_LOCAL_CONTROL_STREAM_TRANSPORT_DESIGN.md`](docs/P4_LOCAL_CONTROL_STREAM_TRANSPORT_DESIGN.md)
+- P4.3 เพิ่มเพียง blocked verification-design matrix ที่ bind P4.1/P4.2 cursor/order/privacy boundary และ
+  return ได้แค่ `blocked_pending_service_authorization_and_acceptance_evidence`: scenario/evidence/measurement
+  ยัง `not_run`/`not_collected`, ไม่มี raw event/credential/origin/host/load profile, fixture runner/socket/load
+  generator ยังไม่ถูกสร้าง และ `/ws` ยังไม่มี route; ดู
+  [`P4_LOCAL_CONTROL_STREAM_VERIFICATION_DESIGN.md`](docs/P4_LOCAL_CONTROL_STREAM_VERIFICATION_DESIGN.md)
+- P5.1 เพิ่มเพียง `GET .../control-events/board` ที่ index `local_control_run_snapshots` ของ project เดียวแบบ
+  bounded/RBAC-scoped: response ยืนยันว่าเป็น persisted metadata และ `live_progress_state: not_available`.
+  P5.2 เพิ่มเฉพาะปุ่มหน้า 25 รายการด้วย `offset`, ตัวกรองใน browser ของ **หน้าที่ดาวน์โหลดแล้ว** และ fixture
+  ไทย/English + responsive/accessibility ของแผงนั้น; ไม่มี filter parameter ใหม่, polling หรือ request จากการกรอง.
+  ไม่มี worker/task execution, activity feed/log, approval decision, WebSocket หรือการอนุมานจาก P4.2/P4.3.
+  `dashboard-read-model-admission` เพิ่มเพียง blocked D contract ที่ตรึง campus/tenant aggregate, task/worker
+  inspector, activity/log timeline, remote search/alerts, roles/assignment และ approval console ไว้ที่
+  `not_selected`/`not_implemented` จนกว่าจะมี separate persisted authority/RBAC/privacy/refusal/query/evidence/
+  Owner/Admin contract; มันไม่เลือก source, ไม่เพิ่ม route/materialization/UI/poller/WebSocket/live state/runtime.
+  P5.3 `dashboard-demo-e2e-admission` เพิ่มเพียง blocked preparation: event/approval model, pilot,
+  demo label/copy และ workflow ยังไม่ selected; demo/UI/synthetic fixture/test data ยังไม่ถูกสร้าง, browser E2E
+  ยังไม่ run, live state ไม่ available และ demo-to-live substitution ถูกห้าม. ไม่มี runner/browser automation,
+  route หรือ external action. ดู [`P5_AUTHORITATIVE_DASHBOARD_READ_MODEL.md`](docs/P5_AUTHORITATIVE_DASHBOARD_READ_MODEL.md),
+  [`P5_DASHBOARD_READ_MODEL_ADMISSION.md`](docs/P5_DASHBOARD_READ_MODEL_ADMISSION.md) และ
+  [`P5_DASHBOARD_DEMO_E2E_ADMISSION.md`](docs/P5_DASHBOARD_DEMO_E2E_ADMISSION.md)
+- P6.1 `virtual-office-scene-architecture-admission` เพิ่มเพียง blocked preparation: `/office` ยังเป็น
+  contract-only/not accepted และ P6.2 ยัง blocked; canonical frontend source/provenance/revision/license,
+  asset/derivative permission, build/base-path/network policy, Phaser/scene/isometric/input architecture และ
+  Owner/Admin evidence ยังไม่ selected. ไม่มี source import/copy/patch, dependency/package change, frontend
+  build, scene/layout/asset/UI/route หรือ browser runtime. ดู
+  [`P6_VIRTUAL_OFFICE_SCENE_ARCHITECTURE_ADMISSION.md`](docs/P6_VIRTUAL_OFFICE_SCENE_ARCHITECTURE_ADMISSION.md)
+- P6.2 `virtual-office-projection-admission` เพิ่มเพียง blocked preparation: P4.1 local control data และ
+  P4.2/P4.3 designs ไม่ใช่ authoritative office state; persisted worker/task authority, ordered input/linkage,
+  safe visual projection, mapping, stale/unavailable/reduced-motion behavior, source/assets และ Owner/Admin
+  evidence ยังไม่ selected. ไม่มี reducer, Phaser scene, isometric layout, sprite/asset, UI, route, browser,
+  poller/subscription, WebSocket/live progress หรือ worker runtime; activity inference และ demo-to-live
+  substitution ถูกห้าม. ดู [`P6_VIRTUAL_OFFICE_PROJECTION_ADMISSION.md`](docs/P6_VIRTUAL_OFFICE_PROJECTION_ADMISSION.md)
 
 ## 6. API ที่มีจริง
 
@@ -273,7 +391,16 @@ erDiagram
 | Projects | `GET/POST /api/v1/projects`, `GET/PATCH /api/v1/projects/{id}`, `PATCH /api/v1/projects/{id}/status` | `?tenant_id=` สำหรับกรองในขอบเขตที่มองเห็น |
 | Project members | `GET/POST /api/v1/projects/{id}/members`, `PATCH/DELETE /api/v1/projects/{id}/members/{member_id}` | role 4 ระดับ |
 | Project audit | `GET /api/v1/projects/{id}/audit` | เหมือน tenant audit |
+| P4.1 local control events / P5.1 persisted board | `POST /api/v1/projects/{id}/control-events`, `GET /api/v1/projects/{id}/control-events/board`, `GET /api/v1/projects/{id}/control-events/runs/{run_id}/snapshot`, `GET /api/v1/projects/{id}/control-events/runs/{run_id}/replay` | Owner/Admin/Super Admin append bounded `control.*` metadata เท่านั้นโดย bind U14 task; event ID dedup + contiguous per-run sequence + one latest checkpoint/audit ใน transaction เดียว. reader ผ่าน project RBAC อ่าน snapshot/replay และ P5.1 `board` checkpoint page ผ่าน HTTP ที่ bounded ได้; board ใช้เฉพาะ persisted snapshot, บอก `live_progress_state: not_available`, ไม่มี WebSocket, queue, worker, source/model/shell/test access หรือ external dispatch |
+| Unified Work local registry | `GET/POST /api/v1/projects/{id}/unified-work/records`, `GET /api/v1/projects/{id}/unified-work/records/{record_id}` | รับเฉพาะ intake/plan/evidence/QC metadata ที่ validator เดิมผ่าน; scope tenant/project, immutable/idempotent, paginated read + audit; ไม่มี worker, source/artifact read, Kanbo mutation, GitHub, release หรือ delivery |
+| Unified Work planner/reviewer metadata | `GET /api/v1/projects/{id}/unified-work/planner-reviews/{plan_id}` | อ่านได้เฉพาะ plan U7 ที่อยู่ใน project scope ผ่าน RBAC, revalidate digest แล้วฉาย dependency/gate/package metadata ที่ bounded; ไม่มี body/write/audit write, plan generation, review decision, model/source/shell/test invocation หรือ lifecycle/runtime/external action |
+| Local advisory | `POST /api/v1/projects/{id}/unified-work/local-advice` | ปิดโดยปริยาย; project RBAC และยืนยันข้อมูล; แนบได้เฉพาะ structural plan metadata; audit คำขอก่อนเรียกโดยไม่เก็บข้อความ; ผลเป็น advisory ไม่ใช่คำสั่งหรือ approval ดูข้อจำกัด Compose, privacy และ single-process ใน `apps/api/no7_api/LOCAL_OLLAMA_ADAPTER.md` |
+| Unified Work runtime-task controls | `GET/POST /api/v1/projects/{id}/unified-work/runtime-tasks`, `GET /api/v1/projects/{id}/unified-work/runtime-tasks/{runtime_task_record_id}` | Owner/Admin/Super Admin ลงทะเบียนได้เฉพาะ package ของ recorded approved plan ที่ digest ตรงกัน; state ถูกตรึงเป็น non-enqueued/not-admitted/disabled, reader อ่านได้, ไม่มี PATCH/DELETE/enqueue/assign/execute, worker หรือ source/model/shell/external action |
+| Unified Work risky-action approvals | `GET/POST /api/v1/projects/{id}/unified-work/risky-action-approvals`, `GET /api/v1/projects/{id}/unified-work/risky-action-approvals/{approval_id}`, `POST /api/v1/projects/{id}/unified-work/risky-action-approvals/{approval_id}/decision` | bounded request ผูก U14 task และหมดอายุใน 5–60 นาที; Owner/Admin/Super Admin ที่ไม่ใช่ requester ตัดสินได้. ผล `approved` ยัง `not_authorized` และไม่ create/queue/assign/start/dispatch งาน |
 | Platform (super admin) | `GET /api/v1/platform/tenants` (`?status=`), `GET /api/v1/platform/audit` | `403 super_admin_required` สำหรับคนอื่น |
+| Kanbo projection link | `POST /api/v1/integrations/kanbo/links` | No7 Project Owner/Super Admin allow-list Kanbo workspace/project หนึ่งคู่; ไม่เปิด transport หรือสร้างงาน |
+| Kanbo signed ingest | `POST /api/v1/integrations/events` | machine-to-machine HMAC raw-body endpoint; ต้องมี key id, timestamp, signature และเปิด config ครบ; รับเฉพาะ projection work-state ที่ allow-list |
+| Kanbo projection read | `GET /api/v1/integrations/kanbo/projects/{project_id}/projection`, `GET /api/v1/integrations/kanbo/projects/{project_id}/events` | RBAC ของ No7 project; read-only, bounded, ไม่ใช่ช่องทาง authorize/dispatch/execute work |
 
 > ตารางนี้เขียน path เต็มและถูกตรวจสองทางโดย `test_readme_api_contract.py`: route ที่มีจริงต้องอยู่ในตาราง
 > และ route ในตารางต้องมีจริง (ยกเว้น `/metrics` ที่จงใจไม่อยู่ใน OpenAPI) — เช่นเดียวกับรหัสข้อผิดพลาด
@@ -287,6 +414,13 @@ erDiagram
 | tenant | `tenant_not_found`, `tenant_role_insufficient`, `tenant_suspended`, `tenant_membership_exists`, `tenant_member_not_found`, `active_tenant_member_not_found`, `transfer_tenant_owner_before_removal`, `transfer_tenant_owner_before_role_change`, `user_not_found`, `user_not_active` |
 | project | `project_not_found`, `project_role_insufficient`, `project_archived`, `project_membership_exists`, `project_member_not_found`, `project_requires_an_active_owner`, `project_status_transition_not_allowed` |
 | audit | `invalid_audit_window` (เช่น `since` อยู่หลัง `until`) |
+| unified work registry | `invalid_unified_work_contract`, `unified_work_scope_mismatch`, `unified_work_record_not_found`, `unified_work_record_conflict`, `unified_work_intake_not_recorded`, `unified_work_contract_link_mismatch`, `unified_work_plan_not_recorded`, `unified_work_plan_not_approved`, `unified_work_package_not_in_plan`, `unified_work_identity_mismatch`, `unified_work_role_mismatch`, `unified_work_evidence_not_recorded`, `unified_work_qc_gate_failed` |
+| unified work planner/reviewer | `unified_work_planner_review_plan_not_found`, `unified_work_planner_review_invalid_persisted_plan`, `unified_work_planner_review_document_digest_mismatch` |
+| local advisory | `local_advice_disabled`, `local_advice_invalid_request`, `local_advice_unavailable` |
+| unified work runtime-task control | `invalid_unified_work_runtime_task_contract`, `unified_work_runtime_task_scope_mismatch`, `unified_work_runtime_task_role_insufficient`, `unified_work_runtime_task_conflict`, `unified_work_runtime_task_not_found`, `unified_work_runtime_task_plan_not_recorded`, `unified_work_runtime_task_plan_not_approved`, `unified_work_runtime_task_plan_link_mismatch`, `unified_work_runtime_task_plan_digest_mismatch`, `unified_work_runtime_task_package_not_in_plan` |
+| unified work risky-action approval | `unified_work_risky_action_approval_role_insufficient`, `unified_work_risky_action_runtime_task_not_found`, `unified_work_risky_action_approval_conflict`, `unified_work_risky_action_approval_not_found`, `unified_work_risky_action_self_decision_forbidden`, `unified_work_risky_action_approval_already_decided`, `unified_work_risky_action_approval_expired` |
+| local control events | `invalid_local_control_event_contract`, `local_control_event_role_insufficient`, `local_control_event_runtime_task_not_found`, `local_control_event_conflict`, `local_control_event_snapshot_not_found`, `local_control_event_sequence_gap`, `local_control_event_first_event_must_open_run`, `local_control_event_run_binding_conflict`, `local_control_event_sequence_stale`, `local_control_event_run_already_open`, `local_control_event_run_closed`, `local_control_run_not_found`, `local_control_replay_cursor_out_of_range`, `local_control_replay_cursor_not_found` |
+| cross-project integration | `cross_project_events_disabled`, `cross_project_events_not_configured`, `unknown_integration_key`, `integration_signature_required`, `invalid_integration_timestamp`, `integration_timestamp_out_of_range`, `cross_project_event_too_large`, `invalid_integration_signature`, `invalid_cross_project_event`, `invalid_cross_project_payload`, `unsupported_cross_project_event`, `kanbo_project_not_linked`, `kanbo_mapping_mismatch`, `cross_project_event_conflict`, `stale_cross_project_sequence`, `kanbo_link_already_exists`, `kanbo_link_not_found` |
 
 ## 7. แดชบอร์ด
 
@@ -295,6 +429,7 @@ erDiagram
 | Readiness | `/health/live`, `/health/ready`, `/api/v1/status` ทุก 30 วินาที | แสดง dependency ตามที่ API บอก; ค่าที่ไม่รู้จักเป็น `UNKNOWN` ไม่ใช่ `OK` |
 | Operator registry | `GET /api/v1/platform/tenants?limit=…&status=…&offset=…` | ต้องวาง bearer token; เลือกสถานะ `active`/`suspended` ได้ (มีผลเมื่อกดปุ่มเท่านั้น); เดินหน้า/ถอยหลังทีละ 100 ด้วย `offset` โดยปุ่มจะปิดเองเมื่อไม่เต็มหน้าหรืออยู่หน้าแรก; เปลี่ยน token/ตัวกรองเริ่มที่หน้าแรกเสมอ; คอลัมน์ Created แสดง `—` เมื่อ API ส่งเวลาที่อ่านไม่ได้ (ไม่ทำให้แผงล้ม) |
 | Projects | `GET /api/v1/projects?limit=50&offset=…&status=…` | ใช้ token ตัวเดียวกัน แสดงเฉพาะที่ token นั้นมองเห็น · กรองสถานะ `registered`/`active`/`archived` ได้ (ค่าอื่นถูกทิ้ง ไม่ส่งไปให้ได้ 422; เปลี่ยน ตัวกรองแล้วเริ่มที่หน้าแรก) · เดินหน้า/ถอยหลังทีละ 50 · Created แสดง `—` เมื่ออ่านเวลาไม่ได้ |
+| P5.1/P5.2 persisted control board | `GET /api/v1/projects/{id}/control-events/board?limit=25&offset=…` | operator กด Checkpoints บน project ที่ API list ให้เห็น; ปุ่มก่อนหน้า/ถัดไปทีละ 25 ใช้ `offset` ที่ browser สร้างเองและ `total_persisted_snapshots` ของ response ปัจจุบัน—แต่ละคลิกเป็น bounded HTTP read ใหม่ ไม่ poll/ไม่ cursor/live-consistency promise. ค้นหาและเลือก `open`/`closed` ได้เฉพาะ safe checkpoint ที่ดาวน์โหลดมาในหน้านั้น ไม่ส่ง filter ไป API; marker ไม่ใช่ worker. แผงมี fixture ไทย/English, focus/keyboard label และ mobile table viewport เท่านั้น ไม่ใช่ full dashboard localization หรือ browser-acceptance evidence |
 | Metrics | `GET /metrics` (Prometheus text) ทุกรอบเดียวกับ readiness | ไม่ต้องใช้ token; อ่านเฉพาะ 4 ซีรีส์ที่ API เปล่งจริง — 404 ใน production แสดงว่า "ปิด scrape" ไม่ใช่เลขศูนย์, ค่าเฉลี่ยคือ `_sum / _count`, "ขอบบนที่วัดได้" คือ bucket แรกที่ใส่ sample ครบทุกตัว (`+Inf` แปลว่ามีคำขอหลุดบันได) และไม่มี p95/p99 ที่ไม่ได้คำนวณ |
 | Audit (ต่อ tenant) | `GET /api/v1/tenants/{id}/audit?limit=20` + ตัวกรอง `action`, `action_prefix`, `request_id`, `resource_type`, `resource_id`, `actor_user_id`, `since`, `until`, `offset` | กดปุ่ม "กิจกรรม" ที่แถวของ tenant; ใช้ token ตัวเดียวกัน, id ต้องเป็น UUID (ตรวจก่อนสร้าง path), อ่านอย่างเดียว — ค่าที่ API จะ ปฏิเสธถูกกันในเบราว์เซอร์พร้อมบอกชื่อตัวกรอง ไม่ยิง request ไปให้ได้ 422 · เดินหน้าถอยหลังทีละ 20 ด้วย `offset` · ปุ่ม "ดาวน์โหลดหน้านี้ (CSV)" บันทึกเฉพาะแถวที่เห็นอยู่ (ไม่ยิง request ใหม่, ชื่อไฟล์ระบุ tenant/offset/เวลา, เซลล์ที่ขึ้นต้นด้วย `= + @` ถูกทำให้เป็นข้อความกัน spreadsheet รันสูตร) · บอกจำนวนแถวที่อ่านไม่ได้ถ้ามี |
 
@@ -308,9 +443,9 @@ flowchart LR
     panels --> runtime["Runtime cards: /api/v1/status<br/>agent_execution ยัง disabled"]
     panels --> metrics["Metrics: /metrics<br/>404 = ปิด scrape ใน production"]
     panels --> token["แผงที่ต้องใช้ token (เก็บใน memory เท่านั้น)"]
-    panels --> activity["Recent activity<br/>ยังไม่มี event pipeline: NOT CONFIGURED"]
     token --> registry["GET /api/v1/platform/tenants<br/>super admin เท่านั้น · status + offset ทีละ 100"]
     token --> projects["GET /api/v1/projects<br/>เฉพาะที่ token นี้มองเห็น · offset ทีละ 50"]
+    token --> board["P5.1/P5.2: GET /api/v1/projects/{project_id}/control-events/board?limit=25&offset=…<br/>เลือก project ก่อน · manual bounded pages / local page-only filter<br/>no live progress / no WebSocket"]
     token --> me["GET /api/v1/me<br/>บอกว่า token นี้เป็นใคร"]
     token --> audit["GET /api/v1/tenants/{id}/audit?limit=20<br/>ตัวกรอง: action/prefix · request id · resource · actor · เวลา<br/>ทีละ 20 + offset · อ่านอย่างเดียว: action · actor · request id"]
     ready --> api["FastAPI :8000"]
@@ -318,13 +453,15 @@ flowchart LR
     metrics --> api
     registry --> api
     projects --> api
+    board --> api
     me --> api
     audit --> api
 ```
 
 อ่านภาพที่ 5: แผง readiness, runtime และ metrics ไม่ต้องใช้ token จึงทำงานได้แม้ยังไม่มี IdP — และเป็นส่วนที่
 บอกได้ว่า stack ยังดีอยู่ไหม ส่วนแผง registry/projects/`/api/v1/me` ต้องมี token ที่ถูกต้อง และเมื่อถูกปฏิเสธ
-จะแสดงรหัสของ API ตรง ๆ ไม่ใช่ตารางว่าง แผง audit อ่านเพิ่มได้ทีละ tenant (20 รายการล่าสุด) เพื่อดูว่าเกิดอะไรขึ้น โดยไม่ต้อง grep log เอง และกล่อง activity ยังเป็น `NOT CONFIGURED` เพราะบิลด์นี้ยังไม่มี event pipeline
+จะแสดงรหัสของ API ตรง ๆ ไม่ใช่ตารางว่าง แผง audit อ่านเพิ่มได้ทีละ tenant (20 รายการล่าสุด) เพื่อดูว่าเกิดอะไรขึ้น โดยไม่ต้อง grep log เอง ส่วน P5.1/P5.2 control board ต้องเลือก project ที่ token มองเห็นก่อน แล้วจึงเปลี่ยนหน้า checkpoint ที่ persist แล้วด้วยปุ่มทีละ 25; ตัวกรองทำได้เฉพาะข้อมูลในหน้าที่อยู่บนจอ
+ไม่ใช่ event activity timeline, worker progress หรือ live stream
 
 **กติกาของ token ในแดชบอร์ด (สำคัญ)**
 - อยู่ในหน่วยความจำของ component เท่านั้น: ไม่เขียน `localStorage`/`sessionStorage`/cookie, ไม่ขึ้นใน URL, ไม่แสดงบนจอ, ไม่ถูก log
@@ -407,6 +544,52 @@ PYTHONPATH=apps/api .venv/bin/python scripts/preflight.py --json
 `<repo>/.no7/project.yaml` · `--compact` ให้ JSON บรรทัดเดียวสำหรับต่อ pipe · `--output` กำหนดที่เก็บ dump
 (ค่าเริ่มต้น `backups/no7-<UTC timestamp>.dump`) — `test_operator_surface.py` ตรวจว่าทุกธงที่เอกสาร
 บอกให้ใช้มีอยู่จริงในสคริปต์ และทุกธงในสคริปต์มีที่ไหนสักแห่งในเอกสารที่บอกวิธีใช้
+
+### Native Windows gateway (Batch G1 — ยังไม่ start service)
+
+สำหรับ Notebook Windows ที่ไม่ใช้ Docker/WSL2 ให้คัดลอก config local, ตรวจ contract และ generate
+Caddy config แบบ local-only ก่อนเสมอ:
+
+```powershell
+Set-Location D:\project_backup\no7_ai_dev_team_plan
+.\scripts\setup.ps1 -Environment development
+.\scripts\check-environment.ps1 -Environment development -AsJson
+.\scripts\setup-gateway.ps1 -Environment development
+.\scripts\status.ps1 -Environment development -AsJson
+```
+
+สี่คำสั่งนี้ไม่ start/stop service, ไม่เปิด tunnel, ไม่สร้าง firewall rule และไม่ติดตั้ง dependency. ขั้น
+`-TrustLocalCA` ต้อง run แบบ Administrator หลัง review Caddy configuration; `setup-tunnel.ps1` จะปฏิเสธ
+จนกว่า local config เปิด external access หลังผ่าน security acceptance, Cloudflare Access ถูกตั้งค่า และ
+operator ยืนยัน hostname ที่ถูกต้อง. `start.ps1`, `stop.ps1`, `restart.ps1`, `test.ps1` และ `doctor.ps1`
+มีแล้วและใช้ PID record + process start time เพื่อไม่แตะ service/tunnel อื่น แต่ยังไม่ได้ execute บน Windows;
+`start.ps1` จะหยุดเองเมื่อ source-license/basePath/production-build/Caddy audit ไม่ผ่าน. `deploy-staging.ps1`
+และ `deploy-production.ps1` มี strict host-key SSH wrapper ไป VM100 แล้ว แต่ต้องมี remote approval file,
+release ID ที่ review แล้ว, `-Apply` และ production hostname confirmation; ยังไม่เคยเชื่อม/execute กับ VM100.
+จึงห้ามอ้างว่าระบบ native runtime เปิดใช้งานแล้ว. ดู
+`docs/NATIVE_RUNTIME_GATEWAY.md` สำหรับ Windows/Ubuntu, TLS, Cloudflare และ source-license gate.
+
+Python helpers ที่ PowerShell เรียกใช้และใช้ใน CI/local audit มี interface ดังนี้ (render tunnel จะ fail
+ตามเจตนาถ้า profile ยังปิด external access):
+
+```bash
+python scripts/runtime_config.py --config '<local-runtime-config>' --environment development check
+# Read-only: compare a valid, still-blocked U9 record with the selected local runtime/route contract.
+# A matching result remains blocked and is not host acceptance or a start authorization.
+PYTHONPATH=apps/api python scripts/verify_gateway_acceptance_preparation.py \
+  --config '<local-runtime-config>' --environment development \
+  --preparation '<blocked-u9-preparation-record.json>'
+python scripts/runtime_config.py --config '<local-runtime-config>' --environment development render-caddy \
+  --output .runtime/gateway/Caddyfile
+python scripts/verify_frontend_gateway.py --kanbo-dir resource/07-kanbo \
+  --lamplark-dir resource/134-lamplark --strict
+# read-only validation used by VM100 deploy/rollback; it never deploys by itself
+python scripts/deployment_gate.py --approval-file /etc/no7-officer/staging/approvals/reviewed.json \
+  --releases-root /opt/no7-officer-stage/releases --release-id 20261202.1 --environment staging
+# creates a non-secret, first-use VM100 config and refuses to overwrite one
+python scripts/runtime_config.py init-vm100-config --project-root /opt/no7-officer \
+  --output '<absolute VM100 runtime-config path from docs/NATIVE_RUNTIME_GATEWAY.md>'
+```
 
 `preflight.py` เป็น go/no-go **ก่อน** ยก stack บนเครื่องเป้าหมาย ไม่ใช่หลัง: ตรวจ `infra/compose.yaml` +
 `apps/api/Dockerfile` + `infra/migrations` + `alembic.ini` ว่าอยู่ครบ, `yaml.safe_load` compose ได้,
@@ -614,6 +797,7 @@ flowchart LR
     settings --> oidccfg["NO7_OIDC_ISSUER และ _AUDIENCE และ _JWKS_URL<br/>ต้องครบทั้งสาม"]
     settings --> exposure["NO7_ENVIRONMENT · NO7_EXPOSE_DOCS · NO7_METRICS_ENABLED<br/>การเปิดเผย docs และ metrics"]
     settings --> teamcfg["NO7_CONFIG_PATH<br/>team config ที่ตรวจตอน startup"]
+    settings --> crosscfg["NO7_CROSS_PROJECT_EVENTS_ENABLED · _KANBO_KEY_ID · _KANBO_HMAC_SECRET · _MAX_CLOCK_SKEW_SECONDS<br/>signed Kanbo projection receiver เท่านั้น"]
     dbcfg --> missing["ขาดตัวใดตัวหนึ่ง = readiness 503<br/>ไม่เดาค่าแทน"]
     oidccfg --> missing
     rediscfg --> noredis["ไม่ตั้ง = limiter อยู่ใน process เดียว<br/>ยังไม่ปล่อยผ่าน แต่ไม่แชร์ข้าม process"]
@@ -633,6 +817,11 @@ flowchart LR
 | `NO7_REDIS_URL` | Redis (`redis://…`) — ใช้ทั้ง readiness และ **failure limiter แบบใช้ร่วมกันทุก process** | ว่าง = limiter เป็นแบบ in-process |
 | `NO7_OIDC_ISSUER` / `NO7_OIDC_AUDIENCE` / `NO7_OIDC_JWKS_URL` | ตรวจ bearer token; ต้องครบทั้งสาม | ว่าง = ปฏิเสธทุกคำขอที่ต้องยืนยันตัวตน |
 | `NO7_CONFIG_PATH` | team config ที่ตรวจตอน startup | `config/team.example.yaml` |
+| `NO7_LOCAL_OLLAMA_ENABLED` | เปิด project-scoped local advisory โดย operator; ต้องเชื่อถือ Ollama loopback และตรวจ privacy ก่อนเปิด | `false` |
+| `NO7_CROSS_PROJECT_EVENTS_ENABLED` | เปิดการรับ signed Kanbo work-state projection แบบ opt-in เท่านั้น | `false` |
+| `NO7_CROSS_PROJECT_KANBO_KEY_ID` | key identifier ที่ receiver ยอมรับ | `kanbo-v1` |
+| `NO7_CROSS_PROJECT_KANBO_HMAC_SECRET` | shared HMAC secret ฝั่ง server; ห้ามใส่ใน browser/เอกสาร/source | ว่าง = receiver fail-closed |
+| `NO7_CROSS_PROJECT_MAX_CLOCK_SKEW_SECONDS` | ช่วงเวลา clock skew ของ signed envelope | `300` (30–900) |
 | `NO7_POSTGRES_PASSWORD` | ใช้โดย Compose เท่านั้น | — (ต้องตั้งเอง) |
 
 ### 9.6 Migration
@@ -644,7 +833,21 @@ docker compose -f infra/compose.yaml --env-file .env exec -T api alembic upgrade
 .venv/bin/python -m alembic upgrade head
 ```
 
-head ปัจจุบัน: `20261110_06_optional_audit_actor` — ถ้า `alembic heads` ให้มากกว่าหนึ่ง head ให้หยุดและแก้ก่อน อย่ารัน `upgrade` มั่ว
+head ปัจจุบัน: `20261202_11_local_control_events` — ถ้า `alembic heads` ให้มากกว่าหนึ่ง head ให้หยุดและแก้ก่อน อย่ารัน `upgrade` มั่ว
+
+### 9.7 Native Windows + Caddy + Cloudflare (ยังเป็น local-only scaffold)
+
+`config/runtime.example.json` เป็นศูนย์กลางของ development/staging/production profile: ค่า default
+bind web service ทุกตัวที่ loopback, กำหนด Kanbo `3000`, Lamplark `3001`, FastAPI `8000`, legacy dashboard
+`5173`, PostgreSQL `5432`, Redis `6379` และ gateway `8080` (`8081` สำหรับ staging). Validator จะปฏิเสธ
+public listener, executable ที่ไม่อยู่ใน allow-list, origin/redirect URI ที่ไม่ตรง และ tunnel ที่พยายาม
+render ก่อน external acceptance. Caddyfile ที่ generate route `/` → Kanbo, `/office` → Lamplark, `/api` →
+FastAPI โดยไม่ strip path และปิด `/ws` จนกว่า authenticated WebSocket จะมีจริง.
+
+นี่ไม่ใช่หลักฐานว่า local HTTPS, certificate trust, Cloudflare Tunnel, Cloudflare Access หรือ public domain
+ใช้งานแล้ว: sandbox ไม่มี Caddy/cloudflared/Windows และไม่มี credential/VM100 access. ห้ามเปลี่ยน
+`external_access_enabled` หรือ run tunnel จนผ่าน source-license, Lamplark basePath, OIDC/CORS/CSRF และ
+acceptance gate. วิธีติดตั้ง Windows/Ubuntu และ troubleshooting อยู่ใน `docs/NATIVE_RUNTIME_GATEWAY.md`.
 
 ## 10. โทโพโลยีของ Compose
 
@@ -720,22 +923,22 @@ curl -fsS -H "Authorization: Bearer $TOKEN" "http://127.0.0.1:8000/api/v1/platfo
 python3 -m venv .venv && .venv/bin/pip install -r requirements-dev.lock
 .venv/bin/python -m ruff check apps/api scripts
 .venv/bin/python -m ruff format --check apps/api scripts
-.venv/bin/python -m pytest -q          # 363 tests, 6 skipped without Redis/PostgreSQL
+.venv/bin/python -m pytest -q          # 549 tests; native lifecycle check requires PowerShell 7
 .venv/bin/python -m pip check
 
 # dashboard (dependency อยู่ที่ root เพราะเป็น npm workspace)
 npm ci
-npm run dashboard:test                 # 51 tests (node --test)
+npm run dashboard:test                 # 60 tests (node --test)
 npm run dashboard:build                # tsc -b && vite build
 npm audit --audit-level=moderate
 ```
 
-> ตัวเลข `363 tests` ในหัวข้อ 2/12/13 ไม่ได้พิมพ์ค้างไว้เฉย ๆ — `test_readme_diagrams.py` เทียบกับจำนวนที่ pytest
+> ตัวเลข `549 tests` ในหัวข้อ 2/12/13 ไม่ได้พิมพ์ค้างไว้เฉย ๆ — `test_readme_diagrams.py` เทียบกับจำนวนที่ pytest
 > เก็บได้จริงในรอบนั้น (นับครั้งเดียวใน `conftest.py`) ดังนั้นคนที่เพิ่มหรือลบ test ต้องอัปเดตตัวเลขให้ตรง
 > ไม่งั้น CI จะ fail พร้อมบอกทั้งสองค่า; ถ้ารันแบบบางส่วน (`pytest -k`, ไฟล์เดียว) การเทียบนี้จะถูก skip
 
 CI (`.github/workflows/ci.yml`) มี 2 job: `python` (PostgreSQL 16 service + lint + pytest) และ `dashboard` (`npm ci` → `npm audit` → `dashboard:test` → build)
-ชุดทดสอบครอบ: OIDC verification และรหัสปฏิเสธ, tenant/project isolation, RBAC, last-owner guard, audit windows (รวมขอบ), pagination bounds, provisioning rules, redaction, request context, migrations บน PostgreSQL จริง, smoke check (fail-closed + metrics + dashboard), Redis limiter (fake client + Redis จริงใน CI), `/metrics`, audit-age, audit-retention-plan, restore-drill, list-backups, **พื้นผิว API ที่ถูก pin ไว้** (28 route + เฉพาะ 3 เส้นทางที่ตอบได้โดยไม่ต้องมี credential), **คำอ้างในหน้า Compose bring-up กับ compose file และ image** (`test_compose_docs_claims.py`: service, condition, พอร์ต loopback, volume, ตัวแปรที่บังคับ, probe และ head revision ต้องตรงกับ `infra/compose.yaml`, `apps/api/Dockerfile` และ `smoke_check.py`), **คำอ้างในหน้า onboarding กับ validator + schema** (`test_onboarding_docs_claims.py`: ขนาด manifest, path `.no7/project.yaml`, ไฟล์ schema, รูปร่างของ report, ขอบของ schema และ `deny` ของ execution), **คำอ้างในหน้า backup กับค่าคงที่ของโค้ด** (`test_backup_docs_claims.py`: timeout, magic `PGDMP`, mode 0600/0700, restore flags, `--confirm-database`, path เริ่มต้น, `.gitignore` และการไม่รับรหัสผ่าน บน command line), **คำอ้างใน runbook กับค่าคงที่ของโค้ด** (`test_runbook_claims.py`: รายการ probe ของ `--check-fail-closed`, รหัสปฏิเสธที่ยอมรับ, 20 failures / 60 s, เพดาน 64 KiB และ 8 KiB, security headers ครบทั้งสี่ และชื่อ metric ที่ scrape, บันได bucket ของ histogram (5 ms–10 s) และสมการจำนวนบรรทัดต่อ class — ต้องตรงกับค่าคงที่จริง และ README ต้องเอ่ยชื่อ metric ทุกตัวที่ runbook อ้าง), **สัญญาระหว่างเอกสารกับ operator surface** (`test_operator_surface.py`: ตัวแปร `NO7_*` ในตาราง §9.5 ต้องตรงกับ `Settings` สองทาง, เอกสารต้องไม่เอ่ยตัวแปรที่ไม่มีจริง, และทุกธงของ `scripts/*.py` ที่เอกสารบอกให้ใช้ต้องมีอยู่จริง — รวมทั้งธงที่ไม่มีใครเขียนถึง), **สัญญาระหว่าง README กับ API** (`test_readme_api_contract.py`: route ที่มีจริงต้องอยู่ในตาราง §6 และ route ในตารางต้องมีจริง; รหัสข้อผิดพลาดที่โค้ดเปล่งได้ต้องถูกประกาศครบ และรหัสที่ประกาศต้องมีโค้ดเปล่งจริง — ตรวจจาก AST ของ `no7_api`), **ไดอะแกรมและลิงก์ของเอกสารทั้ง repo** (`test_docs_markdown.py` ตรวจ `README.md` + `docs/*.md`: โครงสร้างไดอะแกรม, endpoint/`NO7_*` ที่อ้างถึงในภาพต้องมีจริง, ทุกลิงก์ต้องชี้ไฟล์และหัวข้อที่มีอยู่, ทุกหน้าต้องถูก index ใน README) และตัวช่วยของแดชบอร์ด
+ชุดทดสอบครอบ: OIDC verification และรหัสปฏิเสธ, tenant/project isolation, RBAC, last-owner guard, audit windows (รวมขอบ), pagination bounds, provisioning rules, redaction, request context, migrations บน PostgreSQL จริง, smoke check (fail-closed + metrics + dashboard), Redis limiter (fake client + Redis จริงใน CI), `/metrics`, audit-age, audit-retention-plan, restore-drill, list-backups, **พื้นผิว API ที่ถูก pin ไว้** (47 route + เฉพาะ 3 เส้นทางที่ตอบได้โดยไม่ต้องมี credential), **คำอ้างในหน้า Compose bring-up กับ compose file และ image** (`test_compose_docs_claims.py`: service, condition, พอร์ต loopback, volume, ตัวแปรที่บังคับ, probe และ head revision ต้องตรงกับ `infra/compose.yaml`, `apps/api/Dockerfile` และ `smoke_check.py`), **คำอ้างในหน้า onboarding กับ validator + schema** (`test_onboarding_docs_claims.py`: ขนาด manifest, path `.no7/project.yaml`, ไฟล์ schema, รูปร่างของ report, ขอบของ schema และ `deny` ของ execution), **คำอ้างในหน้า backup กับค่าคงที่ของโค้ด** (`test_backup_docs_claims.py`: timeout, magic `PGDMP`, mode 0600/0700, restore flags, `--confirm-database`, path เริ่มต้น, `.gitignore` และการไม่รับรหัสผ่าน บน command line), **คำอ้างใน runbook กับค่าคงที่ของโค้ด** (`test_runbook_claims.py`: รายการ probe ของ `--check-fail-closed`, รหัสปฏิเสธที่ยอมรับ, 20 failures / 60 s, เพดาน 64 KiB และ 8 KiB, security headers ครบทั้งสี่ และชื่อ metric ที่ scrape, บันได bucket ของ histogram (5 ms–10 s) และสมการจำนวนบรรทัดต่อ class — ต้องตรงกับค่าคงที่จริง และ README ต้องเอ่ยชื่อ metric ทุกตัวที่ runbook อ้าง), **สัญญาระหว่างเอกสารกับ operator surface** (`test_operator_surface.py`: ตัวแปร `NO7_*` ในตาราง §9.5 ต้องตรงกับ `Settings` สองทาง, เอกสารต้องไม่เอ่ยตัวแปรที่ไม่มีจริง, และทุกธงของ `scripts/*.py` ที่เอกสารบอกให้ใช้ต้องมีอยู่จริง — รวมทั้งธงที่ไม่มีใครเขียนถึง), **สัญญาระหว่าง README กับ API** (`test_readme_api_contract.py`: route ที่มีจริงต้องอยู่ในตาราง §6 และ route ในตารางต้องมีจริง; รหัสข้อผิดพลาดที่โค้ดเปล่งได้ต้องถูกประกาศครบ และรหัสที่ประกาศต้องมีโค้ดเปล่งจริง — ตรวจจาก AST ของ `no7_api`), **ไดอะแกรมและลิงก์ของเอกสารทั้ง repo** (`test_docs_markdown.py` ตรวจ `README.md` + `docs/*.md`: โครงสร้างไดอะแกรม, endpoint/`NO7_*` ที่อ้างถึงในภาพต้องมีจริง, ทุกลิงก์ต้องชี้ไฟล์และหัวข้อที่มีอยู่, ทุกหน้าต้องถูก index ใน README) และตัวช่วยของแดชบอร์ด
 
 ## 13. ด่านคุณภาพที่บังคับใน CI
 
@@ -802,7 +1005,7 @@ flowchart LR
 | --- | --- | --- |
 | lint | `ruff check apps/api scripts` | import/รูปแบบ/ชื่อที่ผิด (รวม E501 100 คอลัมน์ ซึ่งเข้มกับข้อความไทยผสมอังกฤษ) |
 | format | `ruff format --check apps/api scripts` | ไฟล์ที่ไม่ได้ format (บังคับให้ diff ไม่ปนเรื่องจัดหน้า) |
-| unit + integration | `pytest -q` | 363 tests (6 skipped ในเครื่องที่ไม่มี Redis/PostgreSQL; CI มี service ทั้งคู่และเปิด `NO7_TEST_REDIS=1` ให้ชุดเทสต์ที่ต้องใช้ Redis จริงรัน) — รวม migrations บน PostgreSQL 16 จริงใน CI; ตัวเลขในเอกสารถูกตรวจโดย `test_readme_diagrams.py` |
+| unit + integration | `pytest -q` | 549 tests (Redis/PostgreSQL opt-in tests skip เมื่อไม่มี service; native lifecycle test ต้องมี PowerShell 7 หรือ skip เพิ่มอีกหนึ่งรายการ; CI มี database services และเปิด `NO7_TEST_REDIS=1`) — ตัวเลขในเอกสารถูกตรวจโดย `test_readme_diagrams.py` |
 | surface | `test_route_surface.py` | route ใหม่/หาย หรือ route ที่เผื่อเปิดโดยไม่ต้องยืนยันตัวตน |
 | dependency hygiene | `pip check`, `npm audit --audit-level=moderate` | dependency ขัดกัน/CVE ระดับ moderate ขึ้นไป |
 | dashboard | `npm ci` → `npm run dashboard:test` → `npm run dashboard:build` | ตรรกะที่แตะ token/error code (`node --test`) + type check + bundle |
@@ -960,8 +1163,14 @@ p95/p99, metrics backend หรือ alerting ไม่ใช่ช่องโ
   ตอนนี้มีเทสต์ที่รันกับ Redis จริงใน CI (`redis:7-alpine`, `NO7_TEST_REDIS=1`) ครอบคลุม hashed key + TTL,
   การใช้ขีดจำกัดร่วมกันระหว่างสอง client และการถอยไป in-process เมื่อ Redis ต่อไม่ได้ — แต่ยังไม่มีใครเห็นบรรทัด
   `auth_failure_limiter backend=redis` บน VM เป้าหมาย จึงยังไม่ปิดแถว exit checklist
-- **TLS/reverse proxy, metrics backend/log shipping, DB RLS** — ยังไม่มี (`/metrics` มี endpoint แล้ว แต่ยังไม่มี
-  ตัวเก็บ/scrape จริง และไม่มี log shipping)
+- **Native TLS/reverse proxy และ Cloudflare Access ที่รันจริง** — มี config validator/Caddy/cloudflared template
+  แบบ fail-closed แล้ว แต่ยังไม่มี Caddy/cloudflared บน Windows/VM100, trusted local certificate, Access policy,
+  DNS route หรือ public acceptance; backend ports ยังต้องเป็น loopback เท่านั้น
+- **Metrics backend/log shipping, DB RLS** — ยังไม่มี (`/metrics` มี endpoint แล้ว แต่ยังไม่มีตัวเก็บ/scrape จริง
+  และไม่มี log shipping)
+- **Licensed Kanbo/Lamplark source integration และ Settings UI** — source reference ที่กำหนดยังไม่อยู่ใน checkout,
+  license provenance ยังไม่ยืนยัน และ Lamplark ยังต้องตั้ง `basePath=/office`; จึงยังไม่มี Kanbo Network/Cloudflare
+  Settings UI หรือ lifecycle scripts ที่ start/stop/restart service ได้
 - **Audit retention (ADR-006)** — ยังเป็น *Proposed*: ระบบยังไม่มีโค้ดลบ/prune เลย มีเพียงรายงาน `audit-age`
   แบบอ่านอย่างเดียวเพื่อให้เจ้าของระบบใช้ตัดสินใจ (ต้องมีคำอนุมัติก่อนจึงจะเขียนโค้ดลบ)
 - **Postgres-only** — แอปรันกับ SQLite ไม่ได้ (tests ใช้ SQLite แต่ runtime ต้อง PostgreSQL)
@@ -981,6 +1190,22 @@ p95/p99, metrics backend หรือ alerting ไม่ใช่ช่องโ
 | `docs/COMPOSE_BRINGUP.md` | ลำดับ bring-up บนเครื่องเป้าหมาย + **ไดอะแกรมที่ทุกทาง "ไม่ผ่าน" ต้องย้อนกลับไปด่านนั้น** + หลักฐานที่ต้องเก็บ (เขียนไว้ ยังไม่รัน) |
 | `docs/DEV_DATABASE_BACKUP.md` | backup/verify/restore สำหรับ development เท่านั้น พร้อม safety gate |
 | `docs/PROJECT_ONBOARDING.md` | ขอบเขตของ onboarding ที่มีอยู่ (read-only) |
+| `docs/PHASE_A_CROSS_PROJECT_INTEGRATION.md` | Phase A signed, projection-only Kanbo boundary; สถานะ config, HMAC/RBAC/replay และสิ่งที่ยังไม่เปิด |
+| `docs/P4_LOCAL_CONTROL_EVENT_PERSISTENCE.md` | P4.1 local-only durable control-event identity/order/cursor/snapshot/replay/RBAC/privacy contract; ไม่มี worker หรือ WebSocket |
+| `docs/P4_LOCAL_CONTROL_STREAM_TRANSPORT_DESIGN.md` | P4.2 blocked-only future `/ws` design: P4.1 cursor/RBAC/privacy binding, unresolved credential/session/origin, reconnect evidence และ Owner/host gates; ไม่มี WebSocket service |
+| `docs/P4_LOCAL_CONTROL_STREAM_VERIFICATION_DESIGN.md` | P4.3 blocked-only replay/reconnect/order/privacy/isolation/backpressure/load verification matrix with unexecuted evidence/Owner/host gates; ไม่มี fixture runner หรือ WebSocket test |
+| `docs/P5_AUTHORITATIVE_DASHBOARD_READ_MODEL.md` | P5.1 project-scoped bounded HTTP index plus P5.2 manual-page/local-filter/language/responsive/accessibility fixture: RBAC/privacy/refusal/empty-page meaning and explicit no-live-state boundary |
+| `docs/P5_DASHBOARD_READ_MODEL_ADMISSION.md` | P5 blocked-only admission gate for post-P5.2 dashboard surfaces: no selected source/RBAC/privacy/query/evidence/Owner approval, route, materialization, live state, or runtime |
+| `docs/P5_DASHBOARD_DEMO_E2E_ADMISSION.md` | P5.3 blocked-only demo/E2E pilot preparation: no selected event/approval model or pilot, demo/UI/fixture/runner/browser, live-state claim, evidence, or Owner approval |
+| `docs/P6_VIRTUAL_OFFICE_SCENE_ARCHITECTURE_ADMISSION.md` | P6.1 blocked-only scene/source/asset preparation: no selected source/license/asset, dependency/build/scene/layout/UI/browser, evidence, or Owner approval |
+| `docs/P6_VIRTUAL_OFFICE_PROJECTION_ADMISSION.md` | P6.2 blocked-only office-projection preparation: no selected worker/task state, mapping, scene/asset/UI/browser, live-state claim, evidence, or Owner approval |
+| `docs/UNIFIED_OPERATING_MODEL.md` | แผนรวม Kanbo + Lamplark + No7 เป็น work lifecycle เดียว, department/gate matrix, autonomy boundary และ Batch U1–U15/U17 |
+| `docs/CONTINUOUS_ROADMAP_29.md` | แผนเดินงานต่อเนื่องของ 29 workstreams ที่ยังเหลือ พร้อม dependency, code-only lane และ external authorization gates |
+| `docs/ISOLATED_EXECUTION_HOST_ACCEPTANCE.md` | U8 Owner/Admin, Windows Docker Desktop/WSL2/virtualization, canonical-source/license/worktree และ deny-by-default acceptance-preparation checklist (ไม่ใช่ pilot) |
+| `docs/UNIFIED_GATEWAY_CONTRACT.md` | Contract หนึ่ง browser entry/gateway ต่อ environment: Kanbo `/`, Lamplark `/office`, No7 `/api`; service ภายในยัง loopback-separated และยังไม่ถือว่ารันจริง |
+| `docs/UNIFIED_GATEWAY_ACCEPTANCE.md` | U9 Owner/Admin, Kanbo/Lamplark source-license-build, Windows/Caddy/local-CA และ three-route acceptance-preparation checklist พร้อม U10 static runtime/route binding verifier (ไม่ใช่ host acceptance หรือ start authorization) |
+| `docs/NATIVE_RUNTIME_GATEWAY.md` | Native Windows/Ubuntu runtime, Caddy, Cloudflare Tunnel/Access gate, VM100 topology, source/license audit และ acceptance evidence |
+| `docs/CLINE_AI_DEV_TEAM.md` | คู่มือบทบาททีม Cline, ขอบเขตสิทธิ์ และการส่งต่องานพร้อมหลักฐาน |
 
 ## 18. สถานะ ADR
 
@@ -997,9 +1222,11 @@ p95/p99, metrics backend หรือ alerting ไม่ใช่ช่องโ
 
 ## 19. แผนงานต่อไป
 
-สถานะ ณ ไอเท็ม 68: สายงานที่ทำได้ใน sandbox โดยไม่ต้องมี infra ถูกปิดครบแล้ว — แผง operator
-(readiness · runtime · metrics · registry · projects · me · audit พร้อมตัวกรองและ paging) มีเทสต์ครบ
-และ contract ของแดชบอร์ด↔API ถูก pin ไว้สองทาง ทุกแถวที่เหลือ **ต้องการของจริงจากภายนอก** ไม่ใช่โค้ดเพิ่ม:
+สถานะ native gateway update: Batch G1 เพิ่ม central runtime config, Caddy/cloudflared rendering, source audit,
+Windows setup/status scaffold และ regression tests แล้ว แต่ยังไม่มี Caddy/cloudflared/Windows execution,
+source license/basePath, Cloudflare Access, VM100 SSH/resource evidence หรือ public deployment. Batch G2–G4
+อยู่ใน `docs/02_PHASE_PLAN.md` และ `docs/IMPLEMENTATION_BACKLOG.md`; ทุกแถวที่เหลือ **ต้องการของจริงจากภายนอก**
+หรือ integration ที่ได้รับอนุญาต ไม่ใช่การเดาสถานะจาก sandbox:
 
 **ภาพที่ 21 — แถวที่ยังเปิด: ติดที่อะไร ใครปลด และต้องเก็บหลักฐานอะไร**
 

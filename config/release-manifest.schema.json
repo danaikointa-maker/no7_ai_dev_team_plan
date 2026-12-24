@@ -1,0 +1,48 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://no7.local/contracts/release-manifest/1",
+  "title": "No7 Reviewed Release Manifest v1",
+  "description": "Non-secret evidence carried with a staged release. It must match a separately supplied, expiring owner approval record before deploy.sh changes the current release.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "release_id",
+    "commit",
+    "created_at",
+    "verification"
+  ],
+  "properties": {
+    "release_id": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$"
+    },
+    "commit": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{7,64}$"
+    },
+    "created_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "verification": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "python_tests",
+        "frontend_tests",
+        "source_license"
+      ],
+      "properties": {
+        "python_tests": {
+          "const": "passed"
+        },
+        "frontend_tests": {
+          "const": "passed"
+        },
+        "source_license": {
+          "const": "approved"
+        }
+      }
+    }
+  }
+}

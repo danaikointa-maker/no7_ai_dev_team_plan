@@ -60,6 +60,12 @@ services:
       NO7_OIDC_ISSUER: ${NO7_OIDC_ISSUER:-}
       NO7_OIDC_AUDIENCE: ${NO7_OIDC_AUDIENCE:-}
       NO7_OIDC_JWKS_URL: ${NO7_OIDC_JWKS_URL:-}
+      # Phase A projection receiver is intentionally disabled unless an operator
+      # explicitly configures and reviews it. These never enable workers.
+      NO7_CROSS_PROJECT_EVENTS_ENABLED: ${NO7_CROSS_PROJECT_EVENTS_ENABLED:-false}
+      NO7_CROSS_PROJECT_KANBO_KEY_ID: ${NO7_CROSS_PROJECT_KANBO_KEY_ID:-kanbo-v1}
+      NO7_CROSS_PROJECT_KANBO_HMAC_SECRET: ${NO7_CROSS_PROJECT_KANBO_HMAC_SECRET:-}
+      NO7_CROSS_PROJECT_MAX_CLOCK_SKEW_SECONDS: ${NO7_CROSS_PROJECT_MAX_CLOCK_SKEW_SECONDS:-300}
       NO7_CONFIG_PATH: /app/config/team.example.yaml
     depends_on:
       migrate: {condition: service_completed_successfully}

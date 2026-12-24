@@ -1,6 +1,89 @@
-# No7 AI Dev Team V2 — Implementation Backlog
+# No7 AI Officer Team — Implementation Backlog
 
-สถานะเริ่มต้น: **Phase 0 reports complete; architecture approval pending.** แบ่งงานตาม dependency; Phase 1+ ยังไม่เริ่มจนกว่าเจ้าของงานยืนยัน target และ ADR.
+ชื่อ “No7 AI Dev Team V2” ในข้อความประวัติศาสตร์เป็น legacy technical identifier; roadmap ปัจจุบันใช้ชื่อผลิตภัณฑ์ **No7 AI Officer Team**.
+
+สถานะปัจจุบัน: Phase 1/2 foundation และ Phase A signed projection boundary มี implementation/test ใน
+checkout แล้ว แต่ agent execution, public deployment, OIDC browser sign-in, real target migration และ
+Cloudflare access ยังไม่เสร็จ. งาน native Windows/VM100 ด้านล่างเป็น authoritative delivery track ที่
+ต้องทำตาม dependency และหลักฐาน ไม่ได้ override approval/secret/isolation guardrails.
+
+## Gateway update — Native Windows + VM100 delivery track
+
+| ID | งาน | Depends on | สถานะ/หลักฐาน |
+|---|---|---|---|
+| G-01 | Audit checkout, source reference, license metadata, tool/port/VM100 reachability แบบ read-only | — | **Done in sandbox:** authoritative checkout clean baseline ถูก bundle; source reference ไม่อยู่ใน checkout, local candidates ไม่มี root license metadata, VM100 port probes ไม่ถึง; ไม่มี source/VM mutation |
+| G-02 | Central config/schema และ Caddy/cloudflared fail-closed rendering | G-01 | **Implemented:** `config/runtime.example.json`, schema และ `scripts/runtime_config.py`; external access default false, listener/upstream web ports loopback-only |
+| G-03 | Windows environment/setup/gateway/tunnel/status automation | G-02 | **Implemented, not executed on Windows:** scripts validate/configure only; no native Caddy/cloudflared binary in sandbox and no tunnel/service starts |
+| G-04 | Canonical licensed Kanbo/Lamplark integration | G-01 | **Blocked:** owner must supply/confirm licensed canonical `resource/07-kanbo` and `resource/134-lamplark`; Lamplark needs `basePath=/office` before gateway use |
+| G-05 | Kanbo Network and Cloudflare Settings UI using real data | G-03, G-04 | Blocked by canonical Kanbo source; `network-status.schema.json` + atomic measured status file contract are implemented, but no UI or config mutation endpoint exists |
+| G-06 | Windows project-owned lifecycle/test/doctor scripts | G-03, G-04 | **Implemented, not executed on Windows:** PID/start-time ownership records, source/build/Caddy gate, read-only doctor and opt-in external approval file; source/license gate still blocks start |
+| G-07 | VM100 resource inspection, isolated staging, systemd/deploy/rollback/backup | approved SSH + G-04 | **Scaffold implemented, unexecuted:** separate staging (`/opt/no7-officer-stage`, ports 8081/3100/3101/8100/5433/6380, `no7staging`) and production (`/opt/no7-officer`, baseline ports, `no7officer`) roots/units/config/approval/backup paths; reviewed-release gate and rollback exist; blocked on approved SSH, inventory, source/license and actual staging evidence |
+| G-08 | Cloudflare DNS/Access/tunnel acceptance | G-03, G-04, G-07 | Not started; origin TLS verification, Access policy and public unauthorized-user test are mandatory |
+| G-09 | Approved production deployment | G-08 + explicit owner approval | Not started; Notebook cannot be a production dependency |
+
+รายละเอียด runtime/install/acceptance อยู่ใน `NATIVE_RUNTIME_GATEWAY.md`; order แบบ batch-of-five อยู่ใน
+`02_PHASE_PLAN.md`. Docker/Compose คงเป็น optional infrastructure ไม่ใช่ prerequisite ของ Windows native runtime.
+
+## Unified integration — งานเริ่มต้นหลังตรวจ source บน Windows
+
+| ID | งาน | สถานะ/หลักฐาน | งานถัดไป |
+| --- | --- | --- | --- |
+| TASK-INT-001 | แยก No7 `/api/v1` ออกจาก Kanbo `/api` โดยไม่ strip prefix | Implemented และ offline regression ผ่าน: 1 unittest method ครอบคลุม 19 paths × 3 environments, no-store, WebSocket denial และ legacy binding refusal; dashboard 60 tests/build ผ่าน. Full pytest/Ruff ยัง blocked เพราะ environment; Caddy/browser ยังไม่ตรวจ | เตรียม environment จาก lockfile และยืนยัน routing ด้วย Caddy/HTTP จริงหลัง source/license/host approval |
+| TASK-INT-002 | แก้ lifecycle rollback และเลือก Python interpreter เดียว | Implemented; PowerShell offline harness ผ่าน 9 scenarios: reverse cleanup, stop/log failure, empty rollback, venv/fallback และ API resolution wiring; gateway regression ผ่านด้วย. ไม่ start/stop service จริง; pytest/Ruff ยัง blocked | เตรียม virtualenv จาก lockfile แล้ว full regression และ host-bound lifecycle acceptance |
+| TASK-INT-003 | Shared identity/project mapping และ connected Office | Planned; ต้องเลือก session/delegation และ canonical source/license ก่อน | ออกแบบ identity mapping, RBAC และ safe persisted projection โดยไม่ใช้ scripted demo เป็น live state |
+
+TASK-INT-001 ไม่เปิด worker, service, tunnel หรือ external access และไม่แก้ source ใน `resource/`.
+acceptance namespace policy/binding version เปลี่ยนแล้ว จึงต้อง regenerate/review binding และ generated
+Caddyfile ก่อน operator ใช้จริง. ตัวเลข suite ใน README ปรับจาก baseline 546 เป็น expected 547
+จาก test method ใหม่หนึ่งรายการ; ไม่ใช่ผล full pytest รอบนี้. รายละเอียดอยู่ใน
+[`UNIFIED_GATEWAY_CONTRACT.md`](UNIFIED_GATEWAY_CONTRACT.md).
+
+TASK-INT-002 เพิ่มอีกหนึ่ง unittest method ทำให้ expected suite เป็น 548 (ยังไม่ได้ collect/run
+full pytest). PowerShell 7 subprocess ใช้ module และ rollback catch จาก source จริงพร้อม mocks;
+ไม่ใช่หลักฐาน process-tree shutdown หรือ API startup จริง. Owner อนุญาต `Unblock-File` เฉพาะ
+`scripts/lib/No7.Runtime.psm1` เพื่อทดสอบ; ไม่เปลี่ยน ExecutionPolicy.
+
+### Environment verification follow-up — 5 ธันวาคม 2026
+
+Owner อนุมัติสร้าง project `.venv` ด้วย Python 3.13, ติดตั้ง dev lock ผ่าน network และแก้
+uvloop platform marker ใน lockfiles ทั้งสองโดยไม่เปลี่ยน version pins. การติดตั้งครั้งแรก
+ล้มเหลวเพราะ uvloop ไม่รองรับ Windows; regression test ใหม่ fail ทั้งสอง lockfiles ก่อนแก้
+แล้วผ่านหลังเพิ่ม `sys_platform != "win32"`. ติดตั้งสำเร็จและ `pip check` ผ่าน.
+จำนวน suite ที่ collect/run จริงเป็น 549 หลังเพิ่ม lockfile regression; README ปรับตามแล้ว.
+
+Full pytest รอบก่อนปรับ README: **508 passed, 35 failed, 6 skipped** ไม่ใช่ suite ผ่าน.
+Failures รวม POSIX shell/permission assumptions, Windows path fixture ใน native runtime test,
+encoding/subprocess/preflight, README count และ docs index ที่ขาด `CLINE_AI_DEV_TEAM.md`.
+ยังไม่ได้แก้ปัญหาเหล่านี้ทั้งหมดหรือพิสูจน์ว่าเกิดจาก patch นี้; ไม่ลด security assertions
+หรือเพิ่ม skip เพื่อให้ผลผ่าน. ไม่มี DB integration opt-in/service start หรือ migration.
+สถานะ pytest/Ruff blocked จาก dependency ในตารางด้านบนเป็นหลักฐานรอบก่อนหน้า;
+environment พร้อมตรวจแล้ว แต่ full-suite acceptance ยัง fail และ host acceptance ยังไม่รัน.
+
+ผลตรวจหลังปรับ README และ formatting: **509 passed, 34 failed, 6 skipped** (549 tests;
+pytest exit 1). Scoped lifecycle/gateway/lockfile regressions **3 passed**, Ruff lint ผ่าน,
+Ruff format ผ่านทั้ง 129 files และ `pip check` ผ่าน. README count contract ไม่อยู่ในรายการ
+failure รอบสุดท้ายแล้ว. Remaining failures ยังต้อง triage แยก; ไม่ถือว่า TASK-INT-002
+หรือระบบรวม release-ready และยังไม่มี Windows process-tree/Caddy/browser acceptance.
+
+### Resumed QA และ portability triage
+
+แก้ fixture credential path ให้เป็น absolute sibling นอก project root ของ test และเทียบด้วย
+`Path`; กำหนด UTF-8 ให้ onboarding source scan; เพิ่ม docs index ของ `CLINE_AI_DEV_TEAM.md`.
+Deployment tests เลือก Git Bash ที่มีอยู่บน Windows แทน WSL launcher ที่ใช้ไม่ได้ และตรวจ
+executable bit จาก Git mode `100755` บน Windows (POSIX ยังคงตรวจ filesystem mode).
+ไม่เปลี่ยน runtime permission checks และไม่เพิ่ม skip เพื่อซ่อน failures.
+
+หลักฐานหลังแก้: full pytest **513 passed, 30 failed, 6 skipped** (549 tests; exit 1),
+deployment tests **5 passed**, Ruff lint/format ผ่าน 129 files, dashboard **60 passed**
+และ build ผ่าน. Remaining failures: backup **19**, dev POSIX shell **9**, preflight **2**.
+ต้องยืนยันบน POSIX test filesystem/runtime หรือออกแบบ Windows ACL support พร้อม negative tests;
+ยังไม่มีหลักฐาน Linux run. Git Bash syntax ผ่านไม่ใช่ POSIX file-privacy acceptance.
+
+Security residual (changes-required): backup writer อาศัย `chmod(0600)` ซึ่งไม่ได้พิสูจน์
+Windows ACL privacy; ห้ามใช้ native Windows helper นี้สร้าง backup/report ที่มีข้อมูลจริง
+จนกว่าจะมี approved private-storage implementation/acceptance. ไม่ผ่อน verify/preflight
+เพื่อยอมรับ mode `666`. ยังไม่เปิด service, DB integration opt-in, worker, tunnel หรือ deployment.
+License/provenance, identity/session decision, process-tree และ Caddy/browser acceptance ยังเป็น gates.
 
 ## P0 — Decisions blocking implementation
 
@@ -500,28 +583,125 @@ Batch 6 needs an owner input or the target machine, in this order:
 
 ## P3 — Phase 3: orchestration MVP
 
-- Task DAG/state machine, bounded scheduler, quota/budget, agents registry.
-- Queue assignment, heartbeats, cancellation, retry cap/timeouts/dead-letter.
-- Read-only planner/reviewer adapter only; risky actions blocked pending approval.
-- Exit: deterministic/idempotent transitions and auditable approval controls.
+- **Batch U1 implemented locally:** `unified-work-intake` and `unified-work-plan` contracts, proposal-only department dependency graph, and fail-closed lifecycle/approval validation. U7 later adds a narrow metadata registry, but U1 itself still adds no adapter, worker, shell, Kanbo mutation, GitHub action or deployment; see `UNIFIED_OPERATING_MODEL.md`.
+- **Batch U2 implemented locally:** provenance-bound `unified-work-inventory` plus deterministic `unified-work-reconciliation-report` contracts for safe new/changed/missing/stale detection. No source adapter, database persistence, queue, worker, shell, Kanbo/Lamplark mutation, GitHub action or deployment was added; see `UNIFIED_OPERATING_MODEL.md`.
+- **Batch U3 implemented locally:** approval-bound `unified-work-kanbo-command-proposal` for an explicitly Owner/Admin-selected Kanbo destination and a single `create_task` proposal. `adapter_state` is hard-disabled; no Kanbo client, transport, persistence, queue, worker, shell, GitHub action or deployment was added; see `UNIFIED_OPERATING_MODEL.md`.
+- **Batch U4 implemented locally:** `unified-work-evidence` and `unified-work-qc-decision` contracts enforce redacted evidence, Engineering/QA/Security role matching, QC reviewer independence, integrity, and a delivery-ready state with dispatch disabled. U7 persists only validated metadata/references, not an artifact store, test runner, queue, worker, shell, mutation, GitHub action, deployment or external handoff; see `UNIFIED_OPERATING_MODEL.md`.
+- **Batch U5-R implemented locally:** `isolated-execution-readiness` binds an immutable approved batch to Docker Desktop + WSL2 evidence references and deny-by-default isolation metadata, but `execution_state` and host acceptance remain hard-blocked. No Docker/WSL invocation, worker, source mount, command, persistence, queue, GitHub action, deployment or external action was added; see `UNIFIED_OPERATING_MODEL.md`.
+- **Batch U6-R implemented locally:** `unified-work-delivery-readiness` binds QC handoff, Owner/Admin delivery authorization, release candidate digest and rollback reference, while publication/external dispatch are hard-blocked. No GitHub client, release publisher, deployment, notification, persistence, queue or external handoff was added; see `UNIFIED_OPERATING_MODEL.md`.
+- **Batch U7 implemented locally:** `unified_work_records` plus internal RBAC API stores immutable validated intake, plan/approval, evidence and QC metadata with tenant/project scope, digest, actor/time and audit. It verifies linked intake/plan/evidence identities/gates and has no worker, shell, source/artifact reader, Kanbo mutation, GitHub/release/deploy/notification or external delivery capability; see `UNIFIED_OPERATING_MODEL.md`.
+- **Batch U8 implemented locally:** `isolated-execution-acceptance-preparation` is a strict, pure metadata contract for manual U5 host-acceptance collection. It binds an existing blocked U5 readiness record/digest and fixes unrecorded Owner/Admin approval, uncollected Windows/Docker Desktop/WSL2/virtualization/isolation-design slots, canonical source-license-worktree references, deny-by-default policy verification, one-worker/zero-retry limits and disabled worker/source-mount/external dispatch. It has no host/runtime invocation and cannot represent host acceptance or a pilot; see `ISOLATED_EXECUTION_HOST_ACCEPTANCE.md`.
+- **Batch U9 implemented locally:** `unified-gateway-acceptance-preparation` is a strict, pure metadata contract for manual one-gateway/three-service acceptance collection. It binds one environment and reviewed runtime/route/release digests to unrecorded Owner/Admin approval, uncollected Kanbo/Lamplark provenance-license-production-build slots, uncollected Windows/Caddy/local-CA/route-boundary slots, fixed `/`/`/office`/`/api` routing, WebSocket disabled, loopback-only policy and disabled gateway/service/tunnel/source-import/external dispatch. It has no host/runtime/source/browser invocation and cannot represent gateway acceptance or a start authorization; see `UNIFIED_GATEWAY_ACCEPTANCE.md`.
+- **Batch U10 implemented locally:** `gateway-acceptance-binding` and `verify_gateway_acceptance_preparation.py` deterministically bind a contract-valid, still-blocked U9 record to one validated local runtime profile and fixed three-route manifest. They refuse enabled external access and unsafe preparation-file input, emit only a still-blocked/non-accepted result, and do not inspect source/release/evidence artifacts or operate Caddy, services, tunnel, certificate, browser, host, deployment or external access; see `UNIFIED_GATEWAY_ACCEPTANCE.md`.
+- **Batch U11 implemented locally:** `unified_work_plan_topology` validates one proposal-only Unified Work plan and deterministically reports canonical plan identity plus sorted dependency layers for review. It intentionally reports no queue/worker/source admission and does not create database records, mutate lifecycle/Kanbo/Lamplark state, read source/artifacts, invoke a shell, or perform GitHub/release/deploy/delivery action; see `UNIFIED_OPERATING_MODEL.md`.
+- **Batch U12 implemented locally:** `declared_agent_capability_registry` validates bounded agent declaration metadata with an exact field/capability allow-list and returns only deterministic inactive states. It does not create agents, queues or assignments, grant source/shell/test/network access, or mutate Kanbo/Lamplark/GitHub/release/deploy/delivery state; see `UNIFIED_OPERATING_MODEL.md`.
+- **Batch U13 implemented locally:** `proposal_only_schedule_preview` validates a U11 plan plus U12 inactive agent registry and bounded local capacity/retry/timeout/cost metadata. It returns an explicitly not-enqueued arithmetic review envelope with no quota/budget reservation, queue, worker, assignment, model/source/shell/test/network invocation, mutation, release, deployment or delivery action; see `UNIFIED_OPERATING_MODEL.md`.
+- **Batch U14 implemented locally:** `unified_work_runtime_tasks` stores exactly one immutable non-enqueued control record for a package of a recorded, approved plan after scope/digest/package/RBAC checks. It has no queue backend/admission, scheduler, assignment, worker, source/model/shell/test/network invocation, mutation, release, deployment or delivery action; see `UNIFIED_OPERATING_MODEL.md`.
+- **Batch U15 implemented locally:** `unified_work_task_control` validates an immutable U14 non-enqueued record and deterministically models future admission, assignment, start, heartbeat, timeout, retry (maximum 3), cancel and dead-letter ordering. Every report is review-only, refuses runtime authorization and leaves persistence unchanged; it has no endpoint, database mutation, queue backend, scheduler, worker, source/model/shell/test/network invocation, mutation, release, deployment or delivery action; see `UNIFIED_OPERATING_MODEL.md`.
+- **Batch U16 implemented locally:** `unified_work_planner_reviews` accepts no plan body and, after project/tenant RBAC, reads one immutable U7 plan then checks its canonical stored digest before returning a deterministic structural metadata projection. It omits opaque refs/approval identity, creates neither plan nor review decision, writes neither persistence nor audit, and has no model/source/shell/test/network invocation, queue/worker/lifecycle mutation, release, deployment or delivery action; see `UNIFIED_OPERATING_MODEL.md`.
+- **Batch U17 implemented locally:** `unified_work_risky_action_approvals` persists a bounded, idempotent request and a one-time, separate-human decision for an exact future-risk label on a U14 task. Request expiry is 5–60 minutes and read as a derived state; request/decision are audit-visible. Even `approved` remains `not_authorized`, leaves U14 unchanged, and has no queue, scheduler, worker, source/model/shell/test/network invocation, mutation, release, deployment or delivery action; see `UNIFIED_OPERATING_MODEL.md`.
+
+**Remaining tracked Phase 3 workstreams: 0** — U16 closes only the read-only metadata adapter slice; no Phase 3 completion authorizes queue, worker, source, shell/model/test, network, mutation, release, deployment or delivery work. The cross-phase continuity order is in [`CONTINUOUS_ROADMAP_29.md`](CONTINUOUS_ROADMAP_29.md).
+
+- Exit: deterministic/idempotent transitions, auditable approval controls and a read-only persisted-plan review boundary.
 
 ## P4 — Phase 4: real-time event pipeline
 
-- Durable event persistence, deduplication, per-run sequencing, snapshots/cursors.
-- Authenticated WebSocket; replay/reconnect and privacy filtering.
-- Exit: duplicate/out-of-order/reconnect tests preserve authoritative state.
+- **P4.1 implemented locally:** `local_control_events`, `local_control_run_cursors` and one bounded latest
+  `local_control_run_snapshots` row persist a finite human-authenticated `control.*` metadata stream bound to an
+  existing U14 task. UUID/digest idempotency, contiguous per-run sequence, current checkpoint, redacted audit and
+  bounded HTTP replay commit atomically; payload/output privacy and project RBAC are tested. This is deliberately
+  not worker-event-v1 wiring, Kanbo transport, queue, worker, runtime authorization or WebSocket; see
+  [`P4_LOCAL_CONTROL_EVENT_PERSISTENCE.md`](P4_LOCAL_CONTROL_EVENT_PERSISTENCE.md).
+- **P4.2 local design slice implemented:** commit `183cf0b` adds a strict blocked-only transport-design
+  schema/semantic validator that binds only the P4.1 safe local event/snapshot/HTTP replay contracts and canonical
+  run/sequence/event-ID cursor. It fixes credential/session and allowed-origin source as `not_selected`, requires
+  exact-origin denial, project/run RBAC revalidation and snapshot/reconnect/privacy evidence, and keeps Owner
+  approval/evidence unrecorded/uncollected. `/ws` remains `not_registered`; listener/connection/fanout/worker/
+  source-model-shell-test/external-dispatch remain disabled. It has no WebSocket implementation or host action;
+  see [`P4_LOCAL_CONTROL_STREAM_TRANSPORT_DESIGN.md`](P4_LOCAL_CONTROL_STREAM_TRANSPORT_DESIGN.md).
+- **P4.3 local design slice implemented:** commit `707480d` adds a strict blocked-only verification-design
+  schema/semantic validator for the canonical P4.1/P4.2 snapshot/cursor/resume/gap/duplicate/order/privacy/isolation/
+  reconnect/backpressure/host-load matrix. It accepts synthetic safe metadata labels only; every scenario/evidence/
+  measurement remains unexecuted/uncollected. No raw event, credential, origin, session, network connection, fixture
+  runner, route/listener/socket, load generator, target-hardware measurement, queue fanout, worker, external
+  network or dispatch is created; see
+  [`P4_LOCAL_CONTROL_STREAM_VERIFICATION_DESIGN.md`](P4_LOCAL_CONTROL_STREAM_VERIFICATION_DESIGN.md).
+- **Still blocked/deferred:** actual authenticated WebSocket, selected credential/session/origin policy,
+  snapshot-subscription atomicity implementation, collected Owner/gateway/host/browser evidence, an approved
+  service/load profile/target-hardware scope, and replay/reconnect/privacy/load acceptance results (remaining
+  P4.2/P4.3 work).
+- Exit remains: duplicate/out-of-order/reconnect tests preserve authoritative state only once the separately
+  authorized P4.2/P4.3 transport and acceptance work exists.
 
 ## P5 — Phase 5: dashboard/task board
 
-- Campus/project summary, task board, worker inspector, logs, roles, search and alerts.
-- Demo fixtures visibly marked; live mode never fabricates events/progress.
-- Exit: E2E onboarding, task filtering, approval and audit views.
+- **P5.1 persisted-dashboard sub-slice implemented locally:** commit `0e52a17` adds only
+  `GET /api/v1/projects/{project_id}/control-events/board`, a bounded project-RBAC page over existing
+  P4.1 `local_control_run_snapshots`, plus a strict in-memory-token dashboard panel/parser. It states
+  `persisted_local_control_metadata_only` / `http_read_only` / no WebSocket / no live progress, keeps
+  valid empty distinct from unavailable/refused/malformed data, and reads no raw event/actor/U14 document,
+  approval outcome, worker log or external state. It writes no audit/state and has no poll/subscription.
+- **P5.2 persisted-board fixture sub-slice implemented locally:** commit `0d8fecb` keeps that exact read
+  model and fixed `limit=25`, adds manual previous/next `offset` pages bounded by the response's scoped total,
+  ignores an older in-flight page response, and filters only the already parsed safe rows in the current page.
+  It sends no remote search/marker/lifecycle parameter and adds no endpoint. The board panel gains a bounded
+  Thai/English label fixture, semantic filter/table/focus markup, responsive table viewport and reduced-motion-
+  compatible styling; none is a full-dashboard localization or browser/accessibility acceptance claim.
+- **Post-P5.2 extension-admission D slice implemented locally:**
+  `dashboard-read-model-admission` is a strict schema/semantic validator whose only result is
+  `blocked_pending_authoritative_source_rbac_privacy_and_owner_evidence`. It binds the existing
+  persisted-only P5/P4 non-claims while listing campus/tenant aggregate, task/worker inspector, activity/log
+  timeline, remote search/alerts, roles/assignment, and approval console as canonical blocked surfaces. Source,
+  scope/RBAC, safe projection/privacy/refusal, query/freshness semantics, implementation, evidence, and
+  Owner/Admin approval remain unselected/unimplemented/uncollected; it creates no route, migration/read model,
+  UI, poller/subscription, WebSocket/live state, runtime or dispatch. See
+  [`P5_DASHBOARD_READ_MODEL_ADMISSION.md`](P5_DASHBOARD_READ_MODEL_ADMISSION.md).
+- **P5.3 demo/E2E admission D slice implemented locally:** `dashboard-demo-e2e-admission` binds the existing
+  P5/P4 non-claims to an unselected persisted event/approval model and pilot. Demo/UI/synthetic fixture/test data
+  remain not-created; demo labeling is a future requirement, live state/transport is unavailable, demo-to-live
+  equivalence is forbidden, workflow/browser E2E is not selected/not run, and raw/actor/approval/cross-project
+  data stays excluded. Evidence and Owner/Admin approval remain uncollected/unrecorded; no route, migration/read
+  model, runner/browser automation, poller/subscription, WebSocket, worker/runtime, source/model/shell/test path
+  or dispatch is created. See [`P5_DASHBOARD_DEMO_E2E_ADMISSION.md`](P5_DASHBOARD_DEMO_E2E_ADMISSION.md).
+- **Still not implemented:** campus/tenant aggregate, worker/task inspector, activity/log timeline, remote search,
+  roles or alerts; `open`/`closed` remains only a stored P4.1 control marker. No P4.2/P4.3 design is
+  interpreted as a live stream, and no worker/task execution, approval decision, WebSocket, session/origin
+  selection, browser/gateway/host acceptance, queue/source/model/shell/test action or external dispatch exists.
+- **Remaining D/A exit:** an approved persisted real event/approval model and pilot, reviewed demo label/live-state
+  separation, then authorized E2E onboarding/task-filtering/approval/audit evidence. The local preparation is not
+  a demo, a pilot, or an E2E result; a demo can never stand in for live state.
 
 ## P6 — Phase 6: Virtual Office 2.5D
 
-- Phaser isometric office and worker state reducer driven by persisted real events.
-- Inspector links, navigation zones, camera; reduced-motion and keyboard/static views.
-- Exit: all task states represented; performance/accessibility checks meet agreed targets.
+- **P6.1 scene-architecture-admission D slice implemented locally:**
+  `virtual-office-scene-architecture-admission` is a strict schema/semantic validator whose only result is
+  `blocked_pending_authoritative_state_frontend_source_asset_license_and_owner_evidence`. It binds the
+  contract-only, not-host-accepted `/office` route and P6.2 blocked state while canonical frontend
+  source/provenance/revision/license, asset/derivative permission, build/base-path/network policy,
+  scene/isometric/state-input architecture, RBAC/privacy/refusal, evidence, and Owner/Admin approval remain
+  unselected/undefined/uncollected. It creates no source import/copy/patch, dependency/package change, frontend
+  build, Phaser scene, layout, asset/loader, UI, route, browser, poller/subscription, WebSocket, worker/runtime,
+  or dispatch. See [`P6_VIRTUAL_OFFICE_SCENE_ARCHITECTURE_ADMISSION.md`](P6_VIRTUAL_OFFICE_SCENE_ARCHITECTURE_ADMISSION.md).
+- **P6.2 office-projection-admission D slice implemented locally:** `virtual-office-projection-admission` is a
+  strict schema/semantic validator whose only result is
+  `blocked_pending_authoritative_persisted_state_rbac_privacy_and_owner_evidence`. It binds the P5 persisted-only
+  HTTP board and fixes P4.1 local control data plus P4.2/P4.3 designs as non-authoritative for office state.
+  Persisted worker/task authority, ordered input/linkage, safe visual projection, mapping/transitions,
+  stale/unreachable/refusal behavior, reduced-motion/static fallback, RBAC/privacy, frontend source/assets,
+  evidence, and Owner/Admin approval remain unselected/unimplemented/uncollected. It creates no reducer, Phaser
+  scene, isometric layout, sprite/asset, UI, route, browser, poller/subscription, WebSocket, worker/runtime, or
+  dispatch. See [`P6_VIRTUAL_OFFICE_PROJECTION_ADMISSION.md`](P6_VIRTUAL_OFFICE_PROJECTION_ADMISSION.md).
+- Phaser isometric office and worker state reducer driven by separately approved persisted real events.
+- Inspector links, navigation zones, camera; reduced-motion and keyboard/static views need their own approved
+  safe projection and implementation.
+- **Still not implemented:** canonical source/license/asset selection, source import/build, worker inspector,
+  project switch, state animation, scene/assets, browser acceptance, target-device performance, keyboard/static
+  fallback, and accessibility evidence. No visual may fabricate worker identity, task assignment, progress,
+  activity, idle state, offline state, or live transport.
+- **Remaining D/A exit:** approved persisted worker/task state and ordered input, scoped RBAC/privacy/refusal,
+  selected visual/reduced-motion semantics, canonical frontend source/asset/license scope, retained evidence, and
+  Owner/Admin decision; only then can task-state coverage and performance/accessibility checks be authorized.
 
 ## P7 — Phase 7: hybrid AI, skills and memory
 

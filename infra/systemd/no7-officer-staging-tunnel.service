@@ -1,0 +1,23 @@
+[Unit]
+Description=No7 AI Officer Team staging Cloudflare Tunnel (explicitly approved only)
+After=no7-officer-staging-gateway.service
+Requires=no7-officer-staging-gateway.service
+ConditionPathExists=/opt/no7-officer-stage/runtime/cloudflared/staging.yml
+
+[Service]
+Type=simple
+User=no7staging
+Group=no7staging
+WorkingDirectory=/opt/no7-officer-stage/current
+ExecStart=/usr/bin/env cloudflared --config /opt/no7-officer-stage/runtime/cloudflared/staging.yml tunnel run
+Restart=on-failure
+RestartSec=10
+TimeoutStartSec=60
+TimeoutStopSec=30
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+
+[Install]
+WantedBy=multi-user.target

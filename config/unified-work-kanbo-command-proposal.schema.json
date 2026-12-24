@@ -1,0 +1,124 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://no7.local/contracts/unified-work-kanbo-command-proposal/1.0",
+  "title": "No7 Unified Work Kanbo Command Proposal v1",
+  "description": "An approval-bound proposal to create one Kanbo task from an approved unified-work package. It carries only opaque references and digests. It is not a Kanbo API request, task mutation, webhook, queue job, shell command, or external action; the adapter state is permanently disabled in this contract version.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "command_id",
+    "mode",
+    "target_system",
+    "operation",
+    "tenant_id",
+    "no7_project_id",
+    "work_item_id",
+    "plan_id",
+    "work_package_id",
+    "plan_snapshot_sha256",
+    "task_brief_ref",
+    "acceptance_ref",
+    "kanbo_destination",
+    "idempotency_key",
+    "proposed_by",
+    "approval",
+    "proposed_at",
+    "adapter_state",
+    "proposal_sha256"
+  ],
+  "properties": {
+    "schema_version": { "const": "1.0" },
+    "command_id": {
+      "type": "string",
+      "pattern": "^ukcp_[a-z0-9][a-z0-9_-]{2,61}$"
+    },
+    "mode": { "const": "proposal_only" },
+    "target_system": { "const": "kanbo" },
+    "operation": { "const": "create_task" },
+    "tenant_id": { "type": "string", "format": "uuid" },
+    "no7_project_id": { "type": "string", "format": "uuid" },
+    "work_item_id": { "$ref": "#/$defs/work_item_id" },
+    "plan_id": { "$ref": "#/$defs/plan_id" },
+    "work_package_id": { "$ref": "#/$defs/work_package_id" },
+    "plan_snapshot_sha256": { "$ref": "#/$defs/sha256" },
+    "task_brief_ref": { "$ref": "#/$defs/opaque_ref" },
+    "acceptance_ref": { "$ref": "#/$defs/opaque_ref" },
+    "kanbo_destination": { "$ref": "#/$defs/kanbo_destination" },
+    "idempotency_key": { "type": "string", "format": "uuid" },
+    "proposed_by": { "$ref": "#/$defs/proposer" },
+    "approval": { "$ref": "#/$defs/approval" },
+    "proposed_at": { "type": "string", "format": "date-time" },
+    "adapter_state": { "const": "disabled" },
+    "proposal_sha256": { "$ref": "#/$defs/sha256" }
+  },
+  "$defs": {
+    "opaque_ref": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128,
+      "pattern": "^[A-Za-z0-9._:-]+$"
+    },
+    "sha256": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{64}$"
+    },
+    "work_item_id": {
+      "type": "string",
+      "pattern": "^uwi_[a-z0-9][a-z0-9_-]{2,61}$"
+    },
+    "plan_id": {
+      "type": "string",
+      "pattern": "^uwp_[a-z0-9][a-z0-9_-]{2,61}$"
+    },
+    "work_package_id": {
+      "type": "string",
+      "pattern": "^wp_[a-z0-9][a-z0-9_-]{2,61}$"
+    },
+    "kanbo_destination": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "workspace_ref",
+        "project_ref",
+        "selected_by_user_id",
+        "selector_role",
+        "selected_at"
+      ],
+      "properties": {
+        "workspace_ref": { "$ref": "#/$defs/opaque_ref" },
+        "project_ref": { "$ref": "#/$defs/opaque_ref" },
+        "selected_by_user_id": { "type": "string", "format": "uuid" },
+        "selector_role": { "enum": ["owner", "admin"] },
+        "selected_at": { "type": "string", "format": "date-time" }
+      }
+    },
+    "proposer": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["actor_kind", "actor_ref"],
+      "properties": {
+        "actor_kind": { "enum": ["ai", "human"] },
+        "actor_ref": { "$ref": "#/$defs/opaque_ref" }
+      }
+    },
+    "approval": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "approval_ref",
+        "approver_user_id",
+        "approver_role",
+        "decision",
+        "decided_at"
+      ],
+      "properties": {
+        "approval_ref": { "$ref": "#/$defs/opaque_ref" },
+        "approver_user_id": { "type": "string", "format": "uuid" },
+        "approver_role": { "enum": ["owner", "admin"] },
+        "decision": { "const": "approved" },
+        "decided_at": { "type": "string", "format": "date-time" }
+      }
+    }
+  }
+}

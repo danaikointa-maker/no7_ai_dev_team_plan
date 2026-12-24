@@ -1,0 +1,244 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://no7.local/contracts/local-control-stream-transport-design/1.0",
+  "title": "No7 Local Control Stream Transport Design v1",
+  "description": "A blocked-only design record for a future authenticated WebSocket transport over P4.1 local control-event snapshots and replay. It does not register a route, accept a connection, select a credential or session mechanism, expose an origin, read source or artifacts, invoke a worker/model/shell/test, fan out a queue, or dispatch externally.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "stream_transport_design_id",
+    "mode",
+    "design_state",
+    "p4_1_binding",
+    "authentication_and_rbac_plan",
+    "origin_plan",
+    "privacy_plan",
+    "reconnect_plan",
+    "evidence_plan",
+    "owner_authorization_gate",
+    "transport_constraints",
+    "design_sha256"
+  ],
+  "properties": {
+    "schema_version": { "const": "1.0" },
+    "stream_transport_design_id": {
+      "type": "string",
+      "pattern": "^lcstd_[a-z0-9][a-z0-9_-]{2,61}$"
+    },
+    "mode": { "const": "websocket_transport_design_only" },
+    "design_state": { "const": "blocked_pending_owner_and_transport_evidence" },
+    "p4_1_binding": { "$ref": "#/$defs/p4_1_binding" },
+    "authentication_and_rbac_plan": { "$ref": "#/$defs/authentication_and_rbac_plan" },
+    "origin_plan": { "$ref": "#/$defs/origin_plan" },
+    "privacy_plan": { "$ref": "#/$defs/privacy_plan" },
+    "reconnect_plan": { "$ref": "#/$defs/reconnect_plan" },
+    "evidence_plan": { "$ref": "#/$defs/evidence_plan" },
+    "owner_authorization_gate": { "$ref": "#/$defs/owner_authorization_gate" },
+    "transport_constraints": { "$ref": "#/$defs/transport_constraints" },
+    "design_sha256": { "$ref": "#/$defs/sha256" }
+  },
+  "$defs": {
+    "opaque_ref": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128,
+      "pattern": "^[A-Za-z0-9._:-]+$"
+    },
+    "sha256": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{64}$"
+    },
+    "p4_1_binding": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "event_contract",
+        "snapshot_contract",
+        "replay_contract",
+        "replay_cursor_fields",
+        "initial_delivery",
+        "server_sequence_authority"
+      ],
+      "properties": {
+        "event_contract": { "const": "local_control_event_envelope_v1" },
+        "snapshot_contract": { "const": "local_control_run_snapshot_v1" },
+        "replay_contract": { "const": "local_control_http_replay_v1" },
+        "replay_cursor_fields": {
+          "type": "array",
+          "minItems": 3,
+          "maxItems": 3,
+          "uniqueItems": true,
+          "items": { "enum": ["run_id", "after_sequence", "after_event_id"] }
+        },
+        "initial_delivery": { "const": "snapshot_then_events_strictly_after_cursor" },
+        "server_sequence_authority": { "const": "persisted_contiguous_sequence" }
+      }
+    },
+    "authentication_and_rbac_plan": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "http_identity_reference",
+        "websocket_credential_transport",
+        "session_policy_state",
+        "authentication_failure_behavior",
+        "rbac_revalidation",
+        "subscription_scope",
+        "authorization_state"
+      ],
+      "properties": {
+        "http_identity_reference": { "const": "oidc_bearer_http_only" },
+        "websocket_credential_transport": { "const": "not_selected" },
+        "session_policy_state": { "const": "not_selected" },
+        "authentication_failure_behavior": { "const": "deny_without_fallback" },
+        "rbac_revalidation": { "const": "required_on_connect_subscribe_reconnect" },
+        "subscription_scope": { "const": "one_project_one_run_per_subscription" },
+        "authorization_state": { "const": "not_authorized" }
+      }
+    },
+    "origin_plan": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "allowed_origin_source",
+        "exact_origin_match",
+        "missing_or_invalid_origin",
+        "origin_policy_state"
+      ],
+      "properties": {
+        "allowed_origin_source": { "const": "not_selected" },
+        "exact_origin_match": { "const": "required" },
+        "missing_or_invalid_origin": { "const": "deny" },
+        "origin_policy_state": { "const": "not_configured" }
+      }
+    },
+    "privacy_plan": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "outbound_projection",
+        "actor_identity_state",
+        "opaque_task_document_state",
+        "source_artifact_command_credential_state",
+        "cross_project_payload_state",
+        "payload_filter_policy",
+        "privacy_filter_state"
+      ],
+      "properties": {
+        "outbound_projection": { "const": "local_control_safe_metadata_only" },
+        "actor_identity_state": { "const": "excluded" },
+        "opaque_task_document_state": { "const": "excluded" },
+        "source_artifact_command_credential_state": { "const": "excluded" },
+        "cross_project_payload_state": { "const": "excluded" },
+        "payload_filter_policy": { "const": "fixed_schema_only" },
+        "privacy_filter_state": { "const": "not_implemented" }
+      }
+    },
+    "reconnect_plan": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "stream_order",
+        "resume_cursor_policy",
+        "invalid_or_gap_cursor_behavior",
+        "duplicate_frame_policy",
+        "snapshot_subscription_atomicity_state",
+        "reconnect_test_state"
+      ],
+      "properties": {
+        "stream_order": { "const": "ascending_contiguous_sequence_per_run" },
+        "resume_cursor_policy": { "const": "server_validated_run_sequence_event_id" },
+        "invalid_or_gap_cursor_behavior": { "const": "snapshot_then_http_replay_required" },
+        "duplicate_frame_policy": { "const": "event_id_deduplicate_required" },
+        "snapshot_subscription_atomicity_state": { "const": "not_implemented" },
+        "reconnect_test_state": { "const": "not_run" }
+      }
+    },
+    "evidence_slot": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["slot_id", "slot_ref", "collection_mode", "collection_state"],
+      "properties": {
+        "slot_id": {
+          "enum": [
+            "oidc_websocket_credential_transport",
+            "origin_allowlist_and_session_policy",
+            "project_rbac_subscription_revalidation",
+            "snapshot_subscription_atomicity_and_cursor_replay",
+            "privacy_projection_and_refusal_tests",
+            "gateway_websocket_route_host_acceptance"
+          ]
+        },
+        "slot_ref": { "$ref": "#/$defs/opaque_ref" },
+        "collection_mode": {
+          "enum": ["owner_manual_policy_review", "owner_manual_host_acceptance"]
+        },
+        "collection_state": { "const": "not_collected" }
+      }
+    },
+    "evidence_plan": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["collection_state", "evidence_slots"],
+      "properties": {
+        "collection_state": { "const": "not_collected" },
+        "evidence_slots": {
+          "type": "array",
+          "minItems": 6,
+          "maxItems": 6,
+          "uniqueItems": true,
+          "items": { "$ref": "#/$defs/evidence_slot" }
+        }
+      }
+    },
+    "owner_authorization_gate": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "approval_state",
+        "eligible_roles",
+        "approval_slot_ref",
+        "approval_scope"
+      ],
+      "properties": {
+        "approval_state": { "const": "not_recorded" },
+        "eligible_roles": {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 2,
+          "uniqueItems": true,
+          "items": { "enum": ["owner", "admin"] }
+        },
+        "approval_slot_ref": { "$ref": "#/$defs/opaque_ref" },
+        "approval_scope": { "const": "one_gateway_one_environment_one_stream_contract" }
+      }
+    },
+    "transport_constraints": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "gateway_path",
+        "route_registration_state",
+        "listener_state",
+        "connection_acceptance_state",
+        "same_origin_state",
+        "queue_fanout_state",
+        "worker_runtime_state",
+        "source_model_shell_test_state",
+        "external_dispatch_state"
+      ],
+      "properties": {
+        "gateway_path": { "const": "/ws" },
+        "route_registration_state": { "const": "not_registered" },
+        "listener_state": { "const": "disabled" },
+        "connection_acceptance_state": { "const": "disabled" },
+        "same_origin_state": { "const": "required_when_route_exists" },
+        "queue_fanout_state": { "const": "not_created" },
+        "worker_runtime_state": { "const": "disabled" },
+        "source_model_shell_test_state": { "const": "disabled" },
+        "external_dispatch_state": { "const": "disabled" }
+      }
+    }
+  }
+}

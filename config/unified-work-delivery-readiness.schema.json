@@ -1,0 +1,113 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://no7.local/contracts/unified-work-delivery-readiness/1.0",
+  "title": "No7 Unified Work Delivery Readiness v1",
+  "description": "A blocked-only local record that binds a QC-passed handoff, Owner/Admin delivery authorization, and release/rollback references. It cannot publish, dispatch, merge, release, deploy, notify, or deliver externally; all external states remain disabled or not_started.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "delivery_readiness_id",
+    "mode",
+    "delivery_state",
+    "tenant_id",
+    "no7_project_id",
+    "work_item_id",
+    "plan_id",
+    "work_package_id",
+    "quality_handoff",
+    "delivery_authorization",
+    "release_rollback",
+    "delivery_sha256"
+  ],
+  "properties": {
+    "schema_version": { "const": "1.0" },
+    "delivery_readiness_id": {
+      "type": "string",
+      "pattern": "^udr_[a-z0-9][a-z0-9_-]{2,61}$"
+    },
+    "mode": { "const": "readiness_only" },
+    "delivery_state": { "const": "blocked_pending_external_delivery" },
+    "tenant_id": { "type": "string", "format": "uuid" },
+    "no7_project_id": { "type": "string", "format": "uuid" },
+    "work_item_id": { "$ref": "#/$defs/work_item_id" },
+    "plan_id": { "$ref": "#/$defs/plan_id" },
+    "work_package_id": { "$ref": "#/$defs/work_package_id" },
+    "quality_handoff": { "$ref": "#/$defs/quality_handoff" },
+    "delivery_authorization": { "$ref": "#/$defs/delivery_authorization" },
+    "release_rollback": { "$ref": "#/$defs/release_rollback" },
+    "delivery_sha256": { "$ref": "#/$defs/sha256" }
+  },
+  "$defs": {
+    "opaque_ref": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128,
+      "pattern": "^[A-Za-z0-9._:-]+$"
+    },
+    "sha256": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{64}$"
+    },
+    "work_item_id": {
+      "type": "string",
+      "pattern": "^uwi_[a-z0-9][a-z0-9_-]{2,61}$"
+    },
+    "plan_id": {
+      "type": "string",
+      "pattern": "^uwp_[a-z0-9][a-z0-9_-]{2,61}$"
+    },
+    "work_package_id": {
+      "type": "string",
+      "pattern": "^wp_[a-z0-9][a-z0-9_-]{2,61}$"
+    },
+    "quality_handoff": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "qc_decision_id",
+        "qc_decision_sha256",
+        "evidence_bundle_sha256",
+        "handoff_state"
+      ],
+      "properties": {
+        "qc_decision_id": {
+          "type": "string",
+          "pattern": "^uqc_[a-z0-9][a-z0-9_-]{2,61}$"
+        },
+        "qc_decision_sha256": { "$ref": "#/$defs/sha256" },
+        "evidence_bundle_sha256": { "$ref": "#/$defs/sha256" },
+        "handoff_state": { "const": "ready_for_delivery" }
+      }
+    },
+    "delivery_authorization": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["authorization_ref", "authorized_by_user_id", "authorizer_role", "authorized_at"],
+      "properties": {
+        "authorization_ref": { "$ref": "#/$defs/opaque_ref" },
+        "authorized_by_user_id": { "type": "string", "format": "uuid" },
+        "authorizer_role": { "enum": ["owner", "admin"] },
+        "authorized_at": { "type": "string", "format": "date-time" }
+      }
+    },
+    "release_rollback": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "release_ref",
+        "release_sha256",
+        "rollback_ref",
+        "publication_state",
+        "external_dispatch_state"
+      ],
+      "properties": {
+        "release_ref": { "$ref": "#/$defs/opaque_ref" },
+        "release_sha256": { "$ref": "#/$defs/sha256" },
+        "rollback_ref": { "$ref": "#/$defs/opaque_ref" },
+        "publication_state": { "const": "not_started" },
+        "external_dispatch_state": { "const": "disabled" }
+      }
+    }
+  }
+}

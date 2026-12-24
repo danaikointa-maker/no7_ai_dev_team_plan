@@ -1,0 +1,63 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://no7.local/contracts/unified-work-runtime-task/1.0",
+  "title": "No7 Unified Work Runtime Task Control v1",
+  "description": "Immutable metadata-only control record for one approved Unified Work package. It is explicitly not enqueued and cannot create a queue, assign an agent, reserve quota or budget, access source, start a worker, invoke a model or shell, or dispatch externally.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "runtime_task_id",
+    "tenant_id",
+    "no7_project_id",
+    "work_item_id",
+    "plan_id",
+    "plan_sha256",
+    "work_package_id",
+    "runtime_task_state",
+    "queue_admission_state",
+    "queue_state",
+    "worker_assignment_state",
+    "worker_runtime_state",
+    "execution_state",
+    "source_access_state",
+    "quota_reservation_state",
+    "budget_allocation_state",
+    "external_dispatch_state"
+  ],
+  "properties": {
+    "schema_version": { "const": "1.0" },
+    "runtime_task_id": {
+      "type": "string",
+      "pattern": "^urt_[a-z0-9][a-z0-9_-]{2,61}$"
+    },
+    "tenant_id": { "type": "string", "format": "uuid" },
+    "no7_project_id": { "type": "string", "format": "uuid" },
+    "work_item_id": {
+      "type": "string",
+      "pattern": "^uwi_[a-z0-9][a-z0-9_-]{2,61}$"
+    },
+    "plan_id": {
+      "type": "string",
+      "pattern": "^uwp_[a-z0-9][a-z0-9_-]{2,61}$"
+    },
+    "plan_sha256": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{64}$"
+    },
+    "work_package_id": {
+      "type": "string",
+      "pattern": "^wp_[a-z0-9][a-z0-9_-]{2,61}$"
+    },
+    "runtime_task_state": { "const": "registered_not_enqueued" },
+    "queue_admission_state": { "const": "not_admitted" },
+    "queue_state": { "const": "not_created" },
+    "worker_assignment_state": { "const": "not_created" },
+    "worker_runtime_state": { "const": "disabled" },
+    "execution_state": { "const": "disabled" },
+    "source_access_state": { "const": "not_granted" },
+    "quota_reservation_state": { "const": "not_reserved" },
+    "budget_allocation_state": { "const": "not_allocated" },
+    "external_dispatch_state": { "const": "disabled" }
+  }
+}

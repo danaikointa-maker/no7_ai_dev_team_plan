@@ -1,0 +1,184 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://no7.local/schemas/local-control-event-envelope-v1.json",
+  "title": "No7 Local Control Event Envelope v1",
+  "description": "A bounded, human-authenticated control-plane event for an already persisted non-enqueued Unified Work runtime task. It is deliberately separate from worker-event-v1 and the signed Kanbo cross-project envelope. It cannot contain source, artifact, log, command, agent, worker, test, network, or dispatch data.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "event_id",
+    "event_type",
+    "schema_version",
+    "runtime_task_id",
+    "run_id",
+    "sequence",
+    "occurred_at",
+    "correlation_id",
+    "payload"
+  ],
+  "properties": {
+    "event_id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "event_type": {
+      "type": "string",
+      "enum": [
+        "control.run.opened",
+        "control.review.recorded",
+        "control.approval.requested",
+        "control.approval.resolved",
+        "control.run.closed"
+      ]
+    },
+    "schema_version": {
+      "const": "1.0"
+    },
+    "runtime_task_id": {
+      "type": "string",
+      "pattern": "^urt_[a-z0-9][a-z0-9_-]{2,61}$"
+    },
+    "run_id": {
+      "type": "string",
+      "pattern": "^ucr_[a-z0-9][a-z0-9_-]{2,61}$"
+    },
+    "sequence": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 2147483647
+    },
+    "occurred_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "correlation_id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "payload": {
+      "type": "object"
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "event_type": {
+            "const": "control.run.opened"
+          }
+        },
+        "required": ["event_type"]
+      },
+      "then": {
+        "properties": {
+          "payload": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["control_state"],
+            "properties": {
+              "control_state": {
+                "const": "registered_not_enqueued"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "event_type": {
+            "const": "control.review.recorded"
+          }
+        },
+        "required": ["event_type"]
+      },
+      "then": {
+        "properties": {
+          "payload": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["review_state"],
+            "properties": {
+              "review_state": {
+                "const": "metadata_reviewed"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "event_type": {
+            "const": "control.approval.requested"
+          }
+        },
+        "required": ["event_type"]
+      },
+      "then": {
+        "properties": {
+          "payload": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["approval_state"],
+            "properties": {
+              "approval_state": {
+                "const": "pending"
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "event_type": {
+            "const": "control.approval.resolved"
+          }
+        },
+        "required": ["event_type"]
+      },
+      "then": {
+        "properties": {
+          "payload": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["approval_state"],
+            "properties": {
+              "approval_state": {
+                "enum": ["approved", "rejected"]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "event_type": {
+            "const": "control.run.closed"
+          }
+        },
+        "required": ["event_type"]
+      },
+      "then": {
+        "properties": {
+          "payload": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["closure_state"],
+            "properties": {
+              "closure_state": {
+                "const": "closed_without_execution"
+              }
+            }
+          }
+        }
+      }
+    }
+  ]
+}

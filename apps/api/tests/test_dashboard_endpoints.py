@@ -20,11 +20,13 @@ from no7_api.audit import (
     AUDIT_REQUEST_ID_PATTERN,
     AUDIT_RESOURCE_ID_PATTERN,
 )
+from no7_api.local_control_events import LOCAL_CONTROL_PROJECT_BOARD_DEFAULT_PAGE_SIZE
 from no7_api.main import app
 from no7_api.pagination import MAX_PAGE_SIZE
 
 ROOT = Path(__file__).resolve().parents[3]
 SOURCE_DIR = ROOT / "apps" / "dashboard" / "src"
+DASHBOARD_STYLES = SOURCE_DIR / "styles.css"
 VITE_CONFIG = ROOT / "apps" / "dashboard" / "vite.config.ts"
 README_PATH = ROOT / "README.md"
 
@@ -169,6 +171,61 @@ def test_the_projects_status_filter_is_the_enum_the_route_declares() -> None:
     offered = f"PROJECT_STATUSES = [{quoted}]"
     assert offered in typescript, offered
     assert typescript.count("PROJECT_STATUSES = [") == 1
+
+
+def test_the_p5_board_path_and_bounded_offsets_match_the_api_contract() -> None:
+    """P5.2 may page the persisted board, but may not invent a remote filter or live feed."""
+
+    path = "/api/v1/projects/{project_id}/control-events/board"
+    parameters = app.openapi()["paths"][path]["get"]["parameters"]
+    declared = {parameter["name"]: parameter for parameter in parameters}
+    typescript = (SOURCE_DIR / "localControlBoard.ts").read_text(encoding="utf-8")
+    app_typescript = (SOURCE_DIR / "App.tsx").read_text(encoding="utf-8")
+
+    assert set(declared) == {"project_id", "limit", "offset"}
+    assert declared["limit"]["schema"]["default"] == LOCAL_CONTROL_PROJECT_BOARD_DEFAULT_PAGE_SIZE
+    assert declared["limit"]["schema"]["minimum"] == 1
+    assert declared["limit"]["schema"]["maximum"] == MAX_PAGE_SIZE
+    assert declared["offset"]["schema"]["minimum"] == 0
+    assert (
+        f"LOCAL_CONTROL_BOARD_PAGE_SIZE = {LOCAL_CONTROL_PROJECT_BOARD_DEFAULT_PAGE_SIZE}"
+        in typescript
+    )
+    assert "/api/v1/projects/${projectId}/control-events/board?${params.toString()}" in typescript
+    assert "new URLSearchParams({ limit: String(LOCAL_CONTROL_BOARD_PAGE_SIZE) })" in typescript
+    sent = set(re.findall(r"params\.set\(\s*'([a-z_]+)'", typescript))
+    assert sent == {"offset"}
+    assert sent | {"limit"} <= set(declared)
+    assert "localControlBoardPageStep" in typescript
+    assert "localControlProjectBoardPath(project.id, offset)" in app_typescript
+    # Search/marker controls are local to a parsed page: the board route gains no filter parameter.
+    local_page_filter = (
+        "localControlBoardVisibleSnapshots(controlBoard.snapshots, controlBoardFilter)"
+    )
+    assert local_page_filter in app_typescript
+
+
+def test_the_p5_board_has_local_language_responsive_and_accessibility_fixtures() -> None:
+    """These source-level fixtures protect semantics; they are not a claim of browser acceptance."""
+
+    typescript = (SOURCE_DIR / "App.tsx").read_text(encoding="utf-8")
+    styles = DASHBOARD_STYLES.read_text(encoding="utf-8")
+
+    assert "lang={controlBoardLanguage}" in typescript
+    assert '<fieldset className="control-board-filters"' in typescript
+    assert "maxLength={LOCAL_CONTROL_BOARD_MAX_FILTER_QUERY_LENGTH}" in typescript
+    assert 'role="region"' in typescript
+    assert "tabIndex={0}" in typescript
+    assert '<caption className="sr-only">' in typescript
+    assert 'aria-live="polite"' in typescript
+    for selector in (
+        ".control-board-filter-fields",
+        ".control-board-table-wrap",
+        ".sr-only",
+        "button:focus-visible",
+        "@media (max-width: 760px)",
+    ):
+        assert selector in styles, selector
 
 
 def test_the_vite_proxy_target_is_documented() -> None:

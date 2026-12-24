@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "no7-ai-dev-team"
 version = "0.1.0"
-description = "No7 AI Dev Team V2 API and runtime foundation"
+description = "No7 AI Officer Team API and runtime foundation"
 requires-python = ">=3.11"
 dependencies = [
   "alembic>=1.14,<2",
@@ -35,6 +35,12 @@ include = ["no7_api*"]
 [tool.pytest.ini_options]
 pythonpath = ["apps/api"]
 testpaths = ["apps/api/tests"]
+# FastAPI's current TestClient compatibility shim emits this dependency warning
+# before the test module can configure its own filter. Keep receiver tests
+# readable while still surfacing every other warning category.
+filterwarnings = [
+  "ignore:Using `httpx` with `starlette.testclient` is deprecated; install `httpx2` instead\\.:starlette.exceptions.StarletteDeprecationWarning",
+]
 
 [tool.ruff]
 line-length = 100

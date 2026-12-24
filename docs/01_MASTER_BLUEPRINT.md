@@ -1,4 +1,6 @@
-# No7 AI Dev Team V2 — Master Blueprint
+# No7 AI Officer Team — Master Blueprint
+
+> Product-facing name: **No7 AI Officer Team**. “No7 AI Dev Team V2” remains a legacy technical identifier in historical package/repository material until a separate migration is approved.
 
 ## 1. Product Vision
 แพลตฟอร์มบริหารการพัฒนาซอฟต์แวร์ด้วย AI Worker แบบหลายโปรเจกต์ ทำงานจาก VS Code โดยใช้ Orchestrator จัดงาน เลือกโมเดล เรียกเครื่องมือ ทดสอบ ตรวจความปลอดภัย อนุมัติก่อนเปลี่ยนแปลงที่เสี่ยง และแสดงเหตุการณ์จริงในเกมออฟฟิศแบบ Isometric 2.5D.
@@ -112,7 +114,7 @@ Use interpolated paths, weighted transitions, 4-direction sprite frames; prefer 
 All mutations: idempotency key and RBAC check, audit log, CSRF/Origin checks if cookie auth.
 
 ## 10. Event schema
-See `config/event-schema.json` for initial JSON Schema. Envelope: event_id, event_type, schema_version, project_id, task_id, run_id, agent_id, seq, occurred_at, recorded_at, correlation_id, payload. Store UTC times and server-side ordering; never assume clients have correct clock.
+See `config/event-schema.json` for the initial future worker JSON Schema. Envelope: event_id, event_type, schema_version, project_id, task_id, run_id, agent_id, seq, occurred_at, recorded_at, correlation_id, payload. Store UTC times and server-side ordering; never assume clients have correct clock. P4.1 deliberately does **not** wire that worker contract to a runtime: its separately scoped `config/local-control-event-envelope.schema.json` persists only finite human-authenticated control metadata for an existing non-enqueued U14 task; see `P4_LOCAL_CONTROL_EVENT_PERSISTENCE.md`.
 
 ## 11. Data model
 Tables: users, memberships, projects, repositories, agent_definitions, worker_instances, model_backends, tasks, task_dependencies, runs, events, run_snapshots, approvals, artifacts, worktrees, skills, project_skill_installations, memories, memory_provenance, budgets, usage_ledger, audit_logs, notifications, connector_configs.
@@ -127,11 +129,47 @@ Key constraints: tenant/project foreign keys, unique event_id, unique (run_id,se
 - Run read-only health checks and produce onboarding report.
 - Support repo relocation via environment variable and registry, no hardcoded drive letters.
 
-## 13. Deployment modes
-- **Local MVP:** One machine Docker Compose for API/Postgres/Redis/dashboard, workers via a local bridge sandbox; use VS Code on Windows.
-- **Hybrid:** No7 AI Server for model gateway/queue and Windows VS Code for source edits; use mTLS or equivalent secure tunnel, project-scoped tokens.
-- **Scale:** Multiple worker nodes, execution quotas, dedicated runners; backups and monitoring.
-Windows-specific: do not give the container blanket access to all host drives; only allow explicitly mounted worktrees.
+## 13. Native Windows, Gateway และ deployment modes
+
+### 13.1 Authoritative deployment topology
+
+- **Development (Windows Notebook):** Kanbo และ Lamplark เป็น native production builds ที่ bind loopback;
+  Caddy ให้ local HTTPS ที่ `https://localhost:8080`; No7 backend development service อาจอยู่ VM100 ได้
+  เฉพาะผ่าน secure LAN/SSH forwarding ที่ bind `127.0.0.1:8000`. Docker และ WSL2 ไม่ใช่ dependency.
+- **Staging (VM100 Ubuntu):** production frontend builds, FastAPI, PostgreSQL และ Redis แยก data/queue/
+  credentials จาก production; Caddy loopback port 8081; hostname ที่ตั้งใจใช้คือ
+  `officer-stage.youridea168.com`.
+- **Production (VM100 Ubuntu):** Kanbo เป็น root/navigation shell, Lamplark เป็น AI Virtual Office ใต้
+  `/office`, No7 FastAPI เป็น authoritative backend ใต้ `/api`, และทุก application service bind loopback.
+  Caddy loopback port 8080 และ cloudflared เป็น public ingress เดียวของ
+  `officer.youridea168.com`.
+
+PostgreSQL, Redis, MCP, dashboard development port และ agent runtime ไม่มี public route. Cloudflare Access
+เป็น external gate เพิ่มเติม แต่ FastAPI ยังต้องตรวจ OIDC, RBAC, tenant/project scope และ audit ทุก protected
+operation. Cloudflare หรือ Caddy ไม่อนุญาตให้ bypass backend authorization.
+
+### 13.2 Gateway contract
+
+1. `/` → Kanbo;
+2. `/office` และ `/office/*` → Lamplark ที่ build ด้วย `basePath=/office` เพื่อไม่ชน Next asset ของ Kanbo;
+3. `/api` และ `/api/*` → FastAPI โดยคง path prefix; และ
+4. `/ws` ปิดจนกว่าจะมี authenticated WebSocket service, origin check และ reconnect/snapshot test.
+
+Browser ใช้ relative `/api` URL เท่านั้น. Gateway ใส่ no-store สำหรับ API response, ปิด source map/HMR public
+path และไม่ trust arbitrary forwarded identity header. Caddy local CA ใช้ certificate trust ที่ operator
+ติดตั้งใน local trust store; cloudflared ต้องใช้ `originServerName=localhost`, public HTTP Host header และ
+public Caddy root CA ใน `caPool` โดย `noTLSVerify` เป็น false.
+
+### 13.3 Execution and ownership boundaries
+
+Kanbo เป็น command center ของมนุษย์และ approval; Lamplark แสดง derived presence/state; No7 เป็น core engine
+ของ policy/evidence/projection. Gateway ไม่เปิด worker, source mount, shell, model, patch, GitHub merge หรือ
+deployment capability. Native runtime config ต้อง fail closed: external access default false, Cloudflare Access
+required เมื่อเปิด, และ local scripts ไม่ติดตั้ง/หยุด/restart tunnel service ของแอปอื่น.
+
+รายละเอียด config, Windows installation, Cloudflare gate, source/license audit และ VM100 deployment evidence
+อยู่ใน `NATIVE_RUNTIME_GATEWAY.md`. Docker/Compose files คงอยู่เป็น **optional infrastructure** สำหรับ
+reproducible CI/development only; ไม่ใช่ข้อกำหนดของ native Windows operation.
 
 ## 14. UX/UI design
 Premium futuristic command center with readable contrast; dark/light themes, Thai/English localization, responsive desktop/mobile, accessible keyboard interactions. Office View and Data View must show the same state. No excessive particles or GPU-dependent effects; FPS target ~30 on typical hardware, user-adjustable quality and reduced motion.

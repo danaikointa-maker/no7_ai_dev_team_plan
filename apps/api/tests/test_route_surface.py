@@ -12,13 +12,31 @@ from no7_api.settings import Settings
 EXPECTED_SURFACE = [
     ("DELETE", "/api/v1/projects/{project_id}/members/{member_id}"),
     ("DELETE", "/api/v1/tenants/{tenant_id}/members/{member_id}"),
+    ("GET", "/api/v1/integrations/kanbo/projects/{project_id}/events"),
+    ("GET", "/api/v1/integrations/kanbo/projects/{project_id}/projection"),
     ("GET", "/api/v1/me"),
     ("GET", "/api/v1/platform/audit"),
     ("GET", "/api/v1/platform/tenants"),
     ("GET", "/api/v1/projects"),
     ("GET", "/api/v1/projects/{project_id}"),
     ("GET", "/api/v1/projects/{project_id}/audit"),
+    ("GET", "/api/v1/projects/{project_id}/control-events/board"),
+    ("GET", "/api/v1/projects/{project_id}/control-events/runs/{run_id}/replay"),
+    ("GET", "/api/v1/projects/{project_id}/control-events/runs/{run_id}/snapshot"),
     ("GET", "/api/v1/projects/{project_id}/members"),
+    ("GET", "/api/v1/projects/{project_id}/unified-work/planner-reviews/{plan_id}"),
+    ("GET", "/api/v1/projects/{project_id}/unified-work/records"),
+    ("GET", "/api/v1/projects/{project_id}/unified-work/records/{record_id}"),
+    ("GET", "/api/v1/projects/{project_id}/unified-work/risky-action-approvals"),
+    (
+        "GET",
+        "/api/v1/projects/{project_id}/unified-work/risky-action-approvals/{approval_id}",
+    ),
+    ("GET", "/api/v1/projects/{project_id}/unified-work/runtime-tasks"),
+    (
+        "GET",
+        "/api/v1/projects/{project_id}/unified-work/runtime-tasks/{runtime_task_record_id}",
+    ),
     ("GET", "/api/v1/status"),
     ("GET", "/api/v1/tenants"),
     ("GET", "/api/v1/tenants/{tenant_id}"),
@@ -33,8 +51,19 @@ EXPECTED_SURFACE = [
     ("PATCH", "/api/v1/tenants/{tenant_id}"),
     ("PATCH", "/api/v1/tenants/{tenant_id}/members/{member_id}"),
     ("PATCH", "/api/v1/tenants/{tenant_id}/status"),
+    ("POST", "/api/v1/integrations/events"),
+    ("POST", "/api/v1/integrations/kanbo/links"),
     ("POST", "/api/v1/projects"),
+    ("POST", "/api/v1/projects/{project_id}/control-events"),
     ("POST", "/api/v1/projects/{project_id}/members"),
+    ("POST", "/api/v1/projects/{project_id}/unified-work/local-advice"),
+    ("POST", "/api/v1/projects/{project_id}/unified-work/records"),
+    ("POST", "/api/v1/projects/{project_id}/unified-work/risky-action-approvals"),
+    (
+        "POST",
+        "/api/v1/projects/{project_id}/unified-work/risky-action-approvals/{approval_id}/decision",
+    ),
+    ("POST", "/api/v1/projects/{project_id}/unified-work/runtime-tasks"),
     ("POST", "/api/v1/tenants"),
     ("POST", "/api/v1/tenants/{tenant_id}/members"),
     ("POST", "/api/v1/tenants/{tenant_id}/transfer-owner"),
@@ -67,6 +96,15 @@ def test_only_health_and_status_are_public() -> None:
         if not operation.get("security")
     }
     assert public == PUBLIC_PATHS
+
+
+def test_machine_ingest_is_documented_as_a_signed_service_boundary() -> None:
+    operation = openapi()["paths"]["/api/v1/integrations/events"]["post"]
+    assert operation["security"] == [{"KanboHmacSignature": []}]
+    scheme = openapi()["components"]["securitySchemes"]["KanboHmacSignature"]
+    assert scheme["type"] == "apiKey"
+    assert scheme["in"] == "header"
+    assert scheme["name"] == "x-no7-signature"
 
 
 @pytest.mark.parametrize("path", ["/metrics", "/docs", "/openapi.json"])

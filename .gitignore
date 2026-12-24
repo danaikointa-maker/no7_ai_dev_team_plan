@@ -20,3 +20,10 @@ apps/dashboard/dist/
 *.log
 *.sqlite3
 /backups/
+
+# Native gateway/runtime state. `runtime.local.json` can name local credential paths;
+# cloudflared credential JSON, Caddy private keys, rendered configs and automation logs never belong in Git.
+/.runtime/
+/config/runtime.local.json
+/config/runtime.*.local.json
+/config/cloudflared/

@@ -1,0 +1,29 @@
+[Unit]
+Description=No7 AI Officer Team FastAPI
+After=network-online.target
+Wants=network-online.target
+ConditionPathExists=/opt/no7-officer/current/apps/api/no7_api/main.py
+ConditionPathExists=/etc/no7-officer/production/api.env
+
+[Service]
+Type=simple
+User=no7officer
+Group=no7officer
+WorkingDirectory=/opt/no7-officer/current
+EnvironmentFile=/etc/no7-officer/production/api.env
+Environment=PYTHONPATH=/opt/no7-officer/current/apps/api
+Environment=NO7_CONFIG_PATH=/opt/no7-officer/current/config/team.example.yaml
+Environment=NO7_ENVIRONMENT=production
+Environment=NO7_EXPOSE_DOCS=false
+ExecStart=/opt/no7-officer/venv/bin/python -m uvicorn no7_api.main:app --host 127.0.0.1 --port 8000 --log-level warning
+Restart=on-failure
+RestartSec=5
+TimeoutStartSec=60
+TimeoutStopSec=30
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+
+[Install]
+WantedBy=no7-officer.target

@@ -29,3 +29,198 @@
   font-size: 0.85rem;
   color: var(--text-muted, #9fb0c9);
 }
+
+/* P5.1 is intentionally a compact checkpoint index, not an activity feed. Keep its dense safe
+   identifiers legible without letting a six-column table widen the overall dashboard. */
+.control-board-panel {
+  min-width: 0;
+}
+.control-board-table {
+  table-layout: fixed;
+  font-size: 9px;
+}
+.control-board-table th,
+.control-board-table td {
+  overflow-wrap: anywhere;
+  vertical-align: top;
+}
+.control-board-table th:nth-child(1),
+.control-board-table td:nth-child(1),
+.control-board-table th:nth-child(2),
+.control-board-table td:nth-child(2) {
+  width: 15%;
+}
+.control-board-table th:nth-child(4),
+.control-board-table td:nth-child(4) {
+  width: 24%;
+}
+.control-board-table code {
+  color: #b5c9db;
+  font-size: 8px;
+}
+
+/* P5.2 keeps the persisted checkpoint view usable at narrow widths without turning it into an
+   activity feed. Filters are local to the downloaded page; the table remains a semantic table inside
+   a labelled horizontal viewport instead of squeezing or hiding checkpoint fields. */
+.control-board-heading-tools {
+  display: flex;
+  align-items: flex-end;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.control-board-language {
+  display: grid;
+  gap: 3px;
+  color: #8190a3;
+  font: 8px var(--mono);
+  letter-spacing: .35px;
+}
+.control-board-language select,
+.control-board-filters input,
+.control-board-filters select {
+  min-height: 30px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: #0d1621;
+  color: #dce6f2;
+  font: 10px var(--mono);
+}
+.control-board-language select {
+  min-width: 86px;
+  padding: 5px 7px;
+}
+.control-board-filters {
+  min-inline-size: 0;
+  margin: 12px 0 0;
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  background: rgba(13, 22, 33, .48);
+}
+.control-board-filters legend {
+  padding: 0 5px;
+  color: #b9c7d7;
+  font: 9px var(--mono);
+  letter-spacing: .35px;
+}
+.control-board-filters p {
+  margin: 0 0 9px;
+  color: #8190a3;
+  font-size: 9px;
+  line-height: 1.5;
+}
+.control-board-filter-fields {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(130px, .55fr) auto;
+  align-items: end;
+  gap: 8px;
+}
+.control-board-filter-fields label {
+  display: grid;
+  min-width: 0;
+  gap: 4px;
+  color: #93a1b4;
+  font: 9px var(--mono);
+  letter-spacing: .35px;
+}
+.control-board-filters input,
+.control-board-filters select {
+  width: 100%;
+  padding: 6px 8px;
+}
+.control-board-filter-fields .registry-button {
+  min-height: 30px;
+}
+.control-board-table-wrap {
+  max-width: 100%;
+  margin-top: 12px;
+  overflow-x: auto;
+  border: 1px solid rgba(148, 163, 184, .1);
+  border-radius: 7px;
+  scrollbar-color: #46596e #101725;
+  scrollbar-width: thin;
+}
+.control-board-table-wrap::-webkit-scrollbar {
+  height: 8px;
+}
+.control-board-table-wrap::-webkit-scrollbar-thumb {
+  border-radius: 999px;
+  background: #46596e;
+}
+.control-board-table {
+  min-width: 620px;
+}
+.control-board-table th:first-child,
+.control-board-table td:first-child {
+  padding-left: 10px;
+}
+.control-board-table th:last-child,
+.control-board-table td:last-child {
+  padding-right: 10px;
+}
+.control-board-no-match {
+  margin: 15px 0 2px;
+  padding: 10px;
+  border: 1px dashed rgba(148, 163, 184, .23);
+  border-radius: 7px;
+}
+.control-board-actions {
+  margin-top: 9px;
+}
+.control-board-boundary {
+  margin-top: 8px;
+}
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+button:focus-visible,
+select:focus-visible,
+input:focus-visible,
+[tabindex='0']:focus-visible {
+  outline: 2px solid #76e5db;
+  outline-offset: 2px;
+}
+@media (max-width: 760px) {
+  .control-board-heading-tools {
+    width: 100%;
+    align-items: flex-start;
+    justify-content: space-between;
+  }
+  .control-board-filter-fields {
+    grid-template-columns: 1fr;
+  }
+  .control-board-filter-fields .registry-button,
+  .control-board-actions .registry-button {
+    min-height: 38px;
+  }
+  .control-board-filter-fields .registry-button {
+    width: 100%;
+  }
+  .control-board-actions .registry-button {
+    flex: 1 1 10rem;
+  }
+  .control-board-table-wrap {
+    margin-inline: -3px;
+  }
+  .control-board-table {
+    min-width: 590px;
+  }
+}
+@media (max-width: 420px) {
+  .control-board-heading-tools {
+    align-items: stretch;
+    flex-direction: column;
+  }
+  .control-board-language select {
+    width: 100%;
+  }
+}

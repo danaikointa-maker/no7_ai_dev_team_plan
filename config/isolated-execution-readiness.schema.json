@@ -1,0 +1,139 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://no7.local/contracts/isolated-execution-readiness/1.0",
+  "title": "No7 Isolated Execution Readiness v1",
+  "description": "A fail-closed readiness record for a future isolated code-worker pilot. It records only approved metadata references and is permanently blocked_pending_host_acceptance in v1. It cannot launch a worker, run a command, mount source, access secrets, or perform network, GitHub, release, or deployment actions.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "readiness_id",
+    "mode",
+    "execution_state",
+    "tenant_id",
+    "no7_project_id",
+    "work_item_id",
+    "plan_id",
+    "work_package_id",
+    "immutable_batch",
+    "isolation",
+    "constraints",
+    "readiness_sha256"
+  ],
+  "properties": {
+    "schema_version": { "const": "1.0" },
+    "readiness_id": {
+      "type": "string",
+      "pattern": "^uir_[a-z0-9][a-z0-9_-]{2,61}$"
+    },
+    "mode": { "const": "readiness_only" },
+    "execution_state": { "const": "blocked_pending_host_acceptance" },
+    "tenant_id": { "type": "string", "format": "uuid" },
+    "no7_project_id": { "type": "string", "format": "uuid" },
+    "work_item_id": { "$ref": "#/$defs/work_item_id" },
+    "plan_id": { "$ref": "#/$defs/plan_id" },
+    "work_package_id": { "$ref": "#/$defs/work_package_id" },
+    "immutable_batch": { "$ref": "#/$defs/immutable_batch" },
+    "isolation": { "$ref": "#/$defs/isolation" },
+    "constraints": { "$ref": "#/$defs/constraints" },
+    "readiness_sha256": { "$ref": "#/$defs/sha256" }
+  },
+  "$defs": {
+    "opaque_ref": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128,
+      "pattern": "^[A-Za-z0-9._:-]+$"
+    },
+    "sha256": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{64}$"
+    },
+    "work_item_id": {
+      "type": "string",
+      "pattern": "^uwi_[a-z0-9][a-z0-9_-]{2,61}$"
+    },
+    "plan_id": {
+      "type": "string",
+      "pattern": "^uwp_[a-z0-9][a-z0-9_-]{2,61}$"
+    },
+    "work_package_id": {
+      "type": "string",
+      "pattern": "^wp_[a-z0-9][a-z0-9_-]{2,61}$"
+    },
+    "batch_approval": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["approval_ref", "approver_user_id", "approver_role", "approved_at"],
+      "properties": {
+        "approval_ref": { "$ref": "#/$defs/opaque_ref" },
+        "approver_user_id": { "type": "string", "format": "uuid" },
+        "approver_role": { "enum": ["owner", "admin"] },
+        "approved_at": { "type": "string", "format": "date-time" }
+      }
+    },
+    "immutable_batch": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "batch_ref",
+        "source_provenance_ref",
+        "canonical_source_sha256",
+        "approved_plan_sha256",
+        "batch_approval"
+      ],
+      "properties": {
+        "batch_ref": { "$ref": "#/$defs/opaque_ref" },
+        "source_provenance_ref": { "$ref": "#/$defs/opaque_ref" },
+        "canonical_source_sha256": { "$ref": "#/$defs/sha256" },
+        "approved_plan_sha256": { "$ref": "#/$defs/sha256" },
+        "batch_approval": { "$ref": "#/$defs/batch_approval" }
+      }
+    },
+    "isolation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "provider",
+        "host_attestation_ref",
+        "docker_desktop_evidence_ref",
+        "wsl2_evidence_ref",
+        "image_sha256",
+        "network_policy",
+        "source_mount_policy",
+        "shell_policy",
+        "secrets_policy",
+        "host_acceptance_state"
+      ],
+      "properties": {
+        "provider": { "const": "docker_desktop_wsl2" },
+        "host_attestation_ref": { "$ref": "#/$defs/opaque_ref" },
+        "docker_desktop_evidence_ref": { "$ref": "#/$defs/opaque_ref" },
+        "wsl2_evidence_ref": { "$ref": "#/$defs/opaque_ref" },
+        "image_sha256": { "$ref": "#/$defs/sha256" },
+        "network_policy": { "const": "deny_by_default" },
+        "source_mount_policy": { "const": "approved_worktree_only" },
+        "shell_policy": { "const": "deny_by_default" },
+        "secrets_policy": { "const": "deny" },
+        "host_acceptance_state": { "const": "unverified" }
+      }
+    },
+    "constraints": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["max_parallel_workers", "allowed_tool_refs", "timeout_seconds", "retry_limit"],
+      "properties": {
+        "max_parallel_workers": { "const": 1 },
+        "allowed_tool_refs": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 8,
+          "uniqueItems": true,
+          "items": { "$ref": "#/$defs/opaque_ref" }
+        },
+        "timeout_seconds": { "type": "integer", "minimum": 60, "maximum": 3600 },
+        "retry_limit": { "const": 0 }
+      }
+    }
+  }
+}

@@ -25,6 +25,23 @@
 - [ ] Status/history survive dashboard refresh and server restart.
 - [ ] Integration tests verify one end-to-end project workflow.
 
+## Native gateway and external-access acceptance
+
+- [ ] Local `https://localhost:8080` uses a trusted Caddy internal CA without a browser warning and continues when Cloudflare is unavailable.
+- [ ] Kanbo is the root/navigation shell; Lamplark works only under `/office` with correct production assets and no Next namespace collision.
+- [ ] `/api` preserves FastAPI prefixes and sensitive API responses are not cacheable by the gateway.
+- [ ] PostgreSQL, Redis, MCP, development servers and AI/model ports remain loopback/private and are unreachable from the public hostname.
+- [ ] Cloudflare Tunnel connects with origin TLS verification (`originServerName`, HTTP Host header and trusted `caPool`); no TLS-verification bypass is accepted.
+- [ ] Cloudflare Access blocks an unauthorized browser before it reaches the gateway, while FastAPI OIDC/RBAC/tenant checks still reject unauthorized operations.
+- [ ] OIDC redirect URIs, exact allowed origins, host-specific secure session behavior and CSRF controls pass both local and public-host tests.
+- [ ] WebSocket stays unavailable until authentication, authorization, origin checks, reconnect and snapshot tests exist.
+- [ ] Network/Cloudflare Settings shows measured gateway/tunnel/certificate/service/dependency state and connection logs; no connected state is fabricated.
+- [ ] Purchased templates and their derivatives are not copied, committed or exposed publicly until ownership and deployment license permission are recorded.
+- [ ] Native Windows startup/shutdown/restart and VM100 systemd deployment have reproducible evidence and only manage project-owned processes.
+
+`UNIFIED_GATEWAY_ACCEPTANCE.md` prepares evidence slots/checklists only; it does not satisfy, run, or close any
+native-gateway acceptance item above.
+
 ## Threats and mitigations
 - Prompt injection in repository: treat repo text as untrusted; tool authorization enforced outside LLM.
 - Shell abuse: container/process sandbox; command allowlist and read-only default.

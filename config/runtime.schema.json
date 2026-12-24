@@ -1,0 +1,303 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://no7.local/config/runtime/1",
+  "title": "No7 Native Runtime Configuration v1",
+  "description": "Public-safe central configuration for native Windows and VM100 runtime wiring. Credentials, tokens, private keys, passwords, and tunnel credential JSON are intentionally out of scope and must remain outside the repository.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "version",
+    "project_root",
+    "release_directory",
+    "state_directory",
+    "environments"
+  ],
+  "properties": {
+    "version": {
+      "const": 1
+    },
+    "project_root": {
+      "type": "string",
+      "minLength": 1
+    },
+    "release_directory": {
+      "type": "string",
+      "minLength": 1
+    },
+    "state_directory": {
+      "type": "string",
+      "minLength": 1
+    },
+    "environments": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "development",
+        "staging",
+        "production"
+      ],
+      "properties": {
+        "development": {
+          "$ref": "#/$defs/environment"
+        },
+        "staging": {
+          "$ref": "#/$defs/environment"
+        },
+        "production": {
+          "$ref": "#/$defs/environment"
+        }
+      }
+    }
+  },
+  "$defs": {
+    "loopbackHost": {
+      "enum": [
+        "127.0.0.1",
+        "::1",
+        "localhost"
+      ]
+    },
+    "command": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "service": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "managed",
+        "working_directory",
+        "host",
+        "port",
+        "scheme",
+        "health_path",
+        "command",
+        "environment"
+      ],
+      "properties": {
+        "managed": {
+          "type": "boolean"
+        },
+        "working_directory": {
+          "type": "string",
+          "minLength": 1
+        },
+        "host": {
+          "$ref": "#/$defs/loopbackHost"
+        },
+        "port": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 65535
+        },
+        "scheme": {
+          "enum": [
+            "http",
+            "https"
+          ]
+        },
+        "health_path": {
+          "type": "string",
+          "pattern": "^/"
+        },
+        "command": {
+          "$ref": "#/$defs/command"
+        },
+        "environment": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "dependency": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "host",
+        "port",
+        "health_path"
+      ],
+      "properties": {
+        "host": {
+          "type": "string",
+          "minLength": 1
+        },
+        "port": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 65535
+        },
+        "health_path": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      }
+    },
+    "environment": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "description",
+        "external_access_enabled",
+        "cloudflare_access_required",
+        "gateway",
+        "services",
+        "dependencies",
+        "tunnel",
+        "security"
+      ],
+      "properties": {
+        "description": {
+          "type": "string",
+          "minLength": 1
+        },
+        "external_access_enabled": {
+          "type": "boolean"
+        },
+        "cloudflare_access_required": {
+          "type": "boolean"
+        },
+        "gateway": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "listen_host",
+            "https_port",
+            "local_hostname",
+            "public_hostname",
+            "origin_server_name",
+            "caddy_root_ca_path"
+          ],
+          "properties": {
+            "listen_host": {
+              "$ref": "#/$defs/loopbackHost"
+            },
+            "https_port": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 65535
+            },
+            "local_hostname": {
+              "const": "localhost"
+            },
+            "public_hostname": {
+              "type": "string",
+              "minLength": 1
+            },
+            "origin_server_name": {
+              "const": "localhost"
+            },
+            "caddy_root_ca_path": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        },
+        "services": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kanbo",
+            "lamplark",
+            "api",
+            "legacy_dashboard"
+          ],
+          "properties": {
+            "kanbo": {
+              "$ref": "#/$defs/service"
+            },
+            "lamplark": {
+              "$ref": "#/$defs/service"
+            },
+            "api": {
+              "$ref": "#/$defs/service"
+            },
+            "legacy_dashboard": {
+              "$ref": "#/$defs/service"
+            }
+          }
+        },
+        "dependencies": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "postgres",
+            "redis",
+            "ai_server"
+          ],
+          "properties": {
+            "postgres": {
+              "$ref": "#/$defs/dependency"
+            },
+            "redis": {
+              "$ref": "#/$defs/dependency"
+            },
+            "ai_server": {
+              "$ref": "#/$defs/dependency"
+            }
+          }
+        },
+        "tunnel": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "name",
+            "credentials_file",
+            "config_path"
+          ],
+          "properties": {
+            "name": {
+              "type": "string",
+              "minLength": 1
+            },
+            "credentials_file": {
+              "type": "string"
+            },
+            "config_path": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        },
+        "security": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "allowed_origins",
+            "oidc_redirect_uris",
+            "csrf_protection_required"
+          ],
+          "properties": {
+            "allowed_origins": {
+              "type": "array",
+              "minItems": 2,
+              "items": {
+                "type": "string",
+                "format": "uri"
+              }
+            },
+            "oidc_redirect_uris": {
+              "type": "array",
+              "minItems": 2,
+              "items": {
+                "type": "string",
+                "format": "uri"
+              }
+            },
+            "csrf_protection_required": {
+              "const": true
+            }
+          }
+        }
+      }
+    }
+  }
+}

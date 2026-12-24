@@ -1,0 +1,240 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://no7.local/contracts/network-status/1",
+  "title": "No7 Native Runtime Network Status v1",
+  "description": "Measured status document written atomically by status.ps1. It is a read-only UI contract, not configuration and not a source of authorization.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "report_version",
+    "collected_at",
+    "source",
+    "environment",
+    "local_url",
+    "public_url",
+    "gateway",
+    "certificate",
+    "services",
+    "dependencies",
+    "tunnel",
+    "automation_logs"
+  ],
+  "properties": {
+    "report_version": {
+      "const": 1
+    },
+    "collected_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "source": {
+      "const": "native-runtime-status"
+    },
+    "environment": {
+      "enum": [
+        "development",
+        "staging",
+        "production"
+      ]
+    },
+    "local_url": {
+      "type": "string",
+      "format": "uri"
+    },
+    "public_url": {
+      "type": "string",
+      "format": "uri"
+    },
+    "gateway": {
+      "$ref": "#/$defs/gateway"
+    },
+    "certificate": {
+      "$ref": "#/$defs/certificate"
+    },
+    "services": {
+      "type": "object",
+      "additionalProperties": {
+        "$ref": "#/$defs/service"
+      }
+    },
+    "dependencies": {
+      "type": "object",
+      "additionalProperties": {
+        "$ref": "#/$defs/dependency"
+      }
+    },
+    "tunnel": {
+      "$ref": "#/$defs/tunnel"
+    },
+    "automation_logs": {
+      "type": "array",
+      "maxItems": 100,
+      "items": {
+        "type": "string",
+        "maxLength": 4096
+      }
+    }
+  },
+  "$defs": {
+    "gateway": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "listening_processes",
+        "https_reachable",
+        "http_status_code",
+        "http_detail"
+      ],
+      "properties": {
+        "listening_processes": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "https_reachable": {
+          "type": "boolean"
+        },
+        "http_status_code": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 100,
+          "maximum": 599
+        },
+        "http_detail": {
+          "type": "string",
+          "maxLength": 4096
+        }
+      }
+    },
+    "certificate": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "reachable",
+        "trusted",
+        "expires_at",
+        "days_remaining",
+        "detail"
+      ],
+      "properties": {
+        "reachable": {
+          "type": "boolean"
+        },
+        "trusted": {
+          "type": "boolean"
+        },
+        "expires_at": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "format": "date-time"
+        },
+        "days_remaining": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "detail": {
+          "type": "string",
+          "maxLength": 4096
+        }
+      }
+    },
+    "service": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "url",
+        "managed",
+        "reachable",
+        "status_code",
+        "detail"
+      ],
+      "properties": {
+        "url": {
+          "type": "string",
+          "format": "uri"
+        },
+        "managed": {
+          "type": "boolean"
+        },
+        "reachable": {
+          "type": "boolean"
+        },
+        "status_code": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 100,
+          "maximum": 599
+        },
+        "detail": {
+          "type": "string",
+          "maxLength": 4096
+        }
+      }
+    },
+    "dependency": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "host",
+        "port",
+        "reachable",
+        "detail"
+      ],
+      "properties": {
+        "host": {
+          "type": "string",
+          "minLength": 1
+        },
+        "port": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 65535
+        },
+        "reachable": {
+          "type": "boolean"
+        },
+        "detail": {
+          "type": "string",
+          "maxLength": 4096
+        }
+      }
+    },
+    "tunnel": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "state",
+        "name",
+        "detail"
+      ],
+      "properties": {
+        "state": {
+          "enum": [
+            "disabled_by_config",
+            "matching_process_detected",
+            "not_verified"
+          ]
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "matching_processes": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "detail": {
+          "type": "string",
+          "maxLength": 4096
+        }
+      }
+    }
+  }
+}

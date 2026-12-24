@@ -1,0 +1,207 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://no7.local/contracts/isolated-execution-acceptance-preparation/1.0",
+  "title": "No7 Isolated Execution Acceptance Preparation v1",
+  "description": "A metadata-only preparation plan for collecting Owner/Admin and Windows-host acceptance evidence before any future isolated worker pilot. It is permanently blocked pending those external decisions and observations. It cannot start Docker, WSL, a worker, a shell, a source mount, network access, GitHub, release, deployment, notification, or delivery action.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "acceptance_plan_id",
+    "mode",
+    "preparation_state",
+    "tenant_id",
+    "no7_project_id",
+    "work_item_id",
+    "plan_id",
+    "work_package_id",
+    "readiness_binding",
+    "owner_pilot_gate",
+    "canonical_source_plan",
+    "host_evidence_plan",
+    "policy_verification_plan",
+    "execution_constraints",
+    "acceptance_plan_sha256"
+  ],
+  "properties": {
+    "schema_version": { "const": "1.0" },
+    "acceptance_plan_id": {
+      "type": "string",
+      "pattern": "^uiap_[a-z0-9][a-z0-9_-]{2,61}$"
+    },
+    "mode": { "const": "acceptance_preparation_only" },
+    "preparation_state": { "const": "blocked_pending_owner_and_host_evidence" },
+    "tenant_id": { "type": "string", "format": "uuid" },
+    "no7_project_id": { "type": "string", "format": "uuid" },
+    "work_item_id": { "$ref": "#/$defs/work_item_id" },
+    "plan_id": { "$ref": "#/$defs/plan_id" },
+    "work_package_id": { "$ref": "#/$defs/work_package_id" },
+    "readiness_binding": { "$ref": "#/$defs/readiness_binding" },
+    "owner_pilot_gate": { "$ref": "#/$defs/owner_pilot_gate" },
+    "canonical_source_plan": { "$ref": "#/$defs/canonical_source_plan" },
+    "host_evidence_plan": { "$ref": "#/$defs/host_evidence_plan" },
+    "policy_verification_plan": { "$ref": "#/$defs/policy_verification_plan" },
+    "execution_constraints": { "$ref": "#/$defs/execution_constraints" },
+    "acceptance_plan_sha256": { "$ref": "#/$defs/sha256" }
+  },
+  "$defs": {
+    "opaque_ref": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128,
+      "pattern": "^[A-Za-z0-9._:-]+$"
+    },
+    "sha256": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{64}$"
+    },
+    "work_item_id": {
+      "type": "string",
+      "pattern": "^uwi_[a-z0-9][a-z0-9_-]{2,61}$"
+    },
+    "plan_id": {
+      "type": "string",
+      "pattern": "^uwp_[a-z0-9][a-z0-9_-]{2,61}$"
+    },
+    "work_package_id": {
+      "type": "string",
+      "pattern": "^wp_[a-z0-9][a-z0-9_-]{2,61}$"
+    },
+    "readiness_binding": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "readiness_id",
+        "readiness_sha256",
+        "expected_execution_state",
+        "expected_host_acceptance_state"
+      ],
+      "properties": {
+        "readiness_id": {
+          "type": "string",
+          "pattern": "^uir_[a-z0-9][a-z0-9_-]{2,61}$"
+        },
+        "readiness_sha256": { "$ref": "#/$defs/sha256" },
+        "expected_execution_state": { "const": "blocked_pending_host_acceptance" },
+        "expected_host_acceptance_state": { "const": "unverified" }
+      }
+    },
+    "owner_pilot_gate": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "approval_state",
+        "eligible_roles",
+        "approval_record_slot_ref",
+        "approval_scope"
+      ],
+      "properties": {
+        "approval_state": { "const": "not_recorded" },
+        "eligible_roles": {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 2,
+          "uniqueItems": true,
+          "items": { "enum": ["owner", "admin"] }
+        },
+        "approval_record_slot_ref": { "$ref": "#/$defs/opaque_ref" },
+        "approval_scope": { "const": "one_approved_immutable_batch" }
+      }
+    },
+    "canonical_source_plan": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "canonical_source_sha256",
+        "source_provenance_slot_ref",
+        "license_review_slot_ref",
+        "approved_worktree_slot_ref",
+        "collection_state",
+        "license_decision_state",
+        "worktree_approval_state"
+      ],
+      "properties": {
+        "canonical_source_sha256": { "$ref": "#/$defs/sha256" },
+        "source_provenance_slot_ref": { "$ref": "#/$defs/opaque_ref" },
+        "license_review_slot_ref": { "$ref": "#/$defs/opaque_ref" },
+        "approved_worktree_slot_ref": { "$ref": "#/$defs/opaque_ref" },
+        "collection_state": { "const": "not_collected" },
+        "license_decision_state": { "const": "not_recorded" },
+        "worktree_approval_state": { "const": "not_recorded" }
+      }
+    },
+    "host_evidence_slot": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["slot_id", "slot_ref", "collection_mode", "collection_state"],
+      "properties": {
+        "slot_id": {
+          "enum": [
+            "windows_host_inventory",
+            "docker_desktop_state",
+            "wsl2_state",
+            "virtualization_state",
+            "isolation_control_test_design"
+          ]
+        },
+        "slot_ref": { "$ref": "#/$defs/opaque_ref" },
+        "collection_mode": {
+          "enum": ["owner_manual_read_only", "owner_manual_policy_review"]
+        },
+        "collection_state": { "const": "not_collected" }
+      }
+    },
+    "host_evidence_plan": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["host_reference", "collection_state", "evidence_slots"],
+      "properties": {
+        "host_reference": { "$ref": "#/$defs/opaque_ref" },
+        "collection_state": { "const": "not_collected" },
+        "evidence_slots": {
+          "type": "array",
+          "minItems": 5,
+          "maxItems": 5,
+          "uniqueItems": true,
+          "items": { "$ref": "#/$defs/host_evidence_slot" }
+        }
+      }
+    },
+    "policy_verification_plan": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "network_policy",
+        "shell_policy",
+        "secrets_policy",
+        "source_mount_policy",
+        "verification_state"
+      ],
+      "properties": {
+        "network_policy": { "const": "deny_by_default" },
+        "shell_policy": { "const": "deny_by_default" },
+        "secrets_policy": { "const": "deny" },
+        "source_mount_policy": { "const": "approved_worktree_only" },
+        "verification_state": { "const": "not_run" }
+      }
+    },
+    "execution_constraints": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "max_parallel_workers",
+        "retry_limit",
+        "worker_start_state",
+        "source_mount_state",
+        "external_dispatch_state"
+      ],
+      "properties": {
+        "max_parallel_workers": { "const": 1 },
+        "retry_limit": { "const": 0 },
+        "worker_start_state": { "const": "disabled" },
+        "source_mount_state": { "const": "disabled" },
+        "external_dispatch_state": { "const": "disabled" }
+      }
+    }
+  }
+}

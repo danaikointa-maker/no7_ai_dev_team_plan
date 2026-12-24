@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 
 import { pageStep } from './paging.ts'
 import {
@@ -40,6 +40,21 @@ import {
   type AuditFilterInput,
   type AuditRow,
 } from './audit.ts'
+import {
+  LOCAL_CONTROL_BOARD_MAX_FILTER_QUERY_LENGTH,
+  LOCAL_CONTROL_BOARD_PAGE_SIZE,
+  localControlBoardCopy,
+  localControlBoardLanguage,
+  localControlBoardOffset,
+  localControlBoardPageStep,
+  localControlBoardTime,
+  localControlBoardVisibleSnapshots,
+  localControlProjectBoardFrom,
+  localControlProjectBoardPath,
+  type LocalControlBoardFilter,
+  type LocalControlBoardLanguage,
+  type LocalControlProjectBoard,
+} from './localControlBoard.ts'
 
 type RuntimeStatus = {
   service: string
@@ -64,6 +79,7 @@ type ReadinessSnapshot = {
 const REFRESH_INTERVAL_MS = 30_000
 
 type RegistryState = 'idle' | 'loading' | 'ok' | 'error'
+type ControlBoardState = 'idle' | 'loading' | 'ok' | 'error'
 
 // A bearer token lives in this component's memory only: not localStorage, not sessionStorage, not a
 // cookie, never in a URL and never in the rendered output. A reload or "ล้าง token" drops it.
@@ -73,6 +89,11 @@ const EMPTY_READINESS: ReadinessSnapshot = {
   liveness: 'unknown',
   readiness: 'unknown',
   dependencies: [],
+}
+
+const EMPTY_CONTROL_BOARD_FILTER: LocalControlBoardFilter = {
+  query: '',
+  storedMarker: 'all',
 }
 
 type JsonResult<T> = { ok: boolean; data: T | null }
@@ -117,6 +138,9 @@ export default function App() {
   const [readiness, setReadiness] = useState<ReadinessSnapshot>(EMPTY_READINESS)
   const [checkedAt, setCheckedAt] = useState<Date | null>(null)
   const inFlight = useRef(false)
+  // Each board click is a separate persisted HTTP observation. This sequence prevents a slow older
+  // response from replacing the operator's newer project/page selection or a cleared token state.
+  const controlBoardRequest = useRef(0)
   const [tokenDraft, setTokenDraft] = useState('')
   const [session, setSession] = useState<OperatorSession>(null)
   const [tenants, setTenants] = useState<PlatformTenant[] | null>(null)
@@ -124,6 +148,13 @@ export default function App() {
   const [registryError, setRegistryError] = useState<string | null>(null)
   const [projects, setProjects] = useState<ProjectRow[] | null>(null)
   const [projectsError, setProjectsError] = useState<string | null>(null)
+  const [controlBoardProject, setControlBoardProject] = useState<ProjectRow | null>(null)
+  const [controlBoard, setControlBoard] = useState<LocalControlProjectBoard | null>(null)
+  const [controlBoardState, setControlBoardState] = useState<ControlBoardState>('idle')
+  const [controlBoardError, setControlBoardError] = useState<string | null>(null)
+  const [controlBoardRequestId, setControlBoardRequestId] = useState<string | null>(null)
+  const [controlBoardFilter, setControlBoardFilter] = useState<LocalControlBoardFilter>(EMPTY_CONTROL_BOARD_FILTER)
+  const [controlBoardLanguage, setControlBoardLanguage] = useState<LocalControlBoardLanguage>('th')
   const [registryRequestId, setRegistryRequestId] = useState<string | null>(null)
   const [statusFilter, setStatusFilter] = useState<string>('')
   const [registryOffset, setRegistryOffset] = useState(0)
@@ -141,6 +172,13 @@ export default function App() {
   const [auditRejected, setAuditRejected] = useState<string[]>([])
   const [auditOffset, setAuditOffset] = useState(0)
   const [auditSkipped, setAuditSkipped] = useState(0)
+  const controlBoardCopy = localControlBoardCopy(controlBoardLanguage)
+  const visibleControlBoardSnapshots = useMemo(
+    () => controlBoard ? localControlBoardVisibleSnapshots(controlBoard.snapshots, controlBoardFilter) : [],
+    [controlBoard, controlBoardFilter],
+  )
+  const controlBoardFilterIsActive =
+    controlBoardFilter.query.trim().length > 0 || controlBoardFilter.storedMarker !== 'all'
 
   const loadSnapshot = useCallback(async () => {
     const [statusResult, liveResult, readyResult, metricsResult] = await Promise.all([
@@ -344,6 +382,78 @@ export default function App() {
     }
   }, [projectStatus])
 
+  // P5.2 pages the same persisted-only endpoint after an operator chooses a project. It is deliberately
+  // not tied to the readiness interval: polling would make durable checkpoints look like a live feed.
+  const loadControlBoard = useCallback(async (
+    project: ProjectRow,
+    active: OperatorSession,
+    requestedOffset: number = 0,
+  ) => {
+    const request = controlBoardRequest.current + 1
+    controlBoardRequest.current = request
+    const stillCurrent = () => controlBoardRequest.current === request
+    const offset = localControlBoardOffset(requestedOffset)
+    setControlBoardProject(project)
+    setControlBoard(null)
+    setControlBoardError(null)
+    setControlBoardRequestId(null)
+    if (!active) {
+      setControlBoardState('error')
+      setControlBoardError('token_required')
+      return
+    }
+    const path = localControlProjectBoardPath(project.id, offset)
+    if (!path) {
+      setControlBoardState('error')
+      setControlBoardError('invalid_project_id')
+      return
+    }
+    const headers = bearerHeaders(active.token)
+    if (!headers) {
+      setControlBoardState('error')
+      setControlBoardError('token_required')
+      return
+    }
+    setControlBoardState('loading')
+    try {
+      const response = await fetch(path, { headers })
+      const text = await response.text()
+      if (!stillCurrent()) return
+      let body: unknown = null
+      try {
+        body = text ? JSON.parse(text) : null
+      } catch {
+        setControlBoardState('error')
+        setControlBoardError('invalid_persisted_board_response')
+        setControlBoardRequestId(requestIdFrom(response.headers))
+        return
+      }
+      if (!response.ok) {
+        setControlBoardState('error')
+        setControlBoardError(detailFrom(body, response.status))
+        setControlBoardRequestId(requestIdFrom(response.headers))
+        return
+      }
+      const parsed = localControlProjectBoardFrom(body)
+      if (
+        !parsed ||
+        parsed.limit !== LOCAL_CONTROL_BOARD_PAGE_SIZE ||
+        parsed.offset !== offset
+      ) {
+        setControlBoardState('error')
+        setControlBoardError('invalid_persisted_board_response')
+        setControlBoardRequestId(requestIdFrom(response.headers))
+        return
+      }
+      setControlBoard(parsed)
+      setControlBoardState('ok')
+    } catch {
+      if (!stillCurrent()) return
+      setControlBoardState('error')
+      setControlBoardError('network_error')
+    }
+  }, [])
+
   const applyToken = useCallback(async () => {
     const headers = bearerHeaders(tokenDraft)
     if (!headers) {
@@ -355,6 +465,14 @@ export default function App() {
     const next = { token: headers.Authorization.replace(/^Bearer\s+/, '') }
     setTokenDraft('')
     setSession(next)
+    // A new identity must not keep a previous token's project-scoped checkpoint rows on screen.
+    controlBoardRequest.current += 1
+    setControlBoardFilter(EMPTY_CONTROL_BOARD_FILTER)
+    setControlBoardProject(null)
+    setControlBoard(null)
+    setControlBoardState('idle')
+    setControlBoardError(null)
+    setControlBoardRequestId(null)
     // A new token or a new status filter starts at the first page: keeping an old offset would show
     // an empty table for a filter that has data on page one.
     setRegistryOffset(0)
@@ -364,6 +482,8 @@ export default function App() {
   }, [loadRegistry, tokenDraft])
 
   const clearToken = useCallback(() => {
+    controlBoardRequest.current += 1
+    setControlBoardFilter(EMPTY_CONTROL_BOARD_FILTER)
     setTokenDraft('')
     setSession(null)
     setTenants(null)
@@ -374,6 +494,11 @@ export default function App() {
     setRegistryError(null)
     setProjects(null)
     setProjectsError(null)
+    setControlBoardProject(null)
+    setControlBoard(null)
+    setControlBoardState('idle')
+    setControlBoardError(null)
+    setControlBoardRequestId(null)
     setRegistryRequestId(null)
     setIdentity(null)
   }, [])
@@ -402,7 +527,7 @@ export default function App() {
           {navigation.map((item) => (
             <button className={`nav-item ${item.active ? 'active' : ''}`} key={item.label} type="button" aria-current={item.active ? 'page' : undefined}>
               <span className="nav-icon" aria-hidden="true">{item.icon}</span>{item.label}
-              {item.label === 'Task board' && <span className="nav-soon">PHASE 3+</span>}
+              {item.label === 'Task board' && <span className="nav-soon">P5.1 READ</span>}
             </button>
           ))}
         </nav>
@@ -916,7 +1041,7 @@ export default function App() {
             ) : (
               <table className="registry-table">
                 <thead>
-                  <tr><th scope="col">Project</th><th scope="col">Status</th><th scope="col">Role</th><th scope="col">Created</th></tr>
+                  <tr><th scope="col">Project</th><th scope="col">Status</th><th scope="col">Role</th><th scope="col">Created</th><th scope="col">P5.1</th></tr>
                 </thead>
                 <tbody>
                   {projects.map((project) => (
@@ -925,6 +1050,19 @@ export default function App() {
                       <td>{project.status}</td>
                       <td>{project.role ?? 'tenant admin'}</td>
                       <td>{createdDay(project.created_at)}</td>
+                      <td>
+                        <button
+                          className="registry-button ghost"
+                          type="button"
+                          onClick={() => {
+                            setControlBoardFilter(EMPTY_CONTROL_BOARD_FILTER)
+                            void loadControlBoard(project, session, 0)
+                          }}
+                          disabled={!session || controlBoardState === 'loading'}
+                        >
+                          Checkpoints
+                        </button>
+                      </td>
                     </tr>
                   ))}
                 </tbody>
@@ -958,10 +1096,196 @@ export default function App() {
               </>
             )}
           </article>
-          <article className="panel activity-panel">
-            <div className="panel-heading"><div><h2>Recent activity</h2><p>Durable event stream · latest first</p></div><span className="phase-label">NOT CONFIGURED</span></div>
-            <div className="empty-activity"><span className="activity-line" /><span className="activity-mark">⌁</span><div><strong>No events received</strong><p>Activity will show after event ingestion is implemented.</p></div></div>
-            <div className="activity-foot"><span>EVENT PIPELINE</span><strong>Phase 4 · Not configured</strong></div>
+          <article className="panel activity-panel control-board-panel" lang={controlBoardLanguage}>
+            <div className="panel-heading">
+              <div>
+                <h2>{controlBoardCopy.heading}</h2>
+                <p>GET /api/v1/projects/&#123;project_id&#125;/control-events/board · choose one visible project</p>
+              </div>
+              <div className="control-board-heading-tools">
+                <label className="control-board-language" htmlFor="control-board-language">
+                  <span>{controlBoardCopy.languageLabel}</span>
+                  <select
+                    id="control-board-language"
+                    value={controlBoardLanguage}
+                    onChange={(event) => setControlBoardLanguage(localControlBoardLanguage(event.target.value))}
+                  >
+                    <option value="th">{controlBoardCopy.languageThai}</option>
+                    <option value="en">{controlBoardCopy.languageEnglish}</option>
+                  </select>
+                </label>
+                <span className="phase-label">{controlBoardCopy.readOnly}</span>
+              </div>
+            </div>
+            {controlBoardState === 'idle' && (
+              <div className="empty-activity">
+                <span className="activity-line" />
+                <span className="activity-mark">⌁</span>
+                <div>
+                  <strong>{controlBoardCopy.selectProjectTitle}</strong>
+                  <p>{controlBoardCopy.selectProjectHelp}</p>
+                </div>
+              </div>
+            )}
+            {controlBoardState === 'loading' && (
+              <p className="registry-empty" role="status">{controlBoardCopy.loading}</p>
+            )}
+            {controlBoardState === 'error' && (
+              <p className="registry-error" role="alert">
+                {controlBoardCopy.readFailed} <code>{controlBoardError}</code>
+                {controlBoardError === 'project_not_found' && ` — ${controlBoardCopy.projectNotVisible}`}
+                {controlBoardError === 'token_required' && ` — ${controlBoardCopy.tokenRequired}`}
+                {controlBoardError === 'invalid_persisted_board_response' && ` — ${controlBoardCopy.invalidResponse}`}
+                {controlBoardRequestId && <span className="registry-id"> · request {controlBoardRequestId}</span>}
+              </p>
+            )}
+            {controlBoardState === 'ok' && controlBoard && controlBoardProject && (
+              <>
+                <div className="readiness-row" aria-label={controlBoardCopy.tableRegion}>
+                  <span className="dep-chip">{controlBoard.totalPersistedSnapshots} {controlBoardCopy.persistedSnapshots}</span>
+                  <span className="dep-chip">{controlBoardCopy.httpReadOnly}</span>
+                  <span className="dep-chip">{controlBoardCopy.liveProgressNotAvailable}</span>
+                </div>
+                {controlBoard.snapshots.length > 0 && (
+                  <fieldset className="control-board-filters" aria-describedby="control-board-filter-help">
+                    <legend>{controlBoardCopy.filterLegend}</legend>
+                    <p id="control-board-filter-help">{controlBoardCopy.filterHelp}</p>
+                    <div className="control-board-filter-fields">
+                      <label htmlFor="control-board-query">
+                        <span>{controlBoardCopy.queryLabel}</span>
+                        <input
+                          id="control-board-query"
+                          type="search"
+                          value={controlBoardFilter.query}
+                          maxLength={LOCAL_CONTROL_BOARD_MAX_FILTER_QUERY_LENGTH}
+                          placeholder={controlBoardCopy.queryPlaceholder}
+                          onChange={(event) => setControlBoardFilter((current) => ({
+                            ...current,
+                            query: event.target.value,
+                          }))}
+                        />
+                      </label>
+                      <label htmlFor="control-board-marker">
+                        <span>{controlBoardCopy.storedMarkerLabel}</span>
+                        <select
+                          id="control-board-marker"
+                          value={controlBoardFilter.storedMarker}
+                          onChange={(event) => setControlBoardFilter((current) => ({
+                            ...current,
+                            storedMarker: event.target.value === 'open' || event.target.value === 'closed'
+                              ? event.target.value
+                              : 'all',
+                          }))}
+                        >
+                          <option value="all">{controlBoardCopy.allStoredMarkers}</option>
+                          <option value="open">{controlBoardCopy.openStoredMarker}</option>
+                          <option value="closed">{controlBoardCopy.closedStoredMarker}</option>
+                        </select>
+                      </label>
+                      <button
+                        className="registry-button ghost"
+                        type="button"
+                        onClick={() => setControlBoardFilter(EMPTY_CONTROL_BOARD_FILTER)}
+                        disabled={!controlBoardFilterIsActive}
+                      >
+                        {controlBoardCopy.clearFilter}
+                      </button>
+                    </div>
+                  </fieldset>
+                )}
+                {controlBoard.snapshots.length === 0 ? (
+                  <div className="empty-activity">
+                    <span className="activity-line" />
+                    <span className="activity-mark">⌁</span>
+                    <div>
+                      <strong>
+                        {controlBoard.offset === 0
+                          ? `${controlBoardProject.name} · ${controlBoardCopy.emptyFirstPage}`
+                          : controlBoardCopy.emptyLaterPage}
+                      </strong>
+                      <p>
+                        {controlBoard.offset === 0
+                          ? controlBoardCopy.emptyFirstPageHelp
+                          : controlBoardCopy.emptyLaterPageHelp}
+                      </p>
+                    </div>
+                  </div>
+                ) : visibleControlBoardSnapshots.length === 0 ? (
+                  <p className="registry-empty control-board-no-match" role="status" aria-live="polite">
+                    {controlBoardCopy.noMatches}
+                  </p>
+                ) : (
+                  <div className="control-board-table-wrap" role="region" aria-label={controlBoardCopy.tableRegion} tabIndex={0}>
+                    <table className="registry-table control-board-table" aria-describedby="control-board-filter-help control-board-page-note">
+                      <caption className="sr-only">{controlBoardCopy.tableCaption}</caption>
+                      <thead>
+                        <tr>
+                          <th scope="col">{controlBoardCopy.run}</th>
+                          <th scope="col">{controlBoardCopy.task}</th>
+                          <th scope="col">{controlBoardCopy.storedMarker}</th>
+                          <th scope="col">{controlBoardCopy.latestPersistedMetadata}</th>
+                          <th scope="col">{controlBoardCopy.sequenceCount}</th>
+                          <th scope="col">{controlBoardCopy.checkpointUtc}</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {visibleControlBoardSnapshots.map((snapshot) => (
+                          <tr key={snapshot.runId}>
+                            <td data-label={controlBoardCopy.run}><code>{snapshot.runId}</code></td>
+                            <td data-label={controlBoardCopy.task}><code>{snapshot.runtimeTaskId}</code></td>
+                            <td data-label={controlBoardCopy.storedMarker}>{snapshot.streamState.toUpperCase()}</td>
+                            <td data-label={controlBoardCopy.latestPersistedMetadata}>
+                              <code>{snapshot.lastEventType}</code>
+                              <span className="registry-id">{localControlBoardTime(snapshot.lastOccurredAt)}</span>
+                            </td>
+                            <td data-label={controlBoardCopy.sequenceCount}>{snapshot.snapshotSequence} / {snapshot.eventCount}</td>
+                            <td data-label={controlBoardCopy.checkpointUtc}>{localControlBoardTime(snapshot.updatedAt)}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+                <p className="registry-note" id="control-board-page-note" aria-live="polite">
+                  {controlBoardProject.name} · {controlBoardCopy.showingPage}{' '}
+                  {controlBoard.snapshots.length > 0
+                    ? `${controlBoard.offset + 1}–${controlBoard.offset + controlBoard.snapshots.length}`
+                    : controlBoardCopy.noReturnedRows}
+                  {' '}· {controlBoard.totalPersistedSnapshots} {controlBoardCopy.ofPersisted} · {LOCAL_CONTROL_BOARD_PAGE_SIZE} {controlBoardCopy.perPage}
+                </p>
+                <div className="registry-actions control-board-actions" aria-label={controlBoardCopy.tableRegion}>
+                  <button
+                    className="registry-button ghost"
+                    type="button"
+                    onClick={() => {
+                      const next = localControlBoardPageStep(controlBoard, 'prev')
+                      if (next !== null) void loadControlBoard(controlBoardProject, session, next)
+                    }}
+                    disabled={localControlBoardPageStep(controlBoard, 'prev') === null}
+                  >
+                    ← {controlBoardCopy.previousPage}
+                  </button>
+                  <button
+                    className="registry-button ghost"
+                    type="button"
+                    onClick={() => {
+                      const next = localControlBoardPageStep(controlBoard, 'next')
+                      if (next !== null) void loadControlBoard(controlBoardProject, session, next)
+                    }}
+                    disabled={localControlBoardPageStep(controlBoard, 'next') === null}
+                  >
+                    {controlBoardCopy.nextPage} →
+                  </button>
+                </div>
+                <p className="registry-note control-board-boundary">{controlBoardCopy.pageBoundary}</p>
+              </>
+            )}
+            {controlBoardState === 'ok' && controlBoard && (
+              <div className="activity-foot">
+                <span>LOCAL CONTROL SNAPSHOTS</span>
+                <strong>stored marker only · no WebSocket / worker progress / execution</strong>
+              </div>
+            )}
           </article>
         </section>
         <footer className="footer"><span>NO7 AI DEV TEAM <b>V2</b></span><span>Phase 1 foundation · Status is sourced from backend</span></footer>

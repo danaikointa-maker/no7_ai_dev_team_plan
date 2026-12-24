@@ -1,0 +1,224 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://no7.local/contracts/unified-work-plan/1.0",
+  "title": "No7 Unified Work Plan v1",
+  "description": "Planning-only contract for a proposed cross-department work plan. Every package is proposal_only. It is not a worker job, shell command, source checkout, Kanbo mutation, pull request, merge, deployment, or delivery action.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "plan_id",
+    "work_item_id",
+    "intake_snapshot_sha256",
+    "version",
+    "proposal_source",
+    "status",
+    "risk_class",
+    "created_at",
+    "approval",
+    "required_plan_gates",
+    "work_packages"
+  ],
+  "properties": {
+    "schema_version": { "const": "1.0" },
+    "plan_id": {
+      "type": "string",
+      "pattern": "^uwp_[a-z0-9][a-z0-9_-]{2,61}$"
+    },
+    "work_item_id": {
+      "type": "string",
+      "pattern": "^uwi_[a-z0-9][a-z0-9_-]{2,61}$"
+    },
+    "intake_snapshot_sha256": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{64}$"
+    },
+    "version": { "type": "integer", "minimum": 1 },
+    "proposal_source": { "enum": ["ai_planner", "human_planner"] },
+    "status": {
+      "enum": ["draft", "awaiting_owner_approval", "approved", "rejected", "superseded"]
+    },
+    "risk_class": { "enum": ["standard", "elevated", "restricted"] },
+    "created_at": { "type": "string", "format": "date-time" },
+    "approval": {
+      "oneOf": [
+        { "type": "null" },
+        { "$ref": "#/$defs/approval" }
+      ]
+    },
+    "required_plan_gates": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 8,
+      "uniqueItems": true,
+      "items": { "$ref": "#/$defs/gate" },
+      "contains": { "const": "owner_approval" }
+    },
+    "work_packages": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 32,
+      "items": { "$ref": "#/$defs/work_package" }
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": { "status": { "const": "approved" } },
+        "required": ["status"]
+      },
+      "then": {
+        "properties": {
+          "approval": {
+            "allOf": [
+              { "$ref": "#/$defs/approval" },
+              {
+                "properties": { "decision": { "const": "approved" } },
+                "required": ["decision"]
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": { "status": { "const": "rejected" } },
+        "required": ["status"]
+      },
+      "then": {
+        "properties": {
+          "approval": {
+            "allOf": [
+              { "$ref": "#/$defs/approval" },
+              {
+                "properties": { "decision": { "const": "rejected" } },
+                "required": ["decision"]
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "status": { "enum": ["draft", "awaiting_owner_approval", "superseded"] }
+        },
+        "required": ["status"]
+      },
+      "then": { "properties": { "approval": { "type": "null" } } }
+    }
+  ],
+  "$defs": {
+    "opaque_ref": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128,
+      "pattern": "^[A-Za-z0-9._:-]+$"
+    },
+    "gate": {
+      "enum": [
+        "owner_approval",
+        "security_review",
+        "implementation_evidence",
+        "test_evidence",
+        "qc_signoff",
+        "delivery_acceptance"
+      ]
+    },
+    "approval": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "approval_ref",
+        "approver_user_id",
+        "approver_role",
+        "decision",
+        "decided_at"
+      ],
+      "properties": {
+        "approval_ref": { "$ref": "#/$defs/opaque_ref" },
+        "approver_user_id": { "type": "string", "format": "uuid" },
+        "approver_role": { "enum": ["owner", "admin"] },
+        "decision": { "enum": ["approved", "rejected"] },
+        "decided_at": { "type": "string", "format": "date-time" }
+      }
+    },
+    "work_package": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "package_id",
+        "department",
+        "action",
+        "execution_mode",
+        "depends_on",
+        "input_refs",
+        "output_refs",
+        "required_gates"
+      ],
+      "properties": {
+        "package_id": {
+          "type": "string",
+          "pattern": "^wp_[a-z0-9][a-z0-9_-]{2,61}$"
+        },
+        "department": {
+          "enum": [
+            "product",
+            "architecture",
+            "engineering",
+            "security",
+            "qa",
+            "qc",
+            "release",
+            "delivery"
+          ]
+        },
+        "action": {
+          "enum": [
+            "analysis",
+            "architecture",
+            "implementation",
+            "security_review",
+            "test_design",
+            "test_execution",
+            "quality_control",
+            "release_preparation",
+            "handoff"
+          ]
+        },
+        "execution_mode": { "const": "proposal_only" },
+        "depends_on": {
+          "type": "array",
+          "maxItems": 16,
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "pattern": "^wp_[a-z0-9][a-z0-9_-]{2,61}$"
+          }
+        },
+        "input_refs": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 16,
+          "uniqueItems": true,
+          "items": { "$ref": "#/$defs/opaque_ref" }
+        },
+        "output_refs": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 16,
+          "uniqueItems": true,
+          "items": { "$ref": "#/$defs/opaque_ref" }
+        },
+        "required_gates": {
+          "type": "array",
+          "maxItems": 6,
+          "uniqueItems": true,
+          "items": { "$ref": "#/$defs/gate" }
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,285 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://no7.local/contracts/dashboard-demo-e2e-admission/1.0",
+  "title": "No7 Dashboard Demo and E2E Admission v1",
+  "description": "A blocked-only design record for the P5.3 demo and end-to-end pilot prerequisite. It cannot select an event or approval authority, choose a pilot, create demo data, register a route, render a UI, run browser automation, poll, subscribe, infer live state, invoke a worker, or dispatch externally.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "dashboard_demo_e2e_admission_id",
+    "mode",
+    "admission_state",
+    "p5_binding",
+    "authoritative_model_plan",
+    "demo_truthfulness_plan",
+    "workflow_e2e_plan",
+    "rbac_privacy_refusal_plan",
+    "evidence_plan",
+    "owner_authorization_gate",
+    "implementation_constraints",
+    "demo_e2e_admission_sha256"
+  ],
+  "properties": {
+    "schema_version": { "const": "1.0" },
+    "dashboard_demo_e2e_admission_id": {
+      "type": "string",
+      "pattern": "^ddea_[a-z0-9][a-z0-9_-]{2,61}$"
+    },
+    "mode": { "const": "dashboard_demo_e2e_admission_design_only" },
+    "admission_state": {
+      "const": "blocked_pending_authoritative_event_approval_model_pilot_and_owner_evidence"
+    },
+    "p5_binding": { "$ref": "#/$defs/p5_binding" },
+    "authoritative_model_plan": { "$ref": "#/$defs/authoritative_model_plan" },
+    "demo_truthfulness_plan": { "$ref": "#/$defs/demo_truthfulness_plan" },
+    "workflow_e2e_plan": { "$ref": "#/$defs/workflow_e2e_plan" },
+    "rbac_privacy_refusal_plan": { "$ref": "#/$defs/rbac_privacy_refusal_plan" },
+    "evidence_plan": { "$ref": "#/$defs/evidence_plan" },
+    "owner_authorization_gate": { "$ref": "#/$defs/owner_authorization_gate" },
+    "implementation_constraints": { "$ref": "#/$defs/implementation_constraints" },
+    "demo_e2e_admission_sha256": { "$ref": "#/$defs/sha256" }
+  },
+  "$defs": {
+    "opaque_ref": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128,
+      "pattern": "^[A-Za-z0-9._:-]+$"
+    },
+    "sha256": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{64}$"
+    },
+    "p5_binding": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "board_state",
+        "source_state",
+        "project_scope",
+        "transport_state",
+        "websocket_state",
+        "live_progress_state",
+        "p4_2_p4_3_design_data_state",
+        "dashboard_read_model_admission_state"
+      ],
+      "properties": {
+        "board_state": { "const": "persisted_local_control_metadata_only" },
+        "source_state": { "const": "local_control_run_snapshots" },
+        "project_scope": { "const": "one_project_per_request" },
+        "transport_state": { "const": "http_read_only" },
+        "websocket_state": { "const": "not_available" },
+        "live_progress_state": { "const": "not_available" },
+        "p4_2_p4_3_design_data_state": {
+          "const": "not_authoritative_for_dashboard_data"
+        },
+        "dashboard_read_model_admission_state": {
+          "const": "blocked_pending_authoritative_source_rbac_privacy_and_owner_evidence"
+        }
+      }
+    },
+    "authoritative_model_plan": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "persisted_event_authority_state",
+        "persisted_approval_authority_state",
+        "event_approval_linkage_state",
+        "pilot_tenant_project_scope_state",
+        "pilot_repository_state",
+        "model_retention_state",
+        "runtime_or_stream_source_state",
+        "cross_project_source_state"
+      ],
+      "properties": {
+        "persisted_event_authority_state": { "const": "not_selected" },
+        "persisted_approval_authority_state": { "const": "not_selected" },
+        "event_approval_linkage_state": { "const": "not_selected" },
+        "pilot_tenant_project_scope_state": { "const": "not_selected" },
+        "pilot_repository_state": { "const": "not_selected" },
+        "model_retention_state": { "const": "not_selected" },
+        "runtime_or_stream_source_state": { "const": "excluded" },
+        "cross_project_source_state": { "const": "excluded" }
+      }
+    },
+    "demo_truthfulness_plan": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "demo_mode_state",
+        "unambiguous_demo_label_requirement",
+        "demo_label_copy_state",
+        "live_state_claim_state",
+        "synthetic_demo_fixture_state",
+        "demo_to_live_equivalence_state",
+        "unavailable_or_refusal_rendering_state",
+        "live_transport_state"
+      ],
+      "properties": {
+        "demo_mode_state": { "const": "not_created" },
+        "unambiguous_demo_label_requirement": {
+          "const": "required_before_any_implementation"
+        },
+        "demo_label_copy_state": { "const": "not_selected" },
+        "live_state_claim_state": { "const": "not_available" },
+        "synthetic_demo_fixture_state": { "const": "not_created" },
+        "demo_to_live_equivalence_state": { "const": "forbidden" },
+        "unavailable_or_refusal_rendering_state": {
+          "const": "must_not_render_as_demo_success"
+        },
+        "live_transport_state": { "const": "not_available" }
+      }
+    },
+    "workflow_e2e_plan": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "onboarding_workflow_state",
+        "task_filtering_workflow_state",
+        "approval_readout_workflow_state",
+        "audit_readout_workflow_state",
+        "browser_e2e_execution_state",
+        "pilot_environment_state",
+        "test_data_creation_state",
+        "test_cleanup_state"
+      ],
+      "properties": {
+        "onboarding_workflow_state": { "const": "not_selected" },
+        "task_filtering_workflow_state": { "const": "not_selected" },
+        "approval_readout_workflow_state": { "const": "not_selected" },
+        "audit_readout_workflow_state": { "const": "not_selected" },
+        "browser_e2e_execution_state": { "const": "not_run" },
+        "pilot_environment_state": { "const": "not_selected" },
+        "test_data_creation_state": { "const": "not_created" },
+        "test_cleanup_state": { "const": "not_selected" }
+      }
+    },
+    "rbac_privacy_refusal_plan": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "pilot_scope_rbac_contract_state",
+        "non_disclosure_requirement",
+        "safe_projection_contract_state",
+        "refusal_contract_state",
+        "raw_event_payload_state",
+        "actor_identity_state",
+        "approval_outcome_state",
+        "opaque_document_source_artifact_command_credential_state",
+        "cross_project_payload_state",
+        "privacy_filter_implementation_state",
+        "read_mutation_state"
+      ],
+      "properties": {
+        "pilot_scope_rbac_contract_state": { "const": "not_selected" },
+        "non_disclosure_requirement": { "const": "deny_without_disclosure" },
+        "safe_projection_contract_state": { "const": "not_selected" },
+        "refusal_contract_state": { "const": "not_selected" },
+        "raw_event_payload_state": { "const": "excluded" },
+        "actor_identity_state": { "const": "excluded" },
+        "approval_outcome_state": {
+          "const": "excluded_pending_separate_safe_projection_contract"
+        },
+        "opaque_document_source_artifact_command_credential_state": {
+          "const": "excluded"
+        },
+        "cross_project_payload_state": { "const": "excluded" },
+        "privacy_filter_implementation_state": { "const": "not_implemented" },
+        "read_mutation_state": { "const": "no_mutation" }
+      }
+    },
+    "evidence_slot": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["slot_id", "slot_ref", "collection_mode", "collection_state"],
+      "properties": {
+        "slot_id": {
+          "enum": [
+            "authoritative_persisted_event_and_approval_model",
+            "approved_pilot_tenant_project_repository_scope",
+            "demo_truthfulness_label_and_live_state_separation",
+            "scope_rbac_safe_projection_and_non_disclosure_refusal",
+            "onboarding_task_filtering_approval_audit_e2e_design",
+            "owner_product_browser_accessibility_pilot_review"
+          ]
+        },
+        "slot_ref": { "$ref": "#/$defs/opaque_ref" },
+        "collection_mode": {
+          "enum": [
+            "owner_manual_policy_review",
+            "owner_manual_browser_accessibility_review"
+          ]
+        },
+        "collection_state": { "const": "not_collected" }
+      }
+    },
+    "evidence_plan": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["collection_state", "evidence_slots"],
+      "properties": {
+        "collection_state": { "const": "not_collected" },
+        "evidence_slots": {
+          "type": "array",
+          "minItems": 6,
+          "maxItems": 6,
+          "items": { "$ref": "#/$defs/evidence_slot" }
+        }
+      }
+    },
+    "owner_authorization_gate": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["approval_state", "eligible_roles", "approval_slot_ref", "approval_scope"],
+      "properties": {
+        "approval_state": { "const": "not_recorded" },
+        "eligible_roles": {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 2,
+          "uniqueItems": true,
+          "items": { "enum": ["admin", "owner"] }
+        },
+        "approval_slot_ref": { "$ref": "#/$defs/opaque_ref" },
+        "approval_scope": {
+          "const": "one_demo_e2e_pilot_one_persisted_event_approval_model"
+        }
+      }
+    },
+    "implementation_constraints": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "route_registration_state",
+        "database_migration_state",
+        "read_model_materialization_state",
+        "demo_ui_state",
+        "synthetic_fixture_state",
+        "e2e_runner_state",
+        "browser_automation_state",
+        "polling_subscription_state",
+        "websocket_state",
+        "live_progress_state",
+        "worker_runtime_state",
+        "source_model_shell_test_state",
+        "external_dispatch_state"
+      ],
+      "properties": {
+        "route_registration_state": { "const": "not_registered" },
+        "database_migration_state": { "const": "not_created" },
+        "read_model_materialization_state": { "const": "not_created" },
+        "demo_ui_state": { "const": "not_created" },
+        "synthetic_fixture_state": { "const": "not_created" },
+        "e2e_runner_state": { "const": "disabled" },
+        "browser_automation_state": { "const": "disabled" },
+        "polling_subscription_state": { "const": "not_created" },
+        "websocket_state": { "const": "not_available" },
+        "live_progress_state": { "const": "not_available" },
+        "worker_runtime_state": { "const": "disabled" },
+        "source_model_shell_test_state": { "const": "disabled" },
+        "external_dispatch_state": { "const": "disabled" }
+      }
+    }
+  }
+}

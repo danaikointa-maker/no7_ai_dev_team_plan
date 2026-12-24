@@ -16,6 +16,10 @@ from no7_api.auth import (
     oidc_is_configured,
 )
 from no7_api.contracts import load_team_config
+from no7_api.cross_project import receiver_state
+from no7_api.cross_project import router as cross_project_router
+from no7_api.local_control_events import router as local_control_events_router
+from no7_api.local_advisory import router as local_advisory_router
 from no7_api.metrics import metrics
 from no7_api.models import User
 from no7_api.platform import router as platform_router
@@ -25,6 +29,12 @@ from no7_api.request_limits import RequestBodyLimitMiddleware
 from no7_api.schemas import CurrentUserRead
 from no7_api.settings import get_settings
 from no7_api.tenants import router as tenants_router
+from no7_api.unified_work_planner_reviews import router as unified_work_planner_reviews_router
+from no7_api.unified_work_registry import router as unified_work_registry_router
+from no7_api.unified_work_risky_action_approvals import (
+    router as unified_work_risky_action_approvals_router,
+)
+from no7_api.unified_work_runtime_tasks import router as unified_work_runtime_tasks_router
 
 startup_logger = logging.getLogger("no7_api.startup")
 
@@ -133,9 +143,12 @@ def metrics_enabled(settings: Any | None = None) -> bool:
 
 
 app = FastAPI(
-    title="No7 AI Dev Team API",
+    title="No7 AI Officer Team API",
     version=__version__,
-    description="Safe foundation API. Agent execution and production actions are disabled.",
+    description=(
+        "Safe foundation API. Cross-project state projection is opt-in; agent execution and "
+        "production actions are disabled."
+    ),
     lifespan=lifespan,
     docs_url=_DOCS_URL,
     redoc_url="/redoc" if _DOCS_URL else None,
@@ -144,6 +157,13 @@ app = FastAPI(
 app.include_router(projects_router)
 app.include_router(platform_router)
 app.include_router(tenants_router)
+app.include_router(cross_project_router)
+app.include_router(local_control_events_router)
+app.include_router(local_advisory_router)
+app.include_router(unified_work_registry_router)
+app.include_router(unified_work_planner_reviews_router)
+app.include_router(unified_work_runtime_tasks_router)
+app.include_router(unified_work_risky_action_approvals_router)
 
 # Registered before the header middleware below so the header middleware stays outermost and
 # its headers are also applied to 413 responses.
@@ -268,6 +288,7 @@ async def system_status() -> dict[str, Any]:
         "identity_provider": "oidc_configured"
         if oidc_is_configured(settings)
         else "not_configured",
+        "cross_project_event_ingest": receiver_state(settings),
         "agent_execution": "disabled",
         "production_deployment": "disabled",
     }

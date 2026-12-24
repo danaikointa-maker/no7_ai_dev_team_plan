@@ -421,6 +421,7 @@ def test_system_status_reports_real_configuration_and_disables_unsafe_capabiliti
     code, body = request("/api/v1/status")
     assert code == 200
     assert body["identity_provider"] == "not_configured"
+    assert body["cross_project_event_ingest"] == "disabled"
     assert body["agent_execution"] == "disabled"
     assert body["production_deployment"] == "disabled"
 

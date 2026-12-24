@@ -22,6 +22,15 @@ class Settings(BaseSettings):
     oidc_audience: str | None = None
     oidc_jwks_url: str | None = None
     config_path: str = "config/team.example.yaml"
+    local_ollama_enabled: bool = False
+
+    # Phase A cross-project transport is fail-closed by default. These values
+    # configure only signed projection-event ingestion; they never enable an
+    # agent, a worker, shell access, a source checkout, or deployment action.
+    cross_project_events_enabled: bool = False
+    cross_project_kanbo_key_id: str = "kanbo-v1"
+    cross_project_kanbo_hmac_secret: str | None = None
+    cross_project_max_clock_skew_seconds: int = Field(default=300, ge=30, le=900)
 
     @field_validator("redis_url", mode="before")
     @classmethod
@@ -36,6 +45,25 @@ class Settings(BaseSettings):
         if not trimmed.lower().startswith(("redis://", "rediss://")):
             raise ValueError("NO7_REDIS_URL must start with redis:// or rediss://")
         return trimmed
+
+    @field_validator("cross_project_kanbo_key_id")
+    @classmethod
+    def cross_project_key_id_is_bounded(cls, value: str) -> str:
+        trimmed = value.strip()
+        if (
+            not trimmed
+            or len(trimmed) > 128
+            or not all(character.isalnum() or character in "._:-" for character in trimmed)
+        ):
+            raise ValueError("NO7_CROSS_PROJECT_KANBO_KEY_ID is invalid")
+        return trimmed
+
+    @field_validator("cross_project_kanbo_hmac_secret", mode="before")
+    @classmethod
+    def blank_cross_project_secret_is_absent(cls, value: Any) -> Any:
+        if isinstance(value, str) and not value.strip():
+            return None
+        return value
 
     @field_validator("expose_docs", mode="before")
     @classmethod

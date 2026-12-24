@@ -65,7 +65,7 @@ def documented_codes() -> set[str]:
 
 
 def emitted_codes() -> set[str]:
-    """Codes the API can answer with: `HTTPException(detail=...)` and the `_auth_failure` helper."""
+    """Codes the API can answer via `HTTPException`, `_auth_failure`, or `_refusal`."""
     codes: set[str] = set()
     for path in sorted(API_PACKAGE.glob("*.py")):
         tree = ast.parse(path.read_text(encoding="utf-8"))
@@ -80,6 +80,8 @@ def emitted_codes() -> set[str]:
             ]
             second = node.args[1] if len(node.args) > 1 else None
             if "auth_failure" in name and isinstance(second, ast.Constant):
+                values.append(second.value)
+            if name == "_refusal" and isinstance(second, ast.Constant):
                 values.append(second.value)
             codes |= {value for value in values if isinstance(value, str)}
     return codes

@@ -1,0 +1,225 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://no7.local/contracts/unified-gateway-acceptance-preparation/1.0",
+  "title": "No7 Unified Gateway Acceptance Preparation v1",
+  "description": "A metadata-only plan for manual Owner/Admin collection of source, Windows host, Caddy, certificate, and route-boundary evidence before any future one-gateway three-service acceptance. It is permanently blocked pending external human decisions and host observations. It cannot start Caddy, Kanbo, Lamplark, No7 API, cloudflared, a shell, a worker, a source import, network exposure, notification, delivery, release, or deployment action.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "gateway_acceptance_plan_id",
+    "mode",
+    "preparation_state",
+    "runtime_binding",
+    "owner_acceptance_gate",
+    "frontend_source_plan",
+    "host_evidence_plan",
+    "route_verification_plan",
+    "gateway_policy_plan",
+    "execution_constraints",
+    "acceptance_plan_sha256"
+  ],
+  "properties": {
+    "schema_version": { "const": "1.0" },
+    "gateway_acceptance_plan_id": {
+      "type": "string",
+      "pattern": "^ugap_[a-z0-9][a-z0-9_-]{2,61}$"
+    },
+    "mode": { "const": "gateway_acceptance_preparation_only" },
+    "preparation_state": { "const": "blocked_pending_owner_and_host_evidence" },
+    "runtime_binding": { "$ref": "#/$defs/runtime_binding" },
+    "owner_acceptance_gate": { "$ref": "#/$defs/owner_acceptance_gate" },
+    "frontend_source_plan": { "$ref": "#/$defs/frontend_source_plan" },
+    "host_evidence_plan": { "$ref": "#/$defs/host_evidence_plan" },
+    "route_verification_plan": { "$ref": "#/$defs/route_verification_plan" },
+    "gateway_policy_plan": { "$ref": "#/$defs/gateway_policy_plan" },
+    "execution_constraints": { "$ref": "#/$defs/execution_constraints" },
+    "acceptance_plan_sha256": { "$ref": "#/$defs/sha256" }
+  },
+  "$defs": {
+    "opaque_ref": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128,
+      "pattern": "^[A-Za-z0-9._:-]+$"
+    },
+    "sha256": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{64}$"
+    },
+    "runtime_binding": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "environment",
+        "runtime_profile_slot_ref",
+        "runtime_config_sha256",
+        "route_manifest_sha256",
+        "release_manifest_sha256",
+        "expected_gateway_contract",
+        "expected_external_access_state"
+      ],
+      "properties": {
+        "environment": { "enum": ["development", "staging", "production"] },
+        "runtime_profile_slot_ref": { "$ref": "#/$defs/opaque_ref" },
+        "runtime_config_sha256": { "$ref": "#/$defs/sha256" },
+        "route_manifest_sha256": { "$ref": "#/$defs/sha256" },
+        "release_manifest_sha256": { "$ref": "#/$defs/sha256" },
+        "expected_gateway_contract": { "const": "one_gateway_three_service_routes_v1" },
+        "expected_external_access_state": { "const": "disabled" }
+      }
+    },
+    "owner_acceptance_gate": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "approval_state",
+        "eligible_roles",
+        "approval_record_slot_ref",
+        "approval_scope"
+      ],
+      "properties": {
+        "approval_state": { "const": "not_recorded" },
+        "eligible_roles": {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 2,
+          "uniqueItems": true,
+          "items": { "enum": ["owner", "admin"] }
+        },
+        "approval_record_slot_ref": { "$ref": "#/$defs/opaque_ref" },
+        "approval_scope": { "const": "one_environment_one_reviewed_release" }
+      }
+    },
+    "frontend_source_component": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "component",
+        "component_source_sha256",
+        "source_provenance_slot_ref",
+        "license_review_slot_ref",
+        "production_build_slot_ref",
+        "base_path_policy",
+        "collection_state"
+      ],
+      "properties": {
+        "component": { "enum": ["kanbo", "lamplark"] },
+        "component_source_sha256": { "$ref": "#/$defs/sha256" },
+        "source_provenance_slot_ref": { "$ref": "#/$defs/opaque_ref" },
+        "license_review_slot_ref": { "$ref": "#/$defs/opaque_ref" },
+        "production_build_slot_ref": { "$ref": "#/$defs/opaque_ref" },
+        "base_path_policy": { "enum": ["root_only", "office_only"] },
+        "collection_state": { "const": "not_collected" }
+      }
+    },
+    "frontend_source_plan": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["collection_state", "components"],
+      "properties": {
+        "collection_state": { "const": "not_collected" },
+        "components": {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 2,
+          "uniqueItems": true,
+          "items": { "$ref": "#/$defs/frontend_source_component" }
+        }
+      }
+    },
+    "host_evidence_slot": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["slot_id", "slot_ref", "collection_mode", "collection_state"],
+      "properties": {
+        "slot_id": {
+          "enum": [
+            "windows_gateway_host_inventory",
+            "caddy_binary_provenance",
+            "caddy_configuration_validation_design",
+            "local_ca_browser_acceptance_design",
+            "loopback_route_and_external_boundary_design"
+          ]
+        },
+        "slot_ref": { "$ref": "#/$defs/opaque_ref" },
+        "collection_mode": {
+          "enum": ["owner_manual_read_only", "owner_manual_policy_review"]
+        },
+        "collection_state": { "const": "not_collected" }
+      }
+    },
+    "host_evidence_plan": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["host_reference", "collection_state", "evidence_slots"],
+      "properties": {
+        "host_reference": { "$ref": "#/$defs/opaque_ref" },
+        "collection_state": { "const": "not_collected" },
+        "evidence_slots": {
+          "type": "array",
+          "minItems": 5,
+          "maxItems": 5,
+          "uniqueItems": true,
+          "items": { "$ref": "#/$defs/host_evidence_slot" }
+        }
+      }
+    },
+    "route_verification_plan": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "gateway_route_contract",
+        "kanbo_root_path",
+        "lamplark_base_path",
+        "api_base_path",
+        "websocket_state",
+        "verification_state"
+      ],
+      "properties": {
+        "gateway_route_contract": { "const": "one_gateway_three_service_routes_v1" },
+        "kanbo_root_path": { "const": "/" },
+        "lamplark_base_path": { "const": "/office" },
+        "api_base_path": { "const": "/api" },
+        "websocket_state": { "const": "disabled" },
+        "verification_state": { "const": "not_run" }
+      }
+    },
+    "gateway_policy_plan": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "gateway_listener_policy",
+        "internal_service_policy",
+        "legacy_dashboard_policy",
+        "external_access_policy",
+        "verification_state"
+      ],
+      "properties": {
+        "gateway_listener_policy": { "const": "loopback_only" },
+        "internal_service_policy": { "const": "loopback_only" },
+        "legacy_dashboard_policy": { "const": "loopback_operator_only" },
+        "external_access_policy": { "const": "disabled_pending_separate_acceptance" },
+        "verification_state": { "const": "not_run" }
+      }
+    },
+    "execution_constraints": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "gateway_start_state",
+        "service_start_state",
+        "tunnel_start_state",
+        "source_import_state",
+        "external_dispatch_state"
+      ],
+      "properties": {
+        "gateway_start_state": { "const": "disabled" },
+        "service_start_state": { "const": "disabled" },
+        "tunnel_start_state": { "const": "disabled" },
+        "source_import_state": { "const": "disabled" },
+        "external_dispatch_state": { "const": "disabled" }
+      }
+    }
+  }
+}

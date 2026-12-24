@@ -1,0 +1,28 @@
+[Unit]
+Description=No7 AI Officer Team Caddy HTTPS gateway
+After=no7-officer-api.service no7-officer-kanbo.service no7-officer-lamplark.service
+Requires=no7-officer-api.service no7-officer-kanbo.service no7-officer-lamplark.service
+ConditionPathExists=/opt/no7-officer/runtime/gateway/Caddyfile
+
+[Service]
+Type=simple
+User=no7officer
+Group=no7officer
+WorkingDirectory=/opt/no7-officer/current
+Environment=XDG_DATA_HOME=/opt/no7-officer/runtime
+Environment=XDG_CONFIG_HOME=/opt/no7-officer/runtime/caddy/config
+ExecStart=/usr/bin/env caddy run --environ --config /opt/no7-officer/runtime/gateway/Caddyfile --adapter caddyfile
+# The generated Caddyfile sets `admin off`; apply reviewed changes by restarting
+# this scoped unit rather than exposing Caddy's unauthenticated admin API.
+Restart=on-failure
+RestartSec=5
+TimeoutStartSec=60
+TimeoutStopSec=30
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/opt/no7-officer/runtime/caddy
+
+[Install]
+WantedBy=no7-officer.target

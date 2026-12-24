@@ -1,0 +1,51 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://no7.local/contracts/cross-project-event-envelope/1.0",
+  "title": "No7 Cross-Project Event Envelope v1",
+  "description": "Transport envelope only. Event payload schemas are registered in no7_api.cross_project. Secret material, raw source contents, source paths, credentials, free-text task data, and file references are prohibited.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "event_id",
+    "event_type",
+    "schema_version",
+    "producer",
+    "platform_workspace_id",
+    "platform_project_id",
+    "correlation_id",
+    "occurred_at",
+    "recorded_at",
+    "payload"
+  ],
+  "properties": {
+    "event_id": { "type": "string", "format": "uuid" },
+    "event_type": {
+      "enum": [
+        "kanbo.project.created",
+        "kanbo.project.mapped",
+        "kanbo.task.created",
+        "kanbo.task.assigned",
+        "kanbo.task.status_changed",
+        "kanbo.local_source.plan_approved"
+      ]
+    },
+    "schema_version": { "const": "1.0" },
+    "producer": { "const": "kanbo" },
+    "platform_workspace_id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[A-Za-z0-9._:-]+$" },
+    "platform_project_id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[A-Za-z0-9._:-]+$" },
+    "platform_task_id": { "type": ["string", "null"], "maxLength": 128, "pattern": "^[A-Za-z0-9._:-]+$" },
+    "run_id": { "type": ["string", "null"], "maxLength": 128, "pattern": "^[A-Za-z0-9._:-]+$" },
+    "agent_id": { "type": ["string", "null"], "maxLength": 128, "pattern": "^[A-Za-z0-9._:-]+$" },
+    "correlation_id": { "type": "string", "format": "uuid" },
+    "sequence": { "type": ["integer", "null"], "minimum": 0 },
+    "occurred_at": { "type": "string", "format": "date-time" },
+    "recorded_at": { "type": "string", "format": "date-time" },
+    "payload": { "type": "object", "maxProperties": 8 }
+  },
+  "allOf": [
+    {
+      "if": { "properties": { "run_id": { "type": "string" } }, "required": ["run_id"] },
+      "then": { "required": ["sequence"] }
+    }
+  ]
+}

@@ -1,0 +1,413 @@
+{
+  "version": 1,
+  "project_root": ".",
+  "release_directory": ".",
+  "state_directory": ".runtime",
+  "environments": {
+    "development": {
+      "description": "Windows notebook: native Kanbo and Lamplark builds, with No7 API reached through an operator-authorized loopback SSH/LAN tunnel when it runs on VM100.",
+      "external_access_enabled": false,
+      "cloudflare_access_required": true,
+      "gateway": {
+        "listen_host": "127.0.0.1",
+        "https_port": 8080,
+        "local_hostname": "localhost",
+        "public_hostname": "officer-dev.youridea168.com",
+        "origin_server_name": "localhost",
+        "caddy_root_ca_path": ".runtime/caddy/pki/authorities/local/root.crt"
+      },
+      "services": {
+        "kanbo": {
+          "managed": true,
+          "working_directory": "resource/07-kanbo",
+          "host": "127.0.0.1",
+          "port": 3000,
+          "scheme": "http",
+          "health_path": "/",
+          "command": [
+            "npm",
+            "run",
+            "start",
+            "--",
+            "--hostname",
+            "127.0.0.1",
+            "--port",
+            "3000"
+          ],
+          "environment": {
+            "NODE_ENV": "production"
+          }
+        },
+        "lamplark": {
+          "managed": true,
+          "working_directory": "resource/134-lamplark",
+          "host": "127.0.0.1",
+          "port": 3001,
+          "scheme": "http",
+          "health_path": "/office",
+          "command": [
+            "npm",
+            "run",
+            "start",
+            "--",
+            "--hostname",
+            "127.0.0.1",
+            "--port",
+            "3001"
+          ],
+          "environment": {
+            "NODE_ENV": "production",
+            "NEXT_PUBLIC_NO7_API_BASE": "/api"
+          }
+        },
+        "api": {
+          "managed": false,
+          "working_directory": ".",
+          "host": "127.0.0.1",
+          "port": 8000,
+          "scheme": "http",
+          "health_path": "/health/ready",
+          "command": [
+            "python",
+            "-m",
+            "uvicorn",
+            "no7_api.main:app",
+            "--host",
+            "127.0.0.1",
+            "--port",
+            "8000"
+          ],
+          "environment": {
+            "PYTHONPATH": "apps/api",
+            "NO7_ENVIRONMENT": "development",
+            "NO7_EXPOSE_DOCS": "false"
+          }
+        },
+        "legacy_dashboard": {
+          "managed": false,
+          "working_directory": "apps/dashboard",
+          "host": "127.0.0.1",
+          "port": 5173,
+          "scheme": "http",
+          "health_path": "/",
+          "command": [
+            "npm",
+            "run",
+            "preview",
+            "--",
+            "--host",
+            "127.0.0.1",
+            "--port",
+            "5173"
+          ],
+          "environment": {
+            "NODE_ENV": "production"
+          }
+        }
+      },
+      "dependencies": {
+        "postgres": {
+          "host": "127.0.0.1",
+          "port": 5432,
+          "health_path": null
+        },
+        "redis": {
+          "host": "127.0.0.1",
+          "port": 6379,
+          "health_path": null
+        },
+        "ai_server": {
+          "host": "127.0.0.1",
+          "port": 0,
+          "health_path": null
+        }
+      },
+      "tunnel": {
+        "name": "no7-officer-team-development",
+        "credentials_file": "",
+        "config_path": ".runtime/cloudflared/development.yml"
+      },
+      "security": {
+        "allowed_origins": [
+          "https://localhost:8080",
+          "https://officer-dev.youridea168.com"
+        ],
+        "oidc_redirect_uris": [
+          "https://localhost:8080/auth/callback",
+          "https://officer-dev.youridea168.com/auth/callback"
+        ],
+        "csrf_protection_required": true
+      }
+    },
+    "staging": {
+      "description": "VM100 staging: isolated production frontend builds and isolated database, Redis, credentials, queues, and gateway port.",
+      "external_access_enabled": false,
+      "cloudflare_access_required": true,
+      "gateway": {
+        "listen_host": "127.0.0.1",
+        "https_port": 8081,
+        "local_hostname": "localhost",
+        "public_hostname": "officer-stage.youridea168.com",
+        "origin_server_name": "localhost",
+        "caddy_root_ca_path": ".runtime/caddy/pki/authorities/local/root.crt"
+      },
+      "services": {
+        "kanbo": {
+          "managed": true,
+          "working_directory": "resource/07-kanbo",
+          "host": "127.0.0.1",
+          "port": 3100,
+          "scheme": "http",
+          "health_path": "/",
+          "command": [
+            "npm",
+            "run",
+            "start",
+            "--",
+            "--hostname",
+            "127.0.0.1",
+            "--port",
+            "3100"
+          ],
+          "environment": {
+            "NODE_ENV": "production"
+          }
+        },
+        "lamplark": {
+          "managed": true,
+          "working_directory": "resource/134-lamplark",
+          "host": "127.0.0.1",
+          "port": 3101,
+          "scheme": "http",
+          "health_path": "/office",
+          "command": [
+            "npm",
+            "run",
+            "start",
+            "--",
+            "--hostname",
+            "127.0.0.1",
+            "--port",
+            "3101"
+          ],
+          "environment": {
+            "NODE_ENV": "production",
+            "NEXT_PUBLIC_NO7_API_BASE": "/api"
+          }
+        },
+        "api": {
+          "managed": true,
+          "working_directory": ".",
+          "host": "127.0.0.1",
+          "port": 8100,
+          "scheme": "http",
+          "health_path": "/health/ready",
+          "command": [
+            "python",
+            "-m",
+            "uvicorn",
+            "no7_api.main:app",
+            "--host",
+            "127.0.0.1",
+            "--port",
+            "8100"
+          ],
+          "environment": {
+            "PYTHONPATH": "apps/api",
+            "NO7_ENVIRONMENT": "staging",
+            "NO7_EXPOSE_DOCS": "false"
+          }
+        },
+        "legacy_dashboard": {
+          "managed": false,
+          "working_directory": "apps/dashboard",
+          "host": "127.0.0.1",
+          "port": 5174,
+          "scheme": "http",
+          "health_path": "/",
+          "command": [
+            "npm",
+            "run",
+            "preview",
+            "--",
+            "--host",
+            "127.0.0.1",
+            "--port",
+            "5174"
+          ],
+          "environment": {
+            "NODE_ENV": "production"
+          }
+        }
+      },
+      "dependencies": {
+        "postgres": {
+          "host": "127.0.0.1",
+          "port": 5433,
+          "health_path": null
+        },
+        "redis": {
+          "host": "127.0.0.1",
+          "port": 6380,
+          "health_path": null
+        },
+        "ai_server": {
+          "host": "127.0.0.1",
+          "port": 0,
+          "health_path": null
+        }
+      },
+      "tunnel": {
+        "name": "no7-officer-team-stage",
+        "credentials_file": "",
+        "config_path": ".runtime/cloudflared/staging.yml"
+      },
+      "security": {
+        "allowed_origins": [
+          "https://localhost:8081",
+          "https://officer-stage.youridea168.com"
+        ],
+        "oidc_redirect_uris": [
+          "https://localhost:8081/auth/callback",
+          "https://officer-stage.youridea168.com/auth/callback"
+        ],
+        "csrf_protection_required": true
+      }
+    },
+    "production": {
+      "description": "VM100 production: all application services are local to the VM and no notebook dependency is permitted.",
+      "external_access_enabled": false,
+      "cloudflare_access_required": true,
+      "gateway": {
+        "listen_host": "127.0.0.1",
+        "https_port": 8080,
+        "local_hostname": "localhost",
+        "public_hostname": "officer.youridea168.com",
+        "origin_server_name": "localhost",
+        "caddy_root_ca_path": ".runtime/caddy/pki/authorities/local/root.crt"
+      },
+      "services": {
+        "kanbo": {
+          "managed": true,
+          "working_directory": "resource/07-kanbo",
+          "host": "127.0.0.1",
+          "port": 3000,
+          "scheme": "http",
+          "health_path": "/",
+          "command": [
+            "npm",
+            "run",
+            "start",
+            "--",
+            "--hostname",
+            "127.0.0.1",
+            "--port",
+            "3000"
+          ],
+          "environment": {
+            "NODE_ENV": "production"
+          }
+        },
+        "lamplark": {
+          "managed": true,
+          "working_directory": "resource/134-lamplark",
+          "host": "127.0.0.1",
+          "port": 3001,
+          "scheme": "http",
+          "health_path": "/office",
+          "command": [
+            "npm",
+            "run",
+            "start",
+            "--",
+            "--hostname",
+            "127.0.0.1",
+            "--port",
+            "3001"
+          ],
+          "environment": {
+            "NODE_ENV": "production",
+            "NEXT_PUBLIC_NO7_API_BASE": "/api"
+          }
+        },
+        "api": {
+          "managed": true,
+          "working_directory": ".",
+          "host": "127.0.0.1",
+          "port": 8000,
+          "scheme": "http",
+          "health_path": "/health/ready",
+          "command": [
+            "python",
+            "-m",
+            "uvicorn",
+            "no7_api.main:app",
+            "--host",
+            "127.0.0.1",
+            "--port",
+            "8000"
+          ],
+          "environment": {
+            "PYTHONPATH": "apps/api",
+            "NO7_ENVIRONMENT": "production",
+            "NO7_EXPOSE_DOCS": "false"
+          }
+        },
+        "legacy_dashboard": {
+          "managed": false,
+          "working_directory": "apps/dashboard",
+          "host": "127.0.0.1",
+          "port": 5173,
+          "scheme": "http",
+          "health_path": "/",
+          "command": [
+            "npm",
+            "run",
+            "preview",
+            "--",
+            "--host",
+            "127.0.0.1",
+            "--port",
+            "5173"
+          ],
+          "environment": {
+            "NODE_ENV": "production"
+          }
+        }
+      },
+      "dependencies": {
+        "postgres": {
+          "host": "127.0.0.1",
+          "port": 5432,
+          "health_path": null
+        },
+        "redis": {
+          "host": "127.0.0.1",
+          "port": 6379,
+          "health_path": null
+        },
+        "ai_server": {
+          "host": "127.0.0.1",
+          "port": 0,
+          "health_path": null
+        }
+      },
+      "tunnel": {
+        "name": "no7-officer-team",
+        "credentials_file": "",
+        "config_path": ".runtime/cloudflared/production.yml"
+      },
+      "security": {
+        "allowed_origins": [
+          "https://localhost:8080",
+          "https://officer.youridea168.com"
+        ],
+        "oidc_redirect_uris": [
+          "https://localhost:8080/auth/callback",
+          "https://officer.youridea168.com/auth/callback"
+        ],
+        "csrf_protection_required": true
+      }
+    }
+  }
+}

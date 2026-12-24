@@ -1,0 +1,103 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://no7.local/contracts/unified-work-reconciliation-report/1.0",
+  "title": "No7 Unified Work Reconciliation Report v1",
+  "description": "Deterministic read-only reconciliation output. It reports differences but contains no instruction or capability to create, update, delete, assign, execute, merge, deploy, or deliver work.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "report_id",
+    "mode",
+    "inventory_id",
+    "inventory_sha256",
+    "source_system",
+    "tenant_id",
+    "project_id",
+    "calculated_at",
+    "status",
+    "counts",
+    "new_origin_refs",
+    "changed_work_item_ids",
+    "missing_work_item_ids",
+    "stale_origin_refs"
+  ],
+  "properties": {
+    "schema_version": { "const": "1.0" },
+    "report_id": {
+      "type": "string",
+      "pattern": "^urec_[a-f0-9]{32}$"
+    },
+    "mode": { "const": "read_only" },
+    "inventory_id": {
+      "type": "string",
+      "pattern": "^uinv_[a-z0-9][a-z0-9_-]{2,61}$"
+    },
+    "inventory_sha256": { "$ref": "#/$defs/sha256" },
+    "source_system": { "enum": ["kanbo", "lamplark", "no7"] },
+    "tenant_id": { "type": "string", "format": "uuid" },
+    "project_id": { "type": "string", "format": "uuid" },
+    "calculated_at": { "type": "string", "format": "date-time" },
+    "status": { "enum": ["in_sync", "review_required"] },
+    "counts": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "source_items",
+        "registered_items",
+        "new_sources",
+        "changed_items",
+        "missing_items",
+        "stale_sources"
+      ],
+      "properties": {
+        "source_items": { "type": "integer", "minimum": 0 },
+        "registered_items": { "type": "integer", "minimum": 0 },
+        "new_sources": { "type": "integer", "minimum": 0 },
+        "changed_items": { "type": "integer", "minimum": 0 },
+        "missing_items": { "type": "integer", "minimum": 0 },
+        "stale_sources": { "type": "integer", "minimum": 0 }
+      }
+    },
+    "new_origin_refs": {
+      "type": "array",
+      "maxItems": 500,
+      "uniqueItems": true,
+      "items": { "$ref": "#/$defs/opaque_ref" }
+    },
+    "changed_work_item_ids": {
+      "type": "array",
+      "maxItems": 500,
+      "uniqueItems": true,
+      "items": { "$ref": "#/$defs/work_item_id" }
+    },
+    "missing_work_item_ids": {
+      "type": "array",
+      "maxItems": 500,
+      "uniqueItems": true,
+      "items": { "$ref": "#/$defs/work_item_id" }
+    },
+    "stale_origin_refs": {
+      "type": "array",
+      "maxItems": 500,
+      "uniqueItems": true,
+      "items": { "$ref": "#/$defs/opaque_ref" }
+    }
+  },
+  "$defs": {
+    "opaque_ref": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128,
+      "pattern": "^[A-Za-z0-9._:-]+$"
+    },
+    "sha256": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{64}$"
+    },
+    "work_item_id": {
+      "type": "string",
+      "pattern": "^uwi_[a-z0-9][a-z0-9_-]{2,61}$"
+    }
+  }
+}

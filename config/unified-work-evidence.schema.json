@@ -1,0 +1,96 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://no7.local/contracts/unified-work-evidence/1.0",
+  "title": "No7 Unified Work Evidence v1",
+  "description": "Metadata-only evidence for a unified work package. It contains opaque artifact references and digests, never logs, source contents, paths, commands, credentials, URLs, or a capability to execute or deliver work.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "evidence_id",
+    "mode",
+    "tenant_id",
+    "no7_project_id",
+    "work_item_id",
+    "plan_id",
+    "work_package_id",
+    "evidence_type",
+    "result",
+    "artifact_ref",
+    "artifact_sha256",
+    "produced_by",
+    "produced_at",
+    "redaction_state"
+  ],
+  "properties": {
+    "schema_version": { "const": "1.0" },
+    "evidence_id": {
+      "type": "string",
+      "pattern": "^uev_[a-z0-9][a-z0-9_-]{2,61}$"
+    },
+    "mode": { "const": "metadata_only" },
+    "tenant_id": { "type": "string", "format": "uuid" },
+    "no7_project_id": { "type": "string", "format": "uuid" },
+    "work_item_id": { "$ref": "#/$defs/work_item_id" },
+    "plan_id": { "$ref": "#/$defs/plan_id" },
+    "work_package_id": { "$ref": "#/$defs/work_package_id" },
+    "evidence_type": { "enum": ["implementation", "test", "security_review"] },
+    "result": { "enum": ["passed", "failed", "inconclusive"] },
+    "artifact_ref": { "$ref": "#/$defs/opaque_ref" },
+    "artifact_sha256": { "$ref": "#/$defs/sha256" },
+    "produced_by": { "$ref": "#/$defs/producer" },
+    "produced_at": { "type": "string", "format": "date-time" },
+    "redaction_state": { "const": "verified" }
+  },
+  "$defs": {
+    "opaque_ref": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128,
+      "pattern": "^[A-Za-z0-9._:-]+$"
+    },
+    "sha256": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{64}$"
+    },
+    "work_item_id": {
+      "type": "string",
+      "pattern": "^uwi_[a-z0-9][a-z0-9_-]{2,61}$"
+    },
+    "plan_id": {
+      "type": "string",
+      "pattern": "^uwp_[a-z0-9][a-z0-9_-]{2,61}$"
+    },
+    "work_package_id": {
+      "type": "string",
+      "pattern": "^wp_[a-z0-9][a-z0-9_-]{2,61}$"
+    },
+    "producer": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["actor_kind", "actor_ref", "human_user_id", "producer_role"],
+      "properties": {
+        "actor_kind": { "enum": ["human", "ai", "system"] },
+        "actor_ref": { "$ref": "#/$defs/opaque_ref" },
+        "human_user_id": { "type": ["string", "null"], "format": "uuid" },
+        "producer_role": { "enum": ["engineering", "qa", "security"] }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": { "actor_kind": { "const": "human" } },
+            "required": ["actor_kind"]
+          },
+          "then": { "properties": { "human_user_id": { "type": "string", "format": "uuid" } } }
+        },
+        {
+          "if": {
+            "properties": { "actor_kind": { "enum": ["ai", "system"] } },
+            "required": ["actor_kind"]
+          },
+          "then": { "properties": { "human_user_id": { "type": "null" } } }
+        }
+      ]
+    }
+  }
+}

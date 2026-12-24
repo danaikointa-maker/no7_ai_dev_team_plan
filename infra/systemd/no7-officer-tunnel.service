@@ -1,0 +1,23 @@
+[Unit]
+Description=No7 AI Officer Team Cloudflare Tunnel (explicitly approved only)
+After=no7-officer-gateway.service
+Requires=no7-officer-gateway.service
+ConditionPathExists=/opt/no7-officer/runtime/cloudflared/production.yml
+
+[Service]
+Type=simple
+User=no7officer
+Group=no7officer
+WorkingDirectory=/opt/no7-officer/current
+ExecStart=/usr/bin/env cloudflared --config /opt/no7-officer/runtime/cloudflared/production.yml tunnel run
+Restart=on-failure
+RestartSec=10
+TimeoutStartSec=60
+TimeoutStopSec=30
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+
+[Install]
+WantedBy=multi-user.target

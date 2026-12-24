@@ -72,7 +72,9 @@ AuditResourceIdFilter = Annotated[
         alias="resource_id",
         max_length=255,
         pattern=AUDIT_RESOURCE_ID_PATTERN,
-        description="Return only entries about this exact tenant, project or account id.",
+        description=(
+            "Return only entries about this exact tenant, project, account, or task control id."
+        ),
     ),
 ]
 
@@ -160,9 +162,20 @@ def audit_log_read(entry: AuditLog) -> AuditLogRead:
 
 
 AuditResourceTypeFilter = Annotated[
-    Literal["tenant", "project", "account"] | None,
+    Literal[
+        "tenant",
+        "project",
+        "account",
+        "unified_work_record",
+        "unified_work_runtime_task",
+        "unified_work_risky_action_approval",
+    ]
+    | None,
     Query(
         alias="resource_type",
-        description="Return only tenant-, project- or account-level entries.",
+        description=(
+            "Return only tenant-, project-, account-, unified-work-record-, "
+            "runtime-task-control-, or risky-action-approval-level entries."
+        ),
     ),
 ]

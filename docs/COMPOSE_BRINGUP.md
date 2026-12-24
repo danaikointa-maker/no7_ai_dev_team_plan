@@ -32,7 +32,7 @@ flowchart TD
     migrated -->|"no"| fixmig["read logs migrate: fix the migration or the connection, never skip the gate"]
     migrated -->|"yes"| ready2{"api /health/ready = 200"}
     ready2 -->|"no"| fixapi["the dependencies map names the failing dependency"]
-    ready2 -->|"yes"| head["2. alembic current = 20261110_06_optional_audit_actor"]
+    ready2 -->|"yes"| head["2. alembic current = 20261202_11_local_control_events"]
     head --> smoke2["3. smoke_check.py --check-migrations inside the api container"]
     smoke2 --> dash2["4. dashboard on 5173 shows the same readiness"]
     dash2 --> evidence["6. save the evidence file outside Git"]
@@ -77,6 +77,11 @@ Run everything from the repository root on the VM. Nothing here belongs on the P
   failure is expected and correct. Leave the three `NO7_OIDC_*` values blank until an issuer is approved:
   database and Redis still report `available`, while `/api/v1/status` keeps saying
   `identity_provider: not_configured`.
+
+- Leave `NO7_CROSS_PROJECT_EVENTS_ENABLED=false` and the Phase A HMAC secret blank by default. Setting it to
+  `true` is not a worker switch, but it does expose the signed projection receiver: do so only after the Kanbo
+  and No7 owners have reviewed the allow-list, HMAC secret handling, timestamp policy, and manual-dispatch
+  procedure. It never enables agents, source mounts, shell, GitHub, patches, merges, or deployment.
 
 - Ports: `api` binds `127.0.0.1:8000` and `dashboard` binds `127.0.0.1:5173`, both to guest loopback only.
   Reach them through an SSH tunnel (`ssh -L 8000:127.0.0.1:8000 -L 5173:127.0.0.1:5173 <vm>`). Do not edit
@@ -127,9 +132,9 @@ docker compose -f infra/compose.yaml --env-file .env exec -T postgres \
   psql -U no7 -d no7 -c 'select version_num from alembic_version;'
 ```
 
-Expected: the `run` prints nothing new (or `Running upgrade ... -> 20261110_06_optional_audit_actor` on a
+Expected: the `run` prints nothing new (or `Running upgrade ... -> 20261202_11_local_control_events` on a
 fresh volume), and the query returns exactly one row equal to the script head in
-`infra/migrations/versions/` — currently `20261110_06`. Re-running `alembic upgrade head` is idempotent; it
+`infra/migrations/versions/` — currently `20261202_11`. Re-running `alembic upgrade head` is idempotent; it
 is the safe way to re-check after pulling new migrations. A second row, an empty table, or a revision you
 cannot find in `infra/migrations/versions/` stops the bring-up: do not run the smoke check "to see".
 

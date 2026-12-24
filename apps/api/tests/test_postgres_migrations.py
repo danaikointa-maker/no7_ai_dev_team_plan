@@ -317,6 +317,26 @@ def test_postgres_migration_backfills_tenant_scope() -> None:
                 "ix_audit_logs_project_actor_created",
             } <= audit_indexes
 
+            head_tables = {
+                row["tablename"]
+                for row in await connection.fetch(
+                    "SELECT tablename FROM pg_tables WHERE schemaname = 'public'"
+                )
+            }
+            assert {
+                "kanbo_project_links",
+                "cross_project_events",
+                "cross_project_run_cursors",
+                "kanbo_project_projections",
+                "kanbo_task_projections",
+                "unified_work_records",
+                "unified_work_runtime_tasks",
+                "unified_work_risky_action_approvals",
+                "local_control_events",
+                "local_control_run_cursors",
+                "local_control_run_snapshots",
+            } <= head_tables
+
             memberships = await connection.fetch(
                 "SELECT user_id, role, is_active FROM tenant_memberships "
                 "WHERE tenant_id = $1 ORDER BY role DESC",

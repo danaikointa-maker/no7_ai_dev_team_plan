@@ -286,7 +286,9 @@ def test_declared_test_commands_are_data_only() -> None:
     assert "test_commands" in schema["properties"]["execution"]["properties"]
 
     # ... and no runtime module reads it, so declaring a command can never execute it.
-    readers = [path.name for path in runtime_sources if "test_commands" in path.read_text()]
+    readers = [
+        path.name for path in runtime_sources if "test_commands" in path.read_text(encoding="utf-8")
+    ]
     assert readers == []
 
 

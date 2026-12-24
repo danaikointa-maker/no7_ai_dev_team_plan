@@ -1,0 +1,7 @@
+[Unit]
+Description=No7 AI Officer Team local application stack
+Wants=no7-officer-api.service no7-officer-kanbo.service no7-officer-lamplark.service no7-officer-gateway.service
+After=network-online.target
+
+[Install]
+WantedBy=multi-user.target

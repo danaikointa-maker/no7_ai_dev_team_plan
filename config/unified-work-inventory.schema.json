@@ -1,0 +1,77 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://no7.local/contracts/unified-work-inventory/1.0",
+  "title": "No7 Unified Work Read-Only Inventory v1",
+  "description": "A bounded metadata-only snapshot for read-only reconciliation of Kanbo, Lamplark, or No7 work. It prohibits raw task bodies, source contents, paths, commands, credentials, URLs, and mutation instructions.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "inventory_id",
+    "mode",
+    "source_system",
+    "source_instance_ref",
+    "provenance_ref",
+    "tenant_id",
+    "project_id",
+    "captured_at",
+    "inventory_sha256",
+    "items"
+  ],
+  "properties": {
+    "schema_version": { "const": "1.0" },
+    "inventory_id": {
+      "type": "string",
+      "pattern": "^uinv_[a-z0-9][a-z0-9_-]{2,61}$"
+    },
+    "mode": { "const": "read_only" },
+    "source_system": { "enum": ["kanbo", "lamplark", "no7"] },
+    "source_instance_ref": { "$ref": "#/$defs/opaque_ref" },
+    "provenance_ref": { "$ref": "#/$defs/opaque_ref" },
+    "tenant_id": { "type": "string", "format": "uuid" },
+    "project_id": { "type": "string", "format": "uuid" },
+    "captured_at": { "type": "string", "format": "date-time" },
+    "inventory_sha256": { "$ref": "#/$defs/sha256" },
+    "items": {
+      "type": "array",
+      "maxItems": 500,
+      "items": { "$ref": "#/$defs/inventory_item" }
+    }
+  },
+  "$defs": {
+    "opaque_ref": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128,
+      "pattern": "^[A-Za-z0-9._:-]+$"
+    },
+    "sha256": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{64}$"
+    },
+    "inventory_item": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "origin_ref",
+        "metadata_sha256",
+        "source_updated_at",
+        "state_hint",
+        "risk_hint",
+        "review_scope"
+      ],
+      "properties": {
+        "origin_ref": { "$ref": "#/$defs/opaque_ref" },
+        "metadata_sha256": { "$ref": "#/$defs/sha256" },
+        "source_updated_at": { "type": "string", "format": "date-time" },
+        "state_hint": {
+          "enum": ["backlog", "progress", "review", "done", "archived", "unknown"]
+        },
+        "risk_hint": { "enum": ["unknown", "standard", "elevated", "restricted"] },
+        "review_scope": {
+          "enum": ["metadata_only", "owner_approved_read_only"]
+        }
+      }
+    }
+  }
+}

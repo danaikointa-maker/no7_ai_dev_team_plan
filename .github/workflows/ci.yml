@@ -98,7 +98,19 @@ jobs:
           PY
       - run: PYTHONPATH=apps/api NO7_DATABASE_HOST=localhost NO7_DATABASE_USER=no7 NO7_DATABASE_PASSWORD=test-only NO7_DATABASE_NAME=no7 alembic upgrade head --sql > /tmp/no7-migrations.sql
       - run: python -m json.tool config/event-schema.json > /dev/null
+      - run: python -m json.tool config/cross-project-event-envelope.schema.json > /dev/null
+      - run: python -m json.tool config/local-control-event-envelope.schema.json > /dev/null
+      - run: python -m json.tool config/local-control-stream-transport-design.schema.json > /dev/null
+      - run: python -m json.tool config/local-control-stream-verification-design.schema.json > /dev/null
+      - run: python -m json.tool config/dashboard-read-model-admission.schema.json > /dev/null
+      - run: python -m json.tool config/dashboard-demo-e2e-admission.schema.json > /dev/null
+      - run: python -m json.tool config/virtual-office-projection-admission.schema.json > /dev/null
+      - run: python -m json.tool config/virtual-office-scene-architecture-admission.schema.json > /dev/null
       - run: python -m json.tool config/project-manifest.schema.json > /dev/null
+      - run: python -m json.tool config/runtime.schema.json > /dev/null
+      - run: python -m json.tool config/runtime.example.json > /dev/null
+      - run: python -m json.tool config/network-status.schema.json > /dev/null
+      - run: python -m json.tool config/release-manifest.schema.json > /dev/null
       - run: python -c "import yaml; yaml.safe_load(open('infra/compose.yaml'))"
       - name: Create the database schema
         run: PYTHONPATH=apps/api alembic upgrade head

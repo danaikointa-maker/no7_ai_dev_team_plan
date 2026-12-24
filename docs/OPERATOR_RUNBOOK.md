@@ -243,9 +243,10 @@ through. Investigate with `GET /health/ready` (the `redis` dependency will read 
 
 ## 3. Audit trail
 
-Every mutation writes one row with `action = domain.event`, `resource_type` (`tenant`, `project` or
-`account`), `resource_id`, redacted `details`, and `details.request_id` matching the `X-Request-ID` of
-the request that caused it (the access log uses the same id).
+Every mutation writes one or more rows with `action = domain.event`, `resource_type` (`tenant`, `project`,
+`account` or `unified_work_record`), `resource_id`, redacted `details`, and `details.request_id` matching
+the `X-Request-ID` of the request that caused it (the access log uses the same id). An approved plan stored
+through the Unified Work registry adds both the immutable-record row and an approval-specific audit row.
 
 | Readout | Path | Who can read it |
 | --- | --- | --- |
@@ -258,7 +259,7 @@ All three accept the same filters and pagination:
 - `?action=project.member_added` — exact action.
 - `?action_prefix=project.` — a whole domain (lowercase `domain.` prefix; anything else is `422`).
 - `?request_id=<id>` — correlate with one access-log line.
-- `?resource_type=tenant|project|account`.
+- `?resource_type=tenant|project|account|unified_work_record`.
 - `?resource_id=<id>` — one tenant, project or account row.
 - `?actor_user_id=<uuid>` — one account's actions.
 - `?since=<ISO-8601 with timezone>`, `?until=<ISO-8601 with timezone>` — both ends are **inclusive**,

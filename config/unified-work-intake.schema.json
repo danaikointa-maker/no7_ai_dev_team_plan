@@ -1,0 +1,70 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://no7.local/contracts/unified-work-intake/1.0",
+  "title": "No7 Unified Work Intake v1",
+  "description": "Metadata-only intake contract for one coordinated Kanbo, Lamplark, and No7 work lifecycle. It carries opaque references and a source digest, never raw source content, source paths, commands, credentials, or secret material.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "work_item_id",
+    "tenant_id",
+    "project_id",
+    "origin",
+    "origin_ref",
+    "source_snapshot_sha256",
+    "intake_mode",
+    "review_scope",
+    "risk_class",
+    "state",
+    "correlation_id",
+    "recorded_at"
+  ],
+  "properties": {
+    "schema_version": { "const": "1.0" },
+    "work_item_id": {
+      "type": "string",
+      "pattern": "^uwi_[a-z0-9][a-z0-9_-]{2,61}$"
+    },
+    "tenant_id": { "type": "string", "format": "uuid" },
+    "project_id": { "type": "string", "format": "uuid" },
+    "origin": {
+      "enum": [
+        "manual_request",
+        "legacy_kanbo",
+        "kanbo_projection",
+        "lamplark_office",
+        "no7_backlog"
+      ]
+    },
+    "origin_ref": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128,
+      "pattern": "^[A-Za-z0-9._:-]+$"
+    },
+    "source_snapshot_sha256": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{64}$"
+    },
+    "intake_mode": { "enum": ["new_work", "legacy_work"] },
+    "review_scope": {
+      "enum": ["metadata_only", "owner_approved_read_only"]
+    },
+    "risk_class": { "enum": ["standard", "elevated", "restricted"] },
+    "state": { "const": "intake" },
+    "labels": {
+      "type": "array",
+      "maxItems": 12,
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 32,
+        "pattern": "^[a-z][a-z0-9_-]*$"
+      }
+    },
+    "correlation_id": { "type": "string", "format": "uuid" },
+    "recorded_at": { "type": "string", "format": "date-time" }
+  }
+}
