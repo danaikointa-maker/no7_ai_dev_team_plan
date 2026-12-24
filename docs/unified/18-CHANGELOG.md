@@ -15,3 +15,5 @@ Git is authoritative for revisions. Historical evidence appears in the tracker.
   boolean `true`, with isolated regression and unchanged private error handling.
 - Batch 7: added local control-event same-tenant project isolation regression;
   no runtime behavior change or worker implementation.
+- Batch 8: added isolated cross-tenant ledger and replay membership-revocation
+  regression, with simulated identity and no production behavior change.

@@ -22,6 +22,8 @@ Canonical plan is `01-MASTER-PLAN.md`; do not restart Phase 0 without reason.
   does not establish consent or guarantee that input contains no sensitive material.
 - Batch 7 added an in-memory same-tenant project isolation test for non-executing
   local control metadata; this is not PostgreSQL or unified target acceptance.
+- Batch 8 adds simulated cross-tenant run-ID isolation and membership-removal
+  replay checks; authentication is overridden, not a real IdP revocation test.
 - Local templates are excluded and must not be copied, modified or published without
   confirmed rights. Lamplark simulation is not actual worker activity.
 - Node/npm not found in PATH during prior checks; no frontend build proof. Existing

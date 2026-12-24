@@ -85,6 +85,20 @@ Ollama advisory. Independent QA/security review remains pending; no release clai
   target identity, PostgreSQL concurrency, worker execution or unified target
   acceptance follows from this result. Phase 0 remains blocked.
 
+## Batch 8 — isolated tenant boundary and revocation
+
+- Started at clean `d522888`, matching remote main. Added a regression using
+  two tenants and in-memory SQLite/ASGI with overridden authentication.
+- Two independently authorized owners use the same run ID; replay and board
+  stay scoped, cross-tenant reads/writes return 404, and a previously valid
+  replay cursor cannot bypass a viewer's removed project membership. Denials
+  do not add ledger, cursor, snapshot or audit rows.
+- Focused ledger/contract/registry/SQLite migration plus docs: **29 passed**;
+  changed-test Ruff lint/format passed. Existing behavior passed; no production
+  code changed. QA/security are self-review, not independent reviews.
+- This does not verify real IdP revocation, target PostgreSQL concurrency,
+  all tenant endpoints, live transport, workers, or unified target acceptance.
+
 ## Blockers / decisions
 
 - Confirm canonical Kanbo and Lamplark provenance and permission for modification,
