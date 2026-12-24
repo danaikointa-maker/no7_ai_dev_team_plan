@@ -7,7 +7,9 @@ missing. If a control is not on this page, do not assume it exists. The aspirati
 
 Scope reminder: the repository contains a control-plane API and a read-only dashboard. Agent execution and
 production deployment are disabled by design, so there is no shell, no worker and no outbound fetch to a
-repository in this build.
+repository in this build. The separate opt-in local advisory API can invoke a trusted Ollama service on
+loopback; it is not an agent or worker and is disabled by default. See
+[`LOCAL_OLLAMA_ADAPTER.md`](../apps/api/no7_api/LOCAL_OLLAMA_ADAPTER.md) for its restrictions and risks.
 
 ## Enforced controls
 

@@ -1,6 +1,7 @@
 import asyncio
 from unittest.mock import patch
 
+from no7_api.local_ollama_adapter import LocalModelError
 from no7_api.models import AuditLog
 from no7_api.settings import get_settings
 from sqlalchemy import select
@@ -177,5 +178,35 @@ def test_validation_errors_never_echo_submitted_content():
             )
             assert response.status_code == 422
             assert marker not in response.text
+
+    asyncio.run(run())
+
+
+def test_model_failure_keeps_requested_audit_and_releases_lock():
+    async def run():
+        async with planner_review_test_app() as harness:
+            url = f"/api/v1/projects/{harness.project_id}/unified-work/local-advice"
+            with patch.object(get_settings(), "local_ollama_enabled", True):
+                with patch("no7_api.local_advisory.generate_advice") as generate:
+                    generate.side_effect = [
+                        LocalModelError("synthetic-private-upstream-detail"),
+                        {"text": "Advice", "model": "qwen3.5:4b", "state": "advisory_only"},
+                    ]
+                    body = {"message": "synthetic-message", "data_confirmed": True}
+                    failed = await harness.client.post(url, json=body)
+                    recovered = await harness.client.post(url, json=body)
+
+            assert failed.status_code == 503
+            assert "synthetic-private-upstream-detail" not in failed.text
+            assert recovered.status_code == 200
+            assert generate.call_count == 2
+            async with harness.factory() as session:
+                rows = (
+                    await session.scalars(
+                        select(AuditLog).where(AuditLog.action == "local_advice.requested")
+                    )
+                ).all()
+            assert len(rows) == 2
+            assert all("synthetic-message" not in str(row.details) for row in rows)
 
     asyncio.run(run())

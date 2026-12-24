@@ -1,0 +1,50 @@
+# Progress tracker — resume checkpoint
+
+Updated 2026-12-24. This file is a checkpoint, not a worker queue or approval system.
+
+## Phase 0 / Batch 1
+
+| Task | State | Evidence / next |
+| --- | --- | --- |
+| P0-1 Git + template/license inventory | CODE_COMPLETE | `00-SYSTEM-AUDIT.md`; source license/provenance still needs owner confirmation |
+| P0-2 host + Ollama inspection | CODE_COMPLETE | 9B synthetic probe passed; no production mutation; performance/WAN not assessed |
+| P0-3 source/gap audit | IN_PROGRESS | audit is bounded; actual target identity, DB, ingress and user data not inspected |
+| P0-4 focused checks | CODE_COMPLETE | Python 50 passed, scoped Ruff clean; frontend/DB/live browser not run |
+| P0-5 durable plan/instructions | CODE_COMPLETE | docs links checked; README/docs tests 25 passed, 1 skipped (partial collection: 4/73 modules); self-review only |
+
+Batch follow-on: corrected historical security scope text to acknowledge the opt-in
+Ollama advisory. Independent QA/security review remains pending; no release claim.
+
+## Phase 0 / Batch 2 — advisory negative-case regression
+
+- Added an isolated SQLite/mock regression: a model failure gives a coarse 503,
+  retains the pre-inference requested audit, and the next request can acquire the
+  process-local lock. It does not prove multi-process control or real Ollama recovery.
+- Focused advisory/adapter/probe/route tests: 31 passed. Initial Ruff run found
+  unsorted imports; corrected, and final verification is recorded in the handoff.
+- QA/security inspection is self-review in this session, not independent review.
+- No production API behavior, dependencies, services, database or model policy changed.
+
+## Blockers / decisions
+
+- Confirm canonical Kanbo and Lamplark provenance and permission for modification,
+  deployment and redistribution separately; do not publish their source/assets.
+- Select identity provider/session, tenant/project policy, local-model data policy,
+  retention and isolated worker sandbox before implementing those trust boundaries.
+- Node/npm absent in PATH and root dependencies absent; frontend test/build not run.
+- Real database ownership/backup/restore and systemd/ingress target not established;
+  no service modifications or live migration authorized by this checkpoint.
+- Existing advisory is pinned to 4B; 9B inventory/synthetic test is not model-selection
+  or performance acceptance. One lock per process is not a distributed rate limit.
+
+## Evidence-based readiness
+
+No7 Core / Kanbo / Lamplark / Orchestrator / Worker / Database / Realtime / QA-QC /
+Security / Deployment / Overall: **N/A — complete acceptance denominators and target
+evidence not yet established**. This does not imply zero or any estimated percentage.
+
+## Resume
+
+Read `AGENTS.md`, `00-SYSTEM-AUDIT.md`, `01-MASTER-PLAN.md`, Git status and relevant
+source first. Revalidate live host facts. Continue only dependency-ready bounded tasks;
+do not copy template source, invoke workers, alter services, or touch real data implicitly.
