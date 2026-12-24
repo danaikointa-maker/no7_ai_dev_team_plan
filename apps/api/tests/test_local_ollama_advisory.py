@@ -1,6 +1,7 @@
 import asyncio
 from unittest.mock import patch
 
+import pytest
 from no7_api.local_ollama_adapter import LocalModelError
 from no7_api.models import AuditLog
 from no7_api.settings import get_settings
@@ -139,6 +140,35 @@ def test_disabled_and_unconfirmed_never_call_model():
                     )
                     assert unconfirmed.status_code == 422
                     generate.assert_not_called()
+
+    asyncio.run(run())
+
+
+@pytest.mark.parametrize("confirmation", [1, 1.0, "true", False, None])
+def test_confirmation_requires_actual_json_true(confirmation):
+    async def run():
+        async with planner_review_test_app() as harness:
+            url = f"/api/v1/projects/{harness.project_id}/unified-work/local-advice"
+            with patch.object(get_settings(), "local_ollama_enabled", True):
+                with patch("no7_api.local_advisory.generate_advice") as generate:
+                    generate.return_value = {
+                        "text": "Advice",
+                        "model": "qwen3.5:4b",
+                        "state": "advisory_only",
+                    }
+                    response = await harness.client.post(
+                        url, json={"message": "synthetic", "data_confirmed": confirmation}
+                    )
+            assert response.status_code == 422
+            assert response.json()["detail"] == "local_advice_invalid_request"
+            generate.assert_not_called()
+            async with harness.factory() as session:
+                rows = (
+                    await session.scalars(
+                        select(AuditLog).where(AuditLog.action == "local_advice.requested")
+                    )
+                ).all()
+            assert not rows
 
     asyncio.run(run())
 

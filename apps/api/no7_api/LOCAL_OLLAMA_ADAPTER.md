@@ -20,6 +20,9 @@ user-supplied text and optionally projects only finite structural plan fields.
 The caller must confirm the input is appropriate. Automated filtering cannot
 guarantee removal of secrets or source accidentally pasted into free text. Do not
 send sensitive data. No worker, external provider, or automatic fallback is enabled.
+The API requires `data_confirmed` to be the JSON boolean `true`; numeric `1`,
+strings, `false`, null, and omitted confirmation are refused. Confirmation is not
+proof of consent or a guarantee that the message contains no sensitive data.
 The endpoint is disabled by default and has not passed real identity-provider or
 target-host acceptance. A process-local lock limits inference to one request per
 API process; it is not a distributed limit or a request-rate limit. An audit row

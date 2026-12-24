@@ -8,7 +8,7 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.routing import APIRoute
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.concurrency import run_in_threadpool
@@ -67,6 +67,13 @@ class AdviceRequest(BaseModel):
     message: str = Field(min_length=1, max_length=3000)
     plan_id: UnifiedWorkPlannerReviewPlanId | None = None
     data_confirmed: Literal[True]
+
+    @field_validator("data_confirmed", mode="before")
+    @classmethod
+    def require_explicit_confirmation(cls, value: object) -> object:
+        if value is not True:
+            raise ValueError("explicit_confirmation_required")
+        return value
 
 
 @router.post("/local-advice")
