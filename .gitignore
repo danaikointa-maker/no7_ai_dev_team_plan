@@ -27,3 +27,13 @@ apps/dashboard/dist/
 /config/runtime.local.json
 /config/runtime.*.local.json
 /config/cloudflared/
+
+# Browser evidence may contain private application content or credentials.
+/reports/batches/**/screenshots/
+/reports/batches/**/videos/
+/reports/batches/**/traces/
+/reports/batches/**/playwright-report/
+/reports/batches/**/test-results.json
+/reports/batches/**/errors.log
+/playwright-report/
+/test-results/

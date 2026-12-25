@@ -8,7 +8,9 @@
 - Main delivery goal: integrate No7, Kanbo and Lamplark through one authoritative,
   project-isolated operating plane; do not fabricate worker state or duplicate engines.
   Follow the canonical plan in `docs/unified/01-MASTER-PLAN.md` and record evidence.
-- Work in batches of at most five bounded tasks. Continue unblocked work; record actual
+- Work in dependency-aware batches of five bounded tasks by default, up to ten small
+  tasks where appropriate; if blocked, record a smaller partial batch honestly. Continue
+  unblocked work; record actual
   checks and blockers, not invented progress. `DONE` requires acceptance evidence.
 - Native VM100 is the target; do not start/stop services, alter network/production,
   access real data, migrate/restore a database, or install dependencies without the
