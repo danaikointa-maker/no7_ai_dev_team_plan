@@ -9,6 +9,9 @@
 การทำงานหลายเครื่อง: ใช้ `main` เป็นฐานรวม และอ่าน
 [`docs/unified/20-CROSS-MACHINE-SYNC.md`](docs/unified/20-CROSS-MACHINE-SYNC.md)
 ก่อนเริ่มงาน; Git push ไม่ได้อัปเดต working tree ของเครื่องอื่นโดยอัตโนมัติ.
+แผน V2 และตารางเทียบงานเดิมอยู่ใน
+[`docs/unified/21-V2-RECONCILIATION.md`](docs/unified/21-V2-RECONCILIATION.md);
+การเทียบระดับ task และงานค้างจากเครื่องอื่นยังต้องยืนยันก่อนนับหรือเริ่มงานซ้ำ.
 
 ชุดโครงสร้างและโค้ดตั้งต้นสำหรับ **VS Code + AI Coding Agents** เพื่อสร้าง "ทีมพัฒนาซอฟต์แวร์ AI" แบบหลายโปรเจกต์
 วันนี้โปรเจกต์นี้มี **registry ของ tenant/project, RBAC/OIDC แบบ fail-closed, audit log, แดชบอร์ดผู้ดูแล, failure limiter ที่ใช้ Redis ได้, `/metrics`, Unified Work planning/reconciliation/Kanbo command-proposal/QA-QC/execution-delivery-readiness/host-acceptance-preparation/gateway-acceptance-preparation contracts แบบ read-only/proposal-only/blocked-only, ตัวตรวจ static runtime/route binding แบบ read-only, projection dependency topology แบบ proposal-only, declared agent capability registry แบบ deny-by-default, static schedule/capacity/budget preview แบบไม่ enqueue, immutable runtime-task control registry แบบไม่ enqueue, review-only task-control transition model, RBAC-scoped deterministic planner/reviewer metadata adapter ที่ไม่ invoke model หรือ authorize runtime, time-bounded human risky-action approval registry ที่ไม่ authorize runtime และ local metadata registry สำหรับ intake/plan/approval/evidence/QC** ที่รันและทดสอบได้จริงในเครื่อง

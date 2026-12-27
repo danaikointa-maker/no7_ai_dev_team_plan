@@ -44,6 +44,17 @@ Follow-on ready work: reconcile stale security notes and improve local advisory 
 without accessing real data. Integration changes touching template sources, real DB,
 identity, execution or deployment wait for relevant decisions and safety gates.
 
+## V2 upgrade alignment (2026-12-27)
+
+The [V2 upgrade proposal](No7-AI-Upgrade-Plan-TH.md) and its
+[VS Code workflow](No7-AI-VSCode-Upgrade-Prompt-TH.md) supplement this canonical
+plan; they do not replace accepted decisions, create another engine or constitute
+runtime acceptance. Use the [reconciliation matrix](21-V2-RECONCILIATION.md)
+to map UPG packages to existing phases and candidate work. Do not add their 30
+package labels to the preliminary register or count them as completed tasks.
+The matrix is a scoped planning aid, not an exhaustive deduplicated inventory.
+
+
 ## Acceptance and reporting
 
 `PASS` requires a named test or observable target result. `NOT_RUN`, `BLOCKED`, and
