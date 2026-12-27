@@ -12,6 +12,9 @@
   tasks where appropriate; if blocked, record a smaller partial batch honestly. Continue
   unblocked work; record actual
   checks and blockers, not invented progress. `DONE` requires acceptance evidence.
+- Follow `docs/unified/24-DEVELOPMENT-EXECUTION-V5.md` for the owner-approved
+  execution/reporting process and M0 First Working Preview. Inspect deferred work
+  before scheduling, update register/resume every batch, and preserve safety gates.
 - Native VM100 is the target; do not start/stop services, alter network/production,
   access real data, migrate/restore a database, or install dependencies without the
   necessary scope, rollback and authorization. No Docker is required.

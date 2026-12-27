@@ -1,5 +1,11 @@
 # Autonomous batch execution
 
+- Execution/reporting source: `docs/unified/24-DEVELOPMENT-EXECUTION-V5.md`.
+  Target M0 First Working Preview; revisit dependency-unblocked skipped work first.
+  Report phase/purpose/outcome/remaining before work and Thai evidence/URL/counts/
+  next five tasks after work. Update register and resume every batch. Avoid duplicate
+  systems or documentation not blocking current work. Keep existing safety gates.
+
 - Resume existing workspace and latest checkpoint; never restart completed Phase 0.
 - Plan dependency-ordered batches of five tasks by default, up to ten small tasks;
   a blocked or interrupted batch may contain fewer, explicitly marked PARTIAL.
