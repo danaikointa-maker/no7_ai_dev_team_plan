@@ -94,6 +94,22 @@ HTTPS with localhost HTTP: current No7 auth requires HTTPS issuer and JWKS.
 No reverse proxy is needed for this first profile; proxy headers are untrusted.
 Any later TLS-termination proxy requires a separately reviewed ingress contract.
 
+**All-interface inventory (review correction, proposed):** before startup list
+every configured listener and its process owner, bind address, purpose and stop
+procedure. This includes provider management/health/metrics and administration,
+BFF diagnostics, API docs/metrics, database, Redis and any auxiliary HTTP listener.
+Disable unused interfaces; required ones bind explicitly to IPv4 loopback, with
+IPv6 disabled or separately verified loopback-only. A wildcard bind is a failed
+gate even when a firewall currently hides it. No management/DB/Redis forwarding
+is included in the browser-forwarding scope. The IdP admin console may share its
+HTTPS listener: loopback alone is not admin authorization. Exclude admin routes
+from browser rehearsal access with a reviewed path policy or demonstrate an
+equivalent restriction before forwarding that listener; approve any separate
+operator-only administration route independently. If direct TLS cannot enforce
+the required route boundary, revise ingress design before setup rather than
+assuming there is already a proxy. Verify actual listeners and route access
+before and after startup/teardown; unknown exposure blocks rehearsal.
+
 ### 2. Clients, claims and account lifecycle
 
 - BFF client `no7-bff-isolated`: confidential OIDC client, standard authorization
@@ -116,6 +132,15 @@ Any later TLS-termination proxy requires a separately reviewed ingress contract.
   If legitimate provider claims need multiple audiences, record incompatibility
   and seek a reviewed contract decision; never rewrite `azp`, forge claims,
   conflate client IDs or weaken No7 verification to force interoperability.
+- Token-purpose acceptance is a deployment invariant still to prove, not an
+  existing explicit API check. Current `auth.py` validates issuer, signature,
+  audience, lifetime and conditional `azp`, but does not directly distinguish ID
+  versus access token purpose. Verify actual BFF ID tokens never contain the API
+  audience and cannot authenticate API calls, including effective audience-mapper
+  configurations. Do not rely on an unverified token header or arbitrary claim
+  alone. If ID-token/API-token acceptance overlaps, block the profile and submit
+  a separately scoped verifier/provider-contract change with regression evidence;
+  this document neither changes verification nor claims an exploitable overlap.
 - Operator provisions synthetic users by exact subject in the dedicated No7 DB
   using existing audited provisioning behavior; no email matching, JIT account
   creation, directory federation, social login or old Kanbo import. Use synthetic
@@ -141,6 +166,30 @@ Any later TLS-termination proxy requires a separately reviewed ingress contract.
 | Refresh | One refresh per session at a time with atomic record generation/CAS and bounded lock; refresh only near expiry, recheck local session before storing or forwarding. Enable provider refresh-token revocation/rotation with zero reuse if supported and verified; no offline refresh. Ambiguous timeout invalidates local session rather than retrying a possibly consumed refresh token. |
 | Provider calls | 4-second individual deadline, bounded 8-second total request budget, no automatic retry for code exchange/refresh or mutations; outage returns 503 without forwarding or stale authorization. |
 | Provider revocation | Introspect the access token on every authenticated BFF request, without positive-result caching; inactive means local invalidation/401, outage means 503. Actual disabled-user/logout/refresh behavior must be tested for the selected version. |
+
+**Proposed rehearsal resource limits (not configured):** at most 20 authenticated
+sessions globally, 2 per subject, 20 outstanding login transactions globally and
+2 per initiating browser. Admit no more than 5 login attempts per minute per
+browser and per observed loopback peer, plus 20 per minute globally; never trust
+forwarded IPs for these counters. Shared SSH peers may be throttled together,
+which is acceptable for this bounded synthetic rehearsal. A rejected login must
+not terminate an existing session or call the provider. Return 429 with a bounded
+Retry-After for admission/rate limits; return 503 for store/capacity uncertainty.
+Count login transactions until consumption/expiry, including anonymous CSRF
+records; rate-counter keys also have bounded count and expiry. Proposed maximum
+serialized session/transaction sizes are 32 KiB/8 KiB; bearer tokens remain within
+the API's existing 8192-character input limit. Oversized records/tokens fail closed
+without truncation or partial session creation.
+
+Recommend dedicated Redis maxmemory 64 MiB with no eviction, and an operator-
+approved process memory ceiling above that value to allow allocator/connection
+overhead; maxmemory is not a process RSS guarantee. Atomic admission/update must
+not leave partial sessions or reservations after any rejected write. OOM/write
+failure returns503 without token forwarding; no session eviction or in-memory
+fallback. Logout must still invalidate a session under capacity pressure; if
+invalidation cannot be confirmed, deny BFF forwarding until store health and
+session validity are re-established, never report successful local invalidation.
+Measure memory and saturation behavior before accepting these proposed limits.
 
 Revocation bounds are proposals to measure, not current guarantees. Local logout
 atomically invalidates the local session before attempting standard provider
@@ -179,13 +228,13 @@ supported transport separately rather than silently violating this contract.
 
 | ID | Required evidence before acceptance |
 | --- | --- |
-| BFF-DEV-01 | Operator accepts host identity, resource budget, exact versions/digests, ports, private directories, certificate trust, isolation and rollback. Browser and API resolve the same HTTPS issuer; invalid certificates, Host and forwarded headers cannot change it. No public listener or existing-service collision. |
-| BFF-DEV-02 | Actual discovery/claim-shape evidence matches pinned issuer, RS256, intended API audience and BFF client; wrong issuer/audience/algorithm, ID token as API bearer, missing/expired claims and incompatible multi-audience tokens are denied. Sanitized shapes only, never tokens. |
+| BFF-DEV-01 | Operator accepts host identity, resource budget, exact versions/digests, ports, private directories, certificate trust, isolation and rollback. Browser and API resolve the same HTTPS issuer; invalid certificates, Host and forwarded headers cannot change it. Inventory all management/admin/HTTP/metrics listeners; test browser-forwarded admin-route denial and operator-only access. No public/wildcard listener or existing-service collision. |
+| BFF-DEV-02 | Actual discovery/claim-shape evidence matches pinned issuer, RS256, intended API audience and BFF client; wrong issuer/audience/algorithm, ID token as API bearer, missing/expired claims and incompatible multi-audience tokens are denied. Test effective ID-token audience mappers and token-purpose non-overlap; current verifier has no explicit token-purpose check. Overlap blocks setup acceptance pending separate remediation. Sanitized shapes only, never tokens. |
 | BFF-DEV-03 | Successful real synthetic login and callback replay/state/nonce/PKCE/callback mismatch, fixation, expired transaction and unsafe redirect cases; tokens remain server-side. Old session ID cannot be reused after rotation. |
 | BFF-DEV-04 | Approved/foreign/disabled/unmapped/collision fixtures, project switch and membership revocation fail closed with No7 audit/persistence evidence; no email mapping, auto-grant or legacy write fallback. |
 | BFF-DEV-05 | CSRF/Origin failures, untrusted headers, missing cookie and backend/store/provider outage yield documented 401/403/503 outcomes without private disclosure/caching, stale forwarding or unintended writes. |
 | BFF-DEV-06 | Fake-clock unit tests plus real provider expiry/idle/absolute/logout/revocation measurements; concurrent refresh/logout and timeout cannot resurrect a session. Verify zero refresh reuse and the 180-second residual admission ceiling on BFF and API, including existing leeway and measured clock offset. |
-| BFF-DEV-07 | Redis restart, missing encryption key and partial callback failure invalidate rather than recover sessions unsafely; no secrets in logs/traces; Redis and token storage permissions reviewed separately. |
+| BFF-DEV-07 | Redis restart, missing encryption key and partial callback failure invalidate rather than recover sessions unsafely; no secrets in logs/traces; Redis and token storage permissions reviewed separately. Concurrent admissions respect global/per-subject/per-browser caps; oversized records, rate-counter saturation, Redis OOM and failed logout invalidation cannot create partial sessions, evict valid sessions, forward tokens or falsely report logout success. Verify429/503 and bounded cleanup. |
 | BFF-DEV-08 | Isolated PostgreSQL API integration, browser refresh/persistence and five viewport flows; separate Windows/live demo evidence where required. Independent QA/security reviews findings and residual revocation window. Headless or synthetic signed-token tests alone do not accept real IdP behavior. |
 | BFF-DEV-09 | Operator demonstrates shutdown/cleanup using exact owned process identities and dedicated paths; verifies no leftover listeners/session records/credentials and no change to existing preview, Kanbo, production or unrelated files. |
 

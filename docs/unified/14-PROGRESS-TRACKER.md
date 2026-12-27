@@ -2,6 +2,15 @@
 
 Updated 2026-12-27. This file is a checkpoint, not a worker queue or approval system.
 
+## Batch060 — three contract findings addressed / PARTIAL
+
+Existing profile now explicitly requires token-purpose non-overlap evidence,
+all-interface/admin-route isolation and bounded session/Redis admission/OOM
+behavior. Three scoped corrections, not five invented tasks or runtime fixes.
+29auth regressions PASS in2.01s; previewHTTP200, not browser acceptance.
+cb9c658CI52171976816SUCCESS. P01 remains WAITING; owner profile decision,
+independent review and setup authorization remain. See batch060 report.
+
 ## Batch059 — proposed isolated identity profile / AWAITING APPROVAL
 
 Owner specifically authorized recommended values in existing08 contract, not

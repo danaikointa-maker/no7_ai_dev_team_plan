@@ -13,6 +13,15 @@ Canonical plan is `01-MASTER-PLAN.md`; do not restart Phase 0 without reason.
 
 ## Current checkpoint
 
+**Batch060 / PARTIAL:** corrected three evidenced contract gaps in existing08:
+explicit token-purpose non-overlap gate (not implemented API enforcement), full
+listener/admin-route exposure inventory and proposed concrete session/Redis caps
+with OOM/logout failure semantics.29auth tests PASS2.01s, diffPASS, previewHTTP200.
+No runtime/service/install/DB change or independent review. Previouscb9c658CI
+52171976816SUCCESS. P01 remains WAITING; next owner profile decision and separate
+review/setup authorization. Do not interpret correction as approval or create
+another speculative design batch without a finding or new approved prerequisite.
+
 **Batch059 / approved proposal work, not runtime approval:** owner selected
 recommendations for isolated BFF/Keycloak in existing08 contract. Five bounded
 design slices documented with candidate HTTPS loopback endpoints, Keycloak26.8.4/
