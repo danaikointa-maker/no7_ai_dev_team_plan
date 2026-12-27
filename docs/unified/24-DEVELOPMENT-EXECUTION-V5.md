@@ -1,6 +1,7 @@
 # Development Execution V5.0
 
 ข้อกำหนดกระบวนการพัฒนาใหม่ของเจ้าของโปรเจกต์ วันที่ 2026-12-27
+อัปเดตโดยเจ้าของเป็น **CONTINUOUS** วันที่ 2026-12-27: แทนเงื่อนไขหยุดหลัง batch
 ใช้ร่วมกับ [Master Plan](01-MASTER-PLAN.md), [Task Register](19-MASTER-TASK-REGISTER.json),
 [Progress Tracker](14-PROGRESS-TRACKER.md), [Resume State](17-RESUME-STATE.md)
 และ `/home/danai/no7_ai_dev_team_plan/AGENTS.md` ไม่ใช่หลักฐานว่าระบบพัฒนาเสร็จแล้ว
@@ -61,7 +62,35 @@
   deferred/resume conditions และ Git reference โดยไม่ลบประวัติเดิม
 - ตรวจ diff/references และรัน verification ก่อน scoped commit/normal push ตามสิทธิ์;
   ห้าม force push/reset/clean ห้าม commit credentials, private artifacts หรือ resource assets
-- จบ batch แล้วหยุดรอคำสั่ง ไม่อ้างว่ามี agent ทำงานต่อเบื้องหลัง
+- จบ batch ให้รายงานผ่าน progress update, บันทึกสถานะ, ตรวจ Git/CI/dependency
+  แล้วเริ่ม batch ถัดไปทันทีใน session เดิม ไม่รอคำสั่ง ไม่จบเพราะครบ batch/phase
+  ไม่อ้างว่ามี agent หรือ auto-resume ทำงานนอก session ที่ยังทำงานได้จริง
+
+## Continuous execution / milestones / stop conditions
+
+- ลำดับเลือกงาน: critical regression → งานค้าง → FAILED ที่แก้ได้ → WAITING/
+  DEFERRED ที่ปลดล็อก → งานปลด dependency → ลำดับ Master Plan ห้ามข้ามงานสูญหาย
+- หลัง task สำคัญ, bugfix, batch, ก่อนเปลี่ยน phase/จบงาน ให้ตรวจ dependency รวมวงจร;
+  deferred record ระบุ Task ID/name/reason/blocking ID/resume condition/remaining/next action
+- M0 preview → M1 auth/Kanbo/backend/project-task/team/assignment/timeline/inbox →
+  M2 orchestrator/worker/Ollama/execution/workspace/QA/memory → M3 Lamplark/real
+  telemetry/realtime/shared context/monitoring → final E2E/security/recovery/handoff
+  Milestone เป็นมุมติดตามผล ไม่สร้าง Phase หรือ Task ID ซ้ำ
+- แต่ละ batch ตรวจ staged diff, untracked/conflicts/secrets/test evidence ก่อน
+  scoped commit/push; ตรวจ CI ของ SHA จริง หากล้มเหลวแก้และทดสอบซ้ำ ระหว่างรอ
+  ทำงานอิสระได้ ห้าม bypass required reviews และรายงาน TEAM_READY เฉพาะ main + CI จริง
+- Preferred loopback ports: frontend 3100, backend 8100, noVNC 6080, report 9323;
+  ตรวจพอร์ต/บริการเดิมก่อน ไม่ย้ายหรือเปิดซ้ำโดยไม่มีเหตุ เว็บเดิม 8765 ใช้ต่อได้
+- หลัง 3 batches ที่ไม่มี requirement/bugfix/acceptance/blocker คืบหน้า ให้ทบทวน
+  root cause/dependency/scope และเปลี่ยนแนวทาง ห้ามวนเอกสารหรือใช้เครดิตไร้ผล
+- ประหยัดอ่านไฟล์/ใช้ diff, จำกัด process/browser/artifacts ไม่ใช้ AI service
+  เพิ่มค่าใช้จ่ายหรือเปิด worker/model ซ้ำโดยไม่มีสิทธิ์
+- หยุดได้เมื่อ final acceptance ครบ, เจ้าของสั่ง, ทุกงานเหลือติด blocker,
+  credentials/approval ขาดและไม่มีงานอิสระ, ทรัพยากรหมด, ข้อมูลจริงเสี่ยง หรือ
+  tools/connectivity กู้คืนไม่ได้ในสิทธิ์ บันทึกเหตุผล/หลักฐาน/Resume State เสมอ
+- Final acceptance ต้องครบ requirement/tasks/critical bugs/deferred/dependencies,
+  required tests/browser/E2E/CI, GitHub delivery, docs/recovery/team handoff;
+  ไม่ประกาศ production ready โดยไม่มี production acceptance จริง
 
 ## การรวมกฎเดิม
 

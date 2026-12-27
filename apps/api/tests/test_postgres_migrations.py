@@ -11,7 +11,7 @@ from httpx import ASGITransport, AsyncClient
 from no7_api import main
 from no7_api.auth import get_current_user
 from no7_api.database import database_url, get_db_session
-from no7_api.models import AuditLog, ProjectMembership, TenantMembership, User
+from no7_api.models import AuditLog, CentralTask, ProjectMembership, TenantMembership, User
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
@@ -86,11 +86,55 @@ async def verify_postgres_api_scope_and_concurrency(
             )
             assert created_project.status_code == 201
             new_project_id = created_project.json()["id"]
+            # Exercise canonical task authority on the migrated PostgreSQL schema.
+            tasks_url = f"/api/v1/projects/{new_project_id}/tasks"
+            created_task = await client.post(tasks_url, json={"title": "Concurrent task"})
+            assert created_task.status_code == 201
+            task_id = created_task.json()["id"]
+            task_url = f"{tasks_url}/{task_id}"
+            # Both independent HTTP requests carry v1; exactly one may commit.
+            updates = await asyncio.gather(
+                client.patch(task_url, json={"title": "Writer A", "version": 1}),
+                client.patch(task_url, json={"title": "Writer B", "version": 1}),
+            )
+            assert sorted(response.status_code for response in updates) == [200, 409]
+            winner = next(response.json() for response in updates if response.status_code == 200)
+            assert winner["version"] == 2
+            hidden_headers = {"x-test-user": str(member_id)}
+            assert (await client.get(task_url, headers=hidden_headers)).status_code == 404
+            assert (
+                await client.get(task_url, headers={"x-test-user": str(outsider_id)})
+            ).status_code == 404
+            assert (
+                await client.patch(
+                    task_url, headers=hidden_headers, json={"title": "Denied", "version": 2}
+                )
+            ).status_code == 404
+            assert (
+                await client.get(f"/api/v1/projects/{project_id}/tasks/{task_id}")
+            ).status_code == 404
+            async with factory() as session:
+                persisted = await session.get(CentralTask, UUID(task_id))
+                assert persisted.title == winner["title"]
+                assert persisted.version == 2
+                audit_rows = list(
+                    await session.scalars(select(AuditLog).where(AuditLog.resource_id == task_id))
+                )
+                assert sorted(row.action for row in audit_rows) == ["task.created", "task.updated"]
+                assert all(row.actor_user_id == creator_id for row in audit_rows)
+                assert all(row.project_id == UUID(new_project_id) for row in audit_rows)
+                assert all(row.tenant_id == tenant_id for row in audit_rows)
             added_member = await client.post(
                 f"/api/v1/projects/{new_project_id}/members",
                 json={"user_id": str(member_id), "role": "viewer"},
             )
             assert added_member.status_code == 201
+            assert (await client.get(task_url, headers=hidden_headers)).status_code == 200
+            assert (
+                await client.patch(
+                    task_url, headers=hidden_headers, json={"title": "Viewer denied", "version": 2}
+                )
+            ).status_code == 403
             assert (
                 await client.get(
                     f"/api/v1/projects/{new_project_id}",
@@ -335,6 +379,7 @@ def test_postgres_migration_backfills_tenant_scope() -> None:
                 "local_control_events",
                 "local_control_run_cursors",
                 "local_control_run_snapshots",
+                "central_tasks",
             } <= head_tables
 
             memberships = await connection.fetch(

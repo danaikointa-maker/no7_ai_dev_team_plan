@@ -5,6 +5,9 @@
   Report phase/purpose/outcome/remaining before work and Thai evidence/URL/counts/
   next five tasks after work. Update register and resume every batch. Avoid duplicate
   systems or documentation not blocking current work. Keep existing safety gates.
+- CONTINUOUS: batch reports are progress updates, not session completion. Recheck
+  Git/CI and newly ready/deferred work, then continue immediately while safe work
+  remains. Use only V5's valid stop conditions, never batch or phase count alone.
 
 - Resume existing workspace and latest checkpoint; never restart completed Phase 0.
 - Plan dependency-ordered batches of five tasks by default, up to ten small tasks;

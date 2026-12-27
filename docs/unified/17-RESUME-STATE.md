@@ -13,6 +13,16 @@ Canonical plan is `01-MASTER-PLAN.md`; do not restart Phase 0 without reason.
 
 ## Current checkpoint
 
+**CONTINUOUS / Batch 047:** owner superseded batch-stop with continuous execution;
+see updated V5 (single process source). Extended existing disposable PostgreSQL
+migration test: simultaneous task v1 updates must yield 200/409, one update audit,
+persisted v2 winner, hidden-project/cross-scope/viewer refusal and central_tasks
+table existence. Local focused 28 passed / 1 PostgreSQL skipped; CI pending.
+Previous d0852e9 CI 52161448134 confirmed success using GitHub API. No independent
+review, shared IdP, PostgreSQL local service or noVNC acceptance inferred.
+Next independent work: M0 task pagination (existing list truncates at 50), then
+recheck pending CI. Continue in active session while safe ready work exists.
+
 **Batch 046 / M0 synthetic preview (2026-12-27):** V5 owner process is now
 `24-DEVELOPMENT-EXECUTION-V5.md`, committed/pushed at `f51bee6`. Five functional
 subtasks implemented and locally verified; independent QA/security and Windows/

@@ -15,6 +15,10 @@
 - Follow `docs/unified/24-DEVELOPMENT-EXECUTION-V5.md` for the owner-approved
   execution/reporting process and M0 First Working Preview. Inspect deferred work
   before scheduling, update register/resume every batch, and preserve safety gates.
+- Execution is CONTINUOUS per the owner's 2026-12-27 instruction: report/checkpoint
+  after each batch, then select and execute the next ready work in the active
+  session. Batch/phase completion is not a stop condition. Valid safety/access/
+  resource stops remain in V5; no claim of background work after session ends.
 - Native VM100 is the target; do not start/stop services, alter network/production,
   access real data, migrate/restore a database, or install dependencies without the
   necessary scope, rollback and authorization. No Docker is required.

@@ -2,6 +2,14 @@
 
 Updated 2026-12-27. This file is a checkpoint, not a worker queue or approval system.
 
+## Batch 047 — continuous mode and PostgreSQL coverage / TESTING
+
+Owner changed V5 batch stop to CONTINUOUS. Existing disposable CI migration test
+now covers central task concurrency/scope/audit/schema. Local 28 passed/1 skipped,
+Ruff passed; PostgreSQL evidence pending CI. Previous d0852e9 CI confirmed success
+(52161448134). See reports/batches/batch-047/summary.md. Continue to M0 pagination
+while CI runs; no parent package promoted to DONE.
+
 ## Batch 046 — M0 synthetic functional preview / IMPLEMENTED
 
 Five bounded subtasks under P08-T002 (rehearsal) with P03 task authority reuse:
