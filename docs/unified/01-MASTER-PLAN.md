@@ -52,3 +52,12 @@ has a complete, measurable acceptance denominator and evidence; report `N/A` rat
 than guessing. See [integration matrix](03-INTEGRATION-MATRIX.md),
 [proposed architecture](02-ARCHITECTURE.md), `14-PROGRESS-TRACKER.md` and existing `../IMPLEMENTATION_BACKLOG.md`,
 `../ARCHITECTURE_DECISIONS.md`, `../UNIFIED_OPERATING_MODEL.md` for detailed history.
+
+## ข้อเสนออัปเกรดจากวิดีโอ — 27 ธันวาคม 2026
+
+เจ้าของขอเพิ่มแผนความจำข้ามเครื่องและหลาย agent/ผู้ให้บริการ โดยคง No7 เป็นแกนกลางและรักษางานเดิม:
+
+- [แผนอัปเกรดและเกณฑ์ทดสอบ](No7-AI-Upgrade-Plan-TH.md) — 30 งานเสนอใหม่ ต้อง map กับ backlog เดิมก่อนเริ่ม ไม่ใช่ worker queue หรือคำประกาศว่างานเริ่มแล้ว
+- [คำสั่ง VS Code สำหรับ Codex/Cline](No7-AI-VSCode-Upgrade-Prompt-TH.md) — เริ่ม U01–U05 แบบตรวจสภาพจริงและรวมแผน
+
+เอกสารทั้งสองเป็นข้อเสนอประกอบ canonical plan นี้ ไม่เปลี่ยนสถานะ phase หรือ historical evidence ระบบจริงบน VM100, browser, DB/IdP, หลาย provider และ restore/rollback ยัง NOT_RUN ในรอบจัดทำเอกสาร การอัปโหลดเอกสารไม่ใช่ deployment หรือ production acceptance อ่าน AGENTS.md ล่าสุดสำหรับ scope สิทธิ์ templates ที่เจ้าของยืนยันแล้ว และรักษาข้อจำกัด redistribution/deployment gates
