@@ -13,6 +13,13 @@ Canonical plan is `01-MASTER-PLAN.md`; do not restart Phase 0 without reason.
 
 ## Current checkpoint
 
+**Batch 051:** checker rejects orphan/self/cyclic parents and DONE parent with
+unaccepted child; additive leaf counts prevent interpreting parent+child totals
+as a completion denominator. Three new regression cases red then green; focused12,
+full618/skip7 (625 collected), Ruff146 files pass. README625 updated. Current
+register14/0DONE unchanged. Full schema and verified review/evidence not complete;
+continue P08-T001 type/dependency validation. See batch051 summary.
+
 **Batch 050:** 5f0c1c7 CI52163260837 completed success. Disposable PostgreSQL
 audit-failure rollback now verified (persisted title/version and audit count
 unchanged); CI also includes batches048/049. d38f63f standalone CI cancelled,

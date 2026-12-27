@@ -106,3 +106,34 @@ def test_unhashable_status_preserves_validation_errors(tmp_path):
     assert "invalid status: A" in output["errors"]
     assert "missing acceptance criteria: A" in output["errors"]
     assert "Traceback" not in result.stderr
+
+
+def test_parent_must_exist_and_cannot_be_self_or_cycle(tmp_path):
+    for parents in [("missing", None), ("A", None), ("B", "A")]:
+        items = [task("A"), task("B")]
+        for item, parent in zip(items, parents, strict=True):
+            item["parent_task_id"] = parent
+        result = run_check(tmp_path, items)
+        assert result.returncode == 1
+        assert "parent" in " ".join(json.loads(result.stdout)["errors"])
+        assert "Traceback" not in result.stderr
+
+
+def test_parent_cannot_be_done_with_unaccepted_child(tmp_path):
+    parent, child = task("A", "DONE", evidence=["report"]), task("B")
+    child["parent_task_id"] = "A"
+    result = run_check(tmp_path, [parent, child])
+    assert result.returncode == 1
+    assert "parent DONE" in " ".join(json.loads(result.stdout)["errors"])
+
+
+def test_nested_packages_report_leaf_counts_without_changing_legacy_counts(tmp_path):
+    parent, child = task("A"), task("B", "DONE", evidence=["report"])
+    child["parent_task_id"] = "A"
+    result = run_check(tmp_path, [parent, child])
+    assert result.returncode == 0
+    output = json.loads(result.stdout)
+    assert output["registered_total"] == 2
+    assert output["leaf_total"] == 1
+    assert output["leaf_done"] == 1
+    assert output["leaf_remaining"] == 0

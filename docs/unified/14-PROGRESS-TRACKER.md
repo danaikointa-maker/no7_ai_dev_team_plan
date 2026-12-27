@@ -2,6 +2,12 @@
 
 Updated 2026-12-27. This file is a checkpoint, not a worker queue or approval system.
 
+## Batch 051 — P08-T001 parent semantics / IMPLEMENTED
+
+Parent reference/cycle/DONE guards and additive leaf totals;12focused,618pass/
+7skip full, Ruff pass. Register still14 preliminary packages0DONE; checker is
+not full schema/evidence approval. See reports/batches/batch-051/summary.md.
+
 ## Batch 050 — PostgreSQL audit rollback / CI VERIFIED, parent not accepted
 
 5f0c1c7 CI52163260837 success: real disposable PG rollback on audit failure,

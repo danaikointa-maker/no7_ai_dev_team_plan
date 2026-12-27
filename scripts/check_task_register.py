@@ -86,6 +86,38 @@ def inspect(register):
 
     for key in by_id:
         visit(key)
+    children = {key: [] for key in by_id}
+    for key, item in by_id.items():
+        parent = item.get("parent_task_id")
+        if parent is None:
+            continue
+        if not isinstance(parent, str) or parent not in by_id:
+            errors.append(f"missing or invalid parent: {key}")
+            continue
+        if parent == key:
+            errors.append(f"self parent: {key}")
+            continue
+        children[parent].append(key)
+    # Walk parent edges iteratively: malformed deep graphs must not overflow recursion.
+    for key in by_id:
+        seen = {key}
+        parent = by_id[key].get("parent_task_id")
+        while isinstance(parent, str) and parent in by_id:
+            if parent in seen:
+                errors.append(f"parent cycle: {key}")
+                break
+            seen.add(parent)
+            parent = by_id[parent].get("parent_task_id")
+        if by_id[key].get("status") == "DONE" and any(
+            by_id[child].get("status") != "DONE"
+            and not (
+                by_id[child].get("status") == "CANCELLED"
+                and isinstance(by_id[child].get("cancellation_approval"), str)
+                and by_id[child]["cancellation_approval"].strip()
+            )
+            for child in children[key]
+        ):
+            errors.append(f"parent DONE with unaccepted child: {key}")
     unblocked = []
     for key, item in by_id.items():
         deps = item["dependencies"]
@@ -101,11 +133,22 @@ def inspect(register):
         and bool(item["cancellation_approval"].strip())
         for item in tasks
     )
+    leaves = [item for key, item in by_id.items() if not children[key]]
+    leaf_cancelled = sum(
+        item.get("status") == "CANCELLED"
+        and isinstance(item.get("cancellation_approval"), str)
+        and bool(item["cancellation_approval"].strip())
+        for item in leaves
+    )
+    leaf_done = sum(item.get("status") == "DONE" for item in leaves)
     return {
         "counts": {status: counts[status] for status in STATUSES},
         "registered_total": len(tasks),
         "current_total": len(tasks) - cancelled,
         "remaining": len(tasks) - cancelled - counts["DONE"],
+        "leaf_total": len(leaves) - leaf_cancelled,
+        "leaf_done": leaf_done,
+        "leaf_remaining": len(leaves) - leaf_cancelled - leaf_done,
         "unblocked": sorted(unblocked),
         "errors": errors,
     }
