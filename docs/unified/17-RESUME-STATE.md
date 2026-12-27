@@ -13,6 +13,13 @@ Canonical plan is `01-MASTER-PLAN.md`; do not restart Phase 0 without reason.
 
 ## Current checkpoint
 
+**Batch 050:** 5f0c1c7 CI52163260837 completed success. Disposable PostgreSQL
+audit-failure rollback now verified (persisted title/version and audit count
+unchanged); CI also includes batches048/049. d38f63f standalone CI cancelled,
+not pass. Full615/skip7, Ruff146 files pass. See batch050 report. Next safe work:
+P08-T001 checker schema/count gaps, then independent acceptance and actual
+identity/session/worker approval gates; do not treat those as auto-approved.
+
 **Batch 049:** HTTP200 malformed task list/detail now fail visibly, not render
 crashes or invented empty success. 64 Node, TS/Vite, Chromium negative/recovery/
 pagination flow and Python615/skip7 pass. CI d02c5a0 (52162521862) and b4e247e

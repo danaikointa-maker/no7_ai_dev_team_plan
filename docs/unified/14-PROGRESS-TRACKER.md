@@ -2,6 +2,13 @@
 
 Updated 2026-12-27. This file is a checkpoint, not a worker queue or approval system.
 
+## Batch 050 — PostgreSQL audit rollback / CI VERIFIED, parent not accepted
+
+5f0c1c7 CI52163260837 success: real disposable PG rollback on audit failure,
+concurrent same-version updates, scope and persisted/audit invariants. Local
+615pass/7skip, scoped/static146 files pass; no production migration. Same-session
+review only. Next P08-T001 schema/count technical gaps. See batch050 report.
+
 ## Batch 049 — M0 task response safety / IMPLEMENTED
 
 Malformed list/detail HTTP200 handled as error; browser recovery passes without
