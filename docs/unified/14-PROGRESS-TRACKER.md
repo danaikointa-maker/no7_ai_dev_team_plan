@@ -2,6 +2,13 @@
 
 Updated 2026-12-27. This file is a checkpoint, not a worker queue or approval system.
 
+## Batch 048 — M0 task pagination / IMPLEMENTED
+
+Existing API limit/offset now reachable from dashboard; real 51-task synthetic
+browser test and page-two edit pass. 63 Node, Python615/skip7, TS/Vite pass.
+Prior PostgreSQL CI test-fixture regression fixed at d02c5a0; CI pending.
+See reports/batches/batch-048/summary.md; same-session review only, no parent DONE.
+
 ## Batch 047 — continuous mode and PostgreSQL coverage / TESTING
 
 Owner changed V5 batch stop to CONTINUOUS. Existing disposable CI migration test

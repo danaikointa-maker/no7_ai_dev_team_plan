@@ -12,11 +12,18 @@ try {
   page.on('pageerror', error => errors.push(error.message))
   await page.goto(`${origin}/preview`)
   const token = await page.getByLabel('Synthetic preview credential').inputValue()
+  const headers = { Authorization: `Bearer ${token}` }
+  const projects = await (await context.request.get(`${origin}/api/v1/projects`, { headers })).json()
+  const projectResponse = await context.request.post(`${origin}/api/v1/projects`, {
+    headers, data: { tenant_id: projects[0].tenant_id, name: `SYNTHETIC browser ${Date.now()}` },
+  })
+  assert.equal(projectResponse.status(), 201)
+  const project = await projectResponse.json()
   await page.getByRole('link', { name: 'เปิด Dashboard' }).click()
   await page.waitForLoadState('networkidle')
   await page.getByLabel('Bearer token', { exact: true }).fill(token)
   await page.getByRole('button', { name: 'ใช้ token นี้', exact: true }).click()
-  await page.getByLabel('Project สำหรับ Central tasks').selectOption('11111111-1111-4111-8111-111111111111')
+  await page.getByLabel('Project สำหรับ Central tasks').selectOption(project.id)
   const panel = page.getByRole('article', { name: 'Central tasks' })
   await panel.getByRole('button', { name: 'โหลด task ใหม่' }).waitFor()
   await panel.getByText('กำลังโหลด task…').waitFor({ state: 'hidden' })
@@ -27,8 +34,7 @@ try {
   await panel.getByLabel(/ชื่อ task/).fill(`${title} updated`)
   await panel.getByRole('button', { name: 'บันทึกชื่อ task', exact: true }).click()
   await panel.getByRole('button', { name: `${title} updated`, exact: true }).click()
-  const url = `${origin}/api/v1/projects/11111111-1111-4111-8111-111111111111/tasks`
-  const headers = { Authorization: `Bearer ${token}` }
+  const url = `${origin}/api/v1/projects/${project.id}/tasks`
   const tasks = await (await context.request.get(url, { headers })).json()
   const task = tasks.find(row => row.title === `${title} updated`)
   assert(task)
@@ -49,7 +55,7 @@ try {
   await panel.getByRole('button', { name: `${title} external`, exact: true }).waitFor()
   assert.equal((await context.request.get(url)).status(), 401)
   assert.equal((await context.request.get(url, { headers: { Authorization: 'Bearer invalid' } })).status(), 401)
-  assert.equal((await context.request.get(url.replace('11111111-1111-4111-8111-111111111111', '99999999-9999-4999-8999-999999999999'), { headers })).status(), 404)
+  assert.equal((await context.request.get(url.replace(project.id, '99999999-9999-4999-8999-999999999999'), { headers })).status(), 404)
   assert.equal((await context.request.get(`${origin}/preview`, { headers: { Host: 'evil.invalid' } })).status(), 403)
   const widths = []
   for (const [width, height] of [[1920,1080], [1600,900], [1366,768], [768,1024], [390,844]]) {
@@ -65,13 +71,30 @@ try {
   assert.equal(await page.getByLabel('Bearer token', { exact: true }).inputValue(), '')
   await page.getByLabel('Bearer token', { exact: true }).fill(token)
   await page.getByRole('button', { name: 'ใช้ token นี้', exact: true }).click()
-  await page.getByLabel('Project สำหรับ Central tasks').selectOption('11111111-1111-4111-8111-111111111111')
+  await page.getByLabel('Project สำหรับ Central tasks').selectOption(project.id)
   await page.getByRole('button', { name: `${title} external`, exact: true }).waitFor()
+  // Fill a real synthetic project across the 50-row API page boundary.
+  for (let index = 1; index <= 50; index++) {
+    const seeded = await context.request.post(url, { headers, data: { title: `Paging ${index}` } })
+    assert.equal(seeded.status(), 201)
+  }
+  const activePanel = page.getByRole('article', { name: 'Central tasks' })
+  await activePanel.getByRole('button', { name: 'โหลด task ใหม่' }).click()
+  await activePanel.getByRole('button', { name: 'task ถัดไป', exact: true }).click()
+  await activePanel.getByRole('button', { name: 'Paging 50', exact: true }).waitFor()
+  assert(await activePanel.getByRole('button', { name: 'task ถัดไป', exact: true }).isDisabled())
+  await activePanel.getByRole('button', { name: 'Paging 50', exact: true }).click()
+  await activePanel.getByLabel(/ชื่อ task/).fill('Paging 50 edited')
+  await activePanel.getByRole('button', { name: 'บันทึกชื่อ task', exact: true }).click()
+  await activePanel.getByRole('button', { name: 'Paging 50 edited', exact: true }).waitFor()
+  await activePanel.getByRole('button', { name: 'task ก่อนหน้า', exact: true }).click()
+  await activePanel.getByRole('button', { name: `${title} external`, exact: true }).waitFor()
+  assert(await activePanel.getByRole('button', { name: 'task ก่อนหน้า', exact: true }).isDisabled())
   await page.getByRole('button', { name: 'ล้าง token', exact: true }).click()
   assert.equal(await page.getByRole('article', { name: 'Central tasks' }).count(), 0)
   assert.equal(await page.evaluate(() => localStorage.length + sessionStorage.length), 0)
   assert.deepEqual(errors, [])
-  const result = { result: 'PASS', flow: 'create-detail-update-conflict-refresh-clear', pageErrors: errors, widths }
+  const result = { result: 'PASS', flow: 'create-detail-update-conflict-refresh-pagination-clear', pageErrors: errors, widths }
   await fs.writeFile('/tmp/no7-m0-browser-result.json', JSON.stringify(result, null, 2))
   console.log(JSON.stringify(result))
 } finally {

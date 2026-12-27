@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { bearerHeaders } from './operator.ts'
-import { taskPath, taskTitle, type Task } from './tasks.ts'
+import { taskPath, taskTitle, taskQuery, TASK_PAGE_SIZE, type Task } from './tasks.ts'
+import { pageStep } from './paging.ts'
 
 // Changing the project or applying/clearing a session unmounts this panel.
 export default function Tasks({ project, token }: { project: string; token: string }) {
@@ -10,6 +11,7 @@ export default function Tasks({ project, token }: { project: string; token: stri
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const [loaded, setLoaded] = useState(false)
+  const [offset, setOffset] = useState(0)
   const path = taskPath(project)
 
   async function request(url: string, method = 'GET', body?: object, signal?: AbortSignal) {
@@ -27,7 +29,7 @@ export default function Tasks({ project, token }: { project: string; token: stri
     const controller = new AbortController()
     if (path) {
       setBusy(true)
-      request(`${path}?limit=50`, 'GET', undefined, controller.signal)
+      request(`${path}${taskQuery()}`, 'GET', undefined, controller.signal)
         .then(data => { setRows(data); setLoaded(true) })
         .catch(() => { if (!controller.signal.aborted) setError('โหลด task ไม่ได้ — ตรวจ API และ token') })
         .finally(() => { if (!controller.signal.aborted) setBusy(false) })
@@ -36,10 +38,10 @@ export default function Tasks({ project, token }: { project: string; token: stri
     // Each mounted panel has an immutable project/token pair.
   }, [])
 
-  async function refresh() {
+  async function refresh(page = offset) {
     if (!path) return
     setBusy(true); setError(''); setSelected(null); setTitle(''); setRows([]); setLoaded(false)
-    try { setRows(await request(`${path}?limit=50`)); setLoaded(true) }
+    try { setRows(await request(`${path}${taskQuery(page)}`)); setOffset(page); setLoaded(true) }
     catch (e) { setError(e instanceof Error ? e.message : 'network_error') }
     finally { setBusy(false) }
   }
@@ -50,13 +52,13 @@ export default function Tasks({ project, token }: { project: string; token: stri
     try {
       await request(selected ? `${path}/${selected.id}` : path, selected ? 'PATCH' : 'POST',
         selected ? { title: clean, version: selected.version } : { title: clean })
-      await refresh()
+      await refresh(selected ? offset : 0)
     } catch (e) { setError(e instanceof Error ? e.message : 'network_error') }
     finally { setBusy(false) }
   }
   return <article className="panel registry-panel" aria-label="Central tasks">
     <h3>Central tasks · No7 authority</h3>
-    <p>ข้อมูลจาก API จริงของ environment นี้ · แสดงสูงสุด 50 รายการ · ไม่ใช่ worker queue</p>
+    <p>ข้อมูลจาก API จริงของ environment นี้ · หน้าละ 50 รายการ · ไม่ใช่ worker queue</p>
     <button className="registry-button ghost" disabled={busy} onClick={() => void refresh()}>โหลด task ใหม่</button>
     {busy && <p role="status">กำลังโหลด task…</p>}
     {error && <p role="alert" className="registry-error">{error}</p>}
@@ -69,6 +71,13 @@ export default function Tasks({ project, token }: { project: string; token: stri
         finally { setBusy(false) }
       }}>{task.title}</button> · {task.status} · v{task.version}
     </li>)}</ul>
+    {loaded && <div className="registry-actions">
+      <span>หน้าที่ {Math.floor(offset / TASK_PAGE_SIZE) + 1} · {rows.length} รายการ</span>
+      <button className="registry-button ghost" disabled={busy || pageStep(offset, rows.length, TASK_PAGE_SIZE, 'prev') === null}
+        onClick={() => void refresh(Math.max(0, offset - TASK_PAGE_SIZE))}>task ก่อนหน้า</button>
+      <button className="registry-button ghost" disabled={busy || pageStep(offset, rows.length, TASK_PAGE_SIZE, 'next') === null}
+        onClick={() => void refresh(offset + TASK_PAGE_SIZE)}>task ถัดไป</button>
+    </div>}
     <form className="registry-form" onSubmit={e => { e.preventDefault(); void save() }}>
       <label htmlFor="task-title">ชื่อ task {selected ? `(แก้ไข v${selected.version})` : '(สร้างใหม่)'}</label>
       <input id="task-title" className="registry-input" value={title} disabled={busy} onChange={e => setTitle(e.target.value)} required />

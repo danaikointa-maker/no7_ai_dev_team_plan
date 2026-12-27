@@ -13,6 +13,14 @@ Canonical plan is `01-MASTER-PLAN.md`; do not restart Phase 0 without reason.
 
 ## Current checkpoint
 
+**Batch 048:** task panel now pages canonical API 50 rows with bounded offset,
+previous/next, disabled bounds and preserved edit page. Node63, TS/Vite, Chromium
+51-row paging/edit/refusal/recovery and Python615/skip7 passed. No production
+change. Preview still 127.0.0.1:8765. CI 52162044766 (1a1eb98) failed new test
+because outsider fixture is super_admin; d02c5a0 uses a new nonprivileged identity,
+replacement CI 52162521862 pending. Inspect its result before claiming PostgreSQL
+coverage. See reports/batches/batch-048/summary.md. Continue dependency review.
+
 **CONTINUOUS / Batch 047:** owner superseded batch-stop with continuous execution;
 see updated V5 (single process source). Extended existing disposable PostgreSQL
 migration test: simultaneous task v1 updates must yield 200/409, one update audit,
