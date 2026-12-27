@@ -13,6 +13,18 @@ Canonical plan is `01-MASTER-PLAN.md`; do not restart Phase 0 without reason.
 
 ## Current checkpoint
 
+**Gate-bound checkpoint after058 (not final completion):** latest application
+e249278 CI52168010071SUCCESS; docs8d1c5ab CI52168180405IN_PROGRESS at last check.
+Local/remote0/0, clean tree, mainb0f6bed unchanged; previewPID85930 loopbackHTTP200.
+Current bounded checker/M0 defect slices are implemented; acceptance remains
+blocked by independent QA/security and specific IdP/worker/target approvals.
+No independent reviewer tool available here. Do not manufacture new checker/UI
+features to fill batches or implement unapproved identity/runtime architecture.
+Further implementation selection requires a real scoped finding or ready
+dependency. This is a review/approval gate stop, not a batch-count stop; no
+background work. Next: inspect pendingCI, obtain separate review, settle isolated
+IdP/lifecycle and visible-demo tooling, approve sandbox before worker work.
+
 **Batch058 dependency reconciliation:** owner VM100/canonical-source confirmation
 is current; do not retain target-unknown blocker. Phase0 still needs service/data
 ownership and scoped independent acceptance. No install/worker/IdP/service changes.
