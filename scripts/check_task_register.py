@@ -5,6 +5,8 @@ import json
 from collections import Counter
 from pathlib import Path
 
+from jsonschema import Draft202012Validator, FormatChecker
+
 STATUSES = (
     "TODO",
     "READY",
@@ -26,6 +28,17 @@ def inspect(register):
     errors = []
     if not isinstance(register, dict):
         raise ValueError("register must be an object")
+    # Unversioned diagnostic inputs retain legacy graph checks; real v1 registers
+    # must satisfy the complete declared metadata shape before graph traversal.
+    if "schema_version" in register:
+        schema_path = Path(__file__).resolve().parents[1] / "config/task-register.schema.json"
+        schema = json.loads(schema_path.read_text(encoding="utf-8"))
+        validator = Draft202012Validator(schema, format_checker=FormatChecker())
+        for error in validator.iter_errors(register):
+            location = "/".join(str(part) for part in error.absolute_path) or "$"
+            errors.append(f"schema {location}: {error.message}")
+        if errors:
+            return {"errors": errors}
     tasks = register.get("tasks")
     if not isinstance(tasks, list):
         raise ValueError("tasks must be an array")

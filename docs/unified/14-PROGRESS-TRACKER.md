@@ -2,6 +2,12 @@
 
 Updated 2026-12-27. This file is a checkpoint, not a worker queue or approval system.
 
+## Batch054 — P08-T001 v1 metadata schema / IMPLEMENTED
+
+21focused;627pass/7skip634collected, Node64, TS/Vite/ChromiumPASS, Ruff146files.
+Current14packages0DONE; metadata validity is not verified evidence/approval.
+CI795829b52164739822success; see reports/batches/batch-054/summary.md.
+
 ## Batch 053 — deep graph regression fix / IMPLEMENTED
 
 1200-node chain/cycle no longer crash recursive traversal;19focused,625full/

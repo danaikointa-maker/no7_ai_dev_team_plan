@@ -192,3 +192,41 @@ def test_cancelled_approved_child_is_excluded_from_leaf_remaining(tmp_path):
     assert result.returncode == 0
     output = json.loads(result.stdout)
     assert output["leaf_remaining"] == output["leaf_total"] == 0
+
+
+def test_versioned_register_rejects_invalid_metadata_and_missing_fields(tmp_path):
+    source = SCRIPT.parent.parent / "docs/unified/19-MASTER-TASK-REGISTER.json"
+    for field, value in [
+        ("retry_count", -1),
+        ("execution_order", True),
+        ("updated_date", "2026-02-30"),
+        ("name", "  "),
+        ("changed_files", "not-an-array"),
+    ]:
+        document = json.loads(source.read_text())
+        document["tasks"][0][field] = value
+        target = tmp_path / "versioned.json"
+        target.write_text(json.dumps(document))
+        result = subprocess.run(
+            [sys.executable, str(SCRIPT), str(target)], capture_output=True, text=True, check=False
+        )
+        assert result.returncode == 1, field
+        assert field in " ".join(json.loads(result.stdout)["errors"])
+    document = json.loads(source.read_text())
+    del document["tasks"][0]["objective"]
+    target.write_text(json.dumps(document))
+    result = subprocess.run(
+        [sys.executable, str(SCRIPT), str(target)], capture_output=True, text=True, check=False
+    )
+    assert result.returncode == 1
+    assert "objective" in result.stdout
+
+
+def test_unsupported_register_version_fails_closed(tmp_path):
+    target = tmp_path / "future.json"
+    target.write_text(json.dumps({"schema_version": 999, "tasks": [task("A")]}))
+    result = subprocess.run(
+        [sys.executable, str(SCRIPT), str(target)], capture_output=True, text=True, check=False
+    )
+    assert result.returncode == 1
+    assert "schema_version" in result.stdout

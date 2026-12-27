@@ -13,6 +13,14 @@ Canonical plan is `01-MASTER-PLAN.md`; do not restart Phase 0 without reason.
 
 ## Current checkpoint
 
+**Batch054 / active continuous resume:** v1 metadata schema/checker implemented;
+21focused, full627pass/7skip634collected, Node64, TS/Vite and Chromium five widths
+PASS. Preview retained. CI795829b52164739822success supersedes cancelled8ab43f8.
+New SHA pending after push. Next diagnostics/mode/downgrade and completion-date
+coherence; no independent acceptance inferred. See batch054 report.
+
+The resource checkpoint below is historical, superseded by this resumed session.
+
 **Resource-bound session checkpoint after batches047–053:** execution/context
 budget requires a durable handoff before another implementation slice; not a
 batch/phase stop, not project completion, and not a claim all work is blocked.

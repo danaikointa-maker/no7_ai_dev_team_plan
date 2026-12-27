@@ -1,0 +1,53 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "No7 preliminary task register v1 (structure, not acceptance)",
+  "type": "object",
+  "required": ["schema_version", "scope_completeness", "note", "tasks"],
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": {"const": 1, "type": "integer"},
+    "scope_completeness": {"enum": ["preliminary", "complete"]},
+    "note": {"$ref": "#/$defs/text"},
+    "tasks": {"type": "array", "items": {"$ref": "#/$defs/task"}}
+  },
+  "$defs": {
+    "text": {"type": "string", "pattern": "\\S"},
+    "nullableText": {"anyOf": [{"$ref": "#/$defs/text"}, {"type": "null"}]},
+    "strings": {"type": "array", "items": {"$ref": "#/$defs/text"}},
+    "date": {"type": "string", "format": "date"},
+    "task": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "phase_id", "parent_task_id", "requirement_reference", "name", "description", "objective", "expected_user_outcome", "module", "priority", "execution_order", "dependencies", "status", "acceptance_criteria", "test_method", "actual_result", "evidence", "changed_files", "blocker", "deferred_reason", "resume_condition", "retry_count", "created_date", "updated_date", "completed_date", "git_commit_reference"],
+      "properties": {
+        "id": {"type": "string", "pattern": "^P[0-9]{2}-T[0-9]{3}$"},
+        "phase_id": {"type": "string", "pattern": "^P[0-9]{2}$"},
+        "parent_task_id": {"$ref": "#/$defs/nullableText"},
+        "requirement_reference": {"$ref": "#/$defs/text"},
+        "name": {"$ref": "#/$defs/text"},
+        "description": {"$ref": "#/$defs/text"},
+        "objective": {"$ref": "#/$defs/text"},
+        "expected_user_outcome": {"$ref": "#/$defs/text"},
+        "module": {"$ref": "#/$defs/text"},
+        "priority": {"$ref": "#/$defs/text"},
+        "execution_order": {"type": "integer", "minimum": 1},
+        "dependencies": {"$ref": "#/$defs/strings"},
+        "status": {"enum": ["TODO", "READY", "IN_PROGRESS", "WAITING", "DEFERRED", "BLOCKED", "IMPLEMENTED", "TESTING", "FAILED", "REVIEW", "DONE", "REOPENED", "CANCELLED"]},
+        "acceptance_criteria": {"type": "array", "minItems": 1, "items": {"$ref": "#/$defs/text"}},
+        "test_method": {"$ref": "#/$defs/text"},
+        "actual_result": {"$ref": "#/$defs/text"},
+        "evidence": {"$ref": "#/$defs/strings"},
+        "changed_files": {"$ref": "#/$defs/strings"},
+        "blocker": {"$ref": "#/$defs/nullableText"},
+        "deferred_reason": {"$ref": "#/$defs/nullableText"},
+        "resume_condition": {"$ref": "#/$defs/nullableText"},
+        "retry_count": {"type": "integer", "minimum": 0},
+        "created_date": {"$ref": "#/$defs/date"},
+        "updated_date": {"$ref": "#/$defs/date"},
+        "completed_date": {"anyOf": [{"$ref": "#/$defs/date"}, {"type": "null"}]},
+        "git_commit_reference": {"$ref": "#/$defs/nullableText"},
+        "cancellation_approval": {"$ref": "#/$defs/text"}
+      }
+    }
+  }
+}
