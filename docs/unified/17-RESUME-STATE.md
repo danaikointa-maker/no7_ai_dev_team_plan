@@ -13,6 +13,27 @@ Canonical plan is `01-MASTER-PLAN.md`; do not restart Phase 0 without reason.
 
 ## Current checkpoint
 
+**Resource-bound session checkpoint after batches047–053:** execution/context
+budget requires a durable handoff before another implementation slice; not a
+batch/phase stop, not project completion, and not a claim all work is blocked.
+CONTINUOUS rule persists. No background agent or automatic new session exists.
+Latest code8ab43f8 pushed, local/remote0/0; main staysb0f6bed. CI52164618027
+pending at handoff preparation. Previous4560955CI52164368797success.
+Preview PID85930 verified loopback127.0.0.1:8765/previewHTTP200; do not stop.
+
+Next active session: recheck Git/CI/register, inspect remaining P08-T001 full
+schema/metadata validation against V3 requirements (do not assume19tests prove
+full schema); review manifest/evidence and update stale blockers such as P00
+target identity from owner's explicit VM100 scope without marking acceptance.
+Then pursue independent QA/security (not a same-session skill), concrete approved
+BFF/IdP issuer/client/audience/callback/session/provisioning/revocation lifecycle,
+Windows/noVNC and worker sandbox/policy gates. Do not install/deploy/start worker
+or change real DB absent scoped approval. Required reviews/main integration not
+bypassed. Existing CI disposable PostgreSQL concurrency/audit/rollback is verified,
+not equivalent to isolated actual IdP/target acceptance. Reports047–053 retain
+real failures/cancellations/skips. Full625pass/7skip632collected, Node64 and
+latest UI/browser evidence in049; checker19focused and Ruff146files pass in053.
+
 **Batch 053:**1200-task chain/cycle now structured JSON, no RecursionError;
 approved-cancelled children excluded from leaf totals.19focused,625full/skip7
 (632collected), README632, scoped Ruff pass. CI456095552164368797 success.
