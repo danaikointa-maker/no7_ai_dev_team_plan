@@ -310,7 +310,7 @@ class KanboTaskProjection(Base):
     __table_args__ = (
         UniqueConstraint("link_id", "platform_task_id", name="uq_kanbo_task_projection"),
         CheckConstraint(
-            "column IN ('backlog','progress','review','done')",
+            "\"column\" IN ('backlog','progress','review','done')",
             name="ck_kanbo_task_projection_column",
         ),
         CheckConstraint(

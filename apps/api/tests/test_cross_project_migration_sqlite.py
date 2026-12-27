@@ -16,6 +16,8 @@ from alembic.migration import MigrationContext
 from alembic.operations import Operations
 from no7_api.models import Base
 from sqlalchemy import MetaData, create_engine, inspect
+from sqlalchemy.dialects import postgresql
+from sqlalchemy.schema import CreateTable
 
 MIGRATION_PATH = (
     Path(__file__).resolve().parents[3]
@@ -100,3 +102,12 @@ def test_cross_project_migration_compiles_for_postgresql() -> None:
     assert "CREATE TABLE cross_project_events" in ddl
     assert "TIMESTAMP WITH TIME ZONE" in ddl
     assert "UUID" in ddl
+    # COLUMN is reserved in PostgreSQL, including inside textual CHECK clauses.
+    expected = "CHECK (\"column\" IN ('backlog','progress','review','done'))"
+    assert expected in ddl
+    model_ddl = str(
+        CreateTable(Base.metadata.tables["kanbo_task_projections"]).compile(
+            dialect=postgresql.dialect()
+        )
+    )
+    assert expected in model_ddl

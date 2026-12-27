@@ -141,7 +141,7 @@ def upgrade() -> None:
         sa.ForeignKeyConstraint(["link_id"], ["kanbo_project_links.id"], ondelete="CASCADE"),
         sa.UniqueConstraint("link_id", "platform_task_id", name="uq_kanbo_task_projection"),
         sa.CheckConstraint(
-            "column IN ('backlog','progress','review','done')",
+            "\"column\" IN ('backlog','progress','review','done')",
             name="ck_kanbo_task_projection_column",
         ),
         sa.CheckConstraint(

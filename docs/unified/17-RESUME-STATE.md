@@ -13,6 +13,15 @@ Canonical plan is `01-MASTER-PLAN.md`; do not restart Phase 0 without reason.
 
 ## Current checkpoint
 
+**Migration syntax follow-up:** reserved identifier `column` is now quoted in
+the model and revision `20261202_07` CHECK SQL. Revision ID, constraint name and
+allowed values are unchanged. Existing compilation regression was strengthened,
+failed before the fix, and passed afterwards; 37 focused tests and API/scripts
+Ruff checks passed locally. This repairs SQL emitted for fresh/upgrade traversal;
+it does not modify already-applied databases. Deployment history remains unknown:
+never stamp, replay or downgrade an existing target on this evidence. CI must
+verify actual PostgreSQL execution before main integration. Review is self-review.
+
 **CI follow-up 2026-12-27:** checkpoint `f2dfe93` is published on
 `checkpoint/team-baseline-20261227`; main was `12daff4` at inspection. GitHub CI
 run 52135344300 completed: dashboard passed, Python failed. Four local contract
