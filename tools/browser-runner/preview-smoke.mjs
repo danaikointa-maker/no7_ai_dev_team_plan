@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import fs from 'node:fs/promises'
 import { chromium } from 'playwright'
+import { expect } from '@playwright/test'
 
 // Fixed loopback target only. Credentials never written to artifacts or console.
 const origin = 'http://127.0.0.1:8765'
@@ -102,6 +103,25 @@ try {
   await activePanel.getByRole('button', { name: 'task ก่อนหน้า', exact: true }).click()
   await activePanel.getByRole('button', { name: `${title} external`, exact: true }).waitFor()
   assert(await activePanel.getByRole('button', { name: 'task ก่อนหน้า', exact: true }).isDisabled())
+  const lateTitle = `Beyond first page ${Date.now()}`
+  await activePanel.getByLabel(/ชื่อ task/).fill(lateTitle)
+  await activePanel.getByRole('button', { name: 'สร้าง task', exact: true }).click()
+  await activePanel.getByRole('status').filter({ hasText: lateTitle }).waitFor({ timeout: 4000 })
+  await activePanel.getByRole('button', { name: 'เปิด task ที่บันทึกแล้ว', exact: true }).click()
+  await expect(activePanel.getByLabel(/ชื่อ task/)).toHaveValue(lateTitle)
+  await activePanel.getByRole('button', { name: 'ยกเลิกการแก้ไข', exact: true }).click()
+  await page.route('**/tasks?limit=50', route => route.abort())
+  await activePanel.getByLabel(/ชื่อ task/).fill(`${lateTitle} reload failure`)
+  await activePanel.getByRole('button', { name: 'สร้าง task', exact: true }).click()
+  await activePanel.getByRole('status').filter({ hasText: `${lateTitle} reload failure` }).waitFor()
+  await activePanel.getByRole('alert').waitFor()
+  assert.equal(await activePanel.getByLabel(/ชื่อ task/).inputValue(), '')
+  const persistedLate = await (await context.request.get(`${url}?limit=50&offset=50`, { headers })).json()
+  assert.equal(persistedLate.filter(row => row.title === `${lateTitle} reload failure`).length, 1)
+  await page.unroute('**/tasks?limit=50')
+  await activePanel.getByRole('button', { name: 'โหลด task ใหม่' }).click()
+  await activePanel.getByRole('button', { name: 'เปิด task ที่บันทึกแล้ว', exact: true }).click()
+  await expect(activePanel.getByLabel(/ชื่อ task/)).toHaveValue(`${lateTitle} reload failure`)
   await page.getByRole('button', { name: 'ล้าง token', exact: true }).click()
   assert.equal(await page.getByRole('article', { name: 'Central tasks' }).count(), 0)
   assert.equal(await page.evaluate(() => localStorage.length + sessionStorage.length), 0)

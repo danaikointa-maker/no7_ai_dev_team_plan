@@ -13,6 +13,12 @@ Canonical plan is `01-MASTER-PLAN.md`; do not restart Phase 0 without reason.
 
 ## Current checkpoint
 
+**Batch056:** M0 save confirmation/direct detail works beyond first50rows and
+survives list refresh failure, preventing invisible successful writes. Node64,
+TS/Vite/Chromium, full631/skip7 pass; no backend/auth change. CIc34683b52165606463
+success. Next uncertain-write outcome safety (network failure may already have
+committed), then actual independent/IdP/worker blockers. Preview retained.
+
 **Batch055:** safe schema diagnostics, explicit validation_mode, metadata envelope
 version-downgrade rejection and phase/date coherence;25focused631full/7skip
 638collected. Current registerv1/errors0/14provisional0DONE. Independent evidence

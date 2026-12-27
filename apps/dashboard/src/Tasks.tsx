@@ -12,6 +12,7 @@ export default function Tasks({ project, token }: { project: string; token: stri
   const [busy, setBusy] = useState(false)
   const [loaded, setLoaded] = useState(false)
   const [offset, setOffset] = useState(0)
+  const [saved, setSaved] = useState<Task | null>(null)
   const path = taskPath(project)
 
   async function request(url: string, method = 'GET', body?: object, signal?: AbortSignal) {
@@ -53,10 +54,14 @@ export default function Tasks({ project, token }: { project: string; token: stri
   async function save() {
     const clean = taskTitle(title)
     if (!path || !clean) return
-    setBusy(true); setError('')
+    setBusy(true); setError(''); setSaved(null)
     try {
-      await request(selected ? `${path}/${selected.id}` : path, selected ? 'PATCH' : 'POST',
-        selected ? { title: clean, version: selected.version } : { title: clean })
+      const result = taskFrom(await request(selected ? `${path}/${selected.id}` : path, selected ? 'PATCH' : 'POST',
+        selected ? { title: clean, version: selected.version } : { title: clean }))
+      if (!result || (selected && result.id !== selected.id)) {
+        throw new Error('ยืนยันผลบันทึกไม่ได้ — โหลดใหม่เพื่อตรวจข้อมูลก่อนลองบันทึกซ้ำ')
+      }
+      setSaved(result)
       await refresh(selected ? offset : 0)
     } catch (e) { setError(e instanceof Error ? e.message : 'network_error') }
     finally { setBusy(false) }
@@ -67,6 +72,18 @@ export default function Tasks({ project, token }: { project: string; token: stri
     <button className="registry-button ghost" disabled={busy} onClick={() => void refresh()}>โหลด task ใหม่</button>
     {busy && <p role="status">กำลังโหลด task…</p>}
     {error && <p role="alert" className="registry-error">{error}</p>}
+    {saved && <div role="status">
+      <p>บันทึกแล้ว: {saved.title} · v{saved.version} · รายการอาจอยู่หน้าอื่น</p>
+      <button className="registry-button ghost" disabled={busy} onClick={async () => {
+        setBusy(true); setError('')
+        try {
+          const detail = taskFrom(await request(`${path}/${saved.id}`))
+          if (!detail || detail.id !== saved.id) throw new Error('invalid_task_response')
+          setSelected(detail); setTitle(detail.title)
+        } catch (e) { setError(e instanceof Error ? e.message : 'network_error') }
+        finally { setBusy(false) }
+      }}>เปิด task ที่บันทึกแล้ว</button>
+    </div>}
     {loaded && !rows.length && <p>ยังไม่มี task</p>}
     <ul>{rows.map(task => <li key={task.id}>
       <button className="registry-button ghost" disabled={busy} onClick={async () => {

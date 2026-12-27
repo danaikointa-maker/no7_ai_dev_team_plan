@@ -319,13 +319,14 @@
         "Relevant contract, security and integration gates have recorded evidence and independent review where required"
       ],
       "test_method": "See master plan and task-specific acceptance; identify commands before execution",
-      "actual_result": "Batch 046: five M0 synthetic loopback preview subtasks implemented and locally verified; parent acceptance remains blocked. 615 Python passed/7 skipped; 62 dashboard passed; build and Chromium five-viewport flow passed. Batch 047 extends existing PostgreSQL migration concurrency/scope/audit regression; local 28 passed/1 skipped, new CI pending. Batch048 task pagination locally verified (63 Node,615 Python/7 skips,Chromium51-row); d02c5a0 fixes PostgreSQL identity fixture; CI pending. Batch049 malformed task response recovery verified (64 Node,615 Python/7 skips,Chromium); CI52162521862 and52162704816 success confirm PostgreSQL coverage. 5f0c1c7 CI52163260837 SUCCESS verifies PG audit-failure rollback and predecessor M0 changes.",
+      "actual_result": "Batch 046: five M0 synthetic loopback preview subtasks implemented and locally verified; parent acceptance remains blocked. 615 Python passed/7 skipped; 62 dashboard passed; build and Chromium five-viewport flow passed. Batch 047 extends existing PostgreSQL migration concurrency/scope/audit regression; local 28 passed/1 skipped, new CI pending. Batch048 task pagination locally verified (63 Node,615 Python/7 skips,Chromium51-row); d02c5a0 fixes PostgreSQL identity fixture; CI pending. Batch049 malformed task response recovery verified (64 Node,615 Python/7 skips,Chromium); CI52162521862 and52162704816 success confirm PostgreSQL coverage. 5f0c1c7 CI52163260837 SUCCESS verifies PG audit-failure rollback and predecessor M0 changes. Batch056M0 save feedback beyond50rows/reload failure verified;64Node631Python/7skip,ChromiumPASS.",
       "evidence": [
         "reports/batches/batch-046/summary.md",
         "reports/batches/batch-047/summary.md",
         "reports/batches/batch-048/summary.md",
         "reports/batches/batch-049/summary.md",
-        "reports/batches/batch-050/summary.md"
+        "reports/batches/batch-050/summary.md",
+        "reports/batches/batch-056/summary.md"
       ],
       "changed_files": [
         "tools/preview/server.py",
