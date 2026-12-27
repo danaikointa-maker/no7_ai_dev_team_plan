@@ -13,6 +13,19 @@ Canonical plan is `01-MASTER-PLAN.md`; do not restart Phase 0 without reason.
 
 ## Current checkpoint
 
+**Batch059 / approved proposal work, not runtime approval:** owner selected
+recommendations for isolated BFF/Keycloak in existing08 contract. Five bounded
+design slices documented with candidate HTTPS loopback endpoints, Keycloak26.8.4/
+JDK21 baseline (upstream also recommends supportedJDK25), single-issuer synthetic
+provisioning, dedicated Redis sessions, refresh/revocation policy and nine NOT_RUN
+acceptance scenarios.29current auth tests PASS; no external IdP or real DB touched.
+Proposed180-second residual admission bound includes120s token+30s leeway+30s
+clock-offset budget; requires actual provider/refresh/clock tests, not a guarantee.
+P01 remains WAITING. Next: owner approves/revises profile, then independent
+contract review and separate setup/rollback authorization. No install/service/
+worker/implementation allowed by proposal request. See batch059 report; do not
+continue another speculative design batch until review/decision/finding exists.
+
 **Terminal evidence recovery verified (2026-12-27):** capture command output to
 private temporary files, include explicit exit codes, then read those files.
 Fetch, register checker, diff check and GitHub API inspection all exited 0.

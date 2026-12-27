@@ -55,12 +55,14 @@
         "Relevant contract, security and integration gates have recorded evidence and independent review where required"
       ],
       "test_method": "See master plan and task-specific acceptance; identify commands before execution",
-      "actual_result": "Batch058 reconciliation: BFF/Keycloak selected; issuer/client/audience/callback, provisioning/session/retention/lifecycle decisions and independent contract review pending.",
+      "actual_result": "Batch059: owner requested recommended isolated-development profile in existing BFF contract. Proposed endpoints, provider baseline, subject provisioning, session/refresh/revocation policy and nine acceptance scenarios documented; 29 current auth regressions passed. Profile approval, actual provider interoperability, setup authorization and independent contract review remain pending; no runtime implementation.",
       "evidence": [
-        "reports/batches/batch-058/summary.md"
+        "reports/batches/batch-058/summary.md",
+        "reports/batches/batch-059/summary.md",
+        "docs/unified/08-BFF-REHEARSAL-CONTRACT.md"
       ],
       "changed_files": [],
-      "blocker": "BFF/Keycloak selected; issuer/client/audience/callback, provisioning/session/retention/lifecycle decisions and independent contract review pending.",
+      "blocker": "Batch059 isolated BFF/Keycloak profile is proposed, not approved; owner profile decision, independent contract review, actual provider interoperability and separately authorized setup/lifecycle remain pending.",
       "deferred_reason": null,
       "resume_condition": "Resolve blocker and complete dependencies before execution",
       "retry_count": 0,

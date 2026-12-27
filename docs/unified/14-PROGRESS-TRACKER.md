@@ -2,6 +2,16 @@
 
 Updated 2026-12-27. This file is a checkpoint, not a worker queue or approval system.
 
+## Batch059 — proposed isolated identity profile / AWAITING APPROVAL
+
+Owner specifically authorized recommended values in existing08 contract, not
+installation or implementation. Five design slices: endpoints/version/isolation,
+client claims/provisioning, session/revocation, lifecycle/rollback and acceptance.
+29current auth tests PASS; register/diff checks recorded in batch059. No real IdP,
+browser/DB acceptance or independent review. P01 remains WAITING,14packages0DONE.
+180-second proposed residual admission ceiling includes token/leeway/clock budget;
+must be measured and rejected if revoked refresh or timing violates assumptions.
+
 ## Batch058 — dependency reconciliation / PARTIAL
 
 Five read-only gate checks, no unjustified implementation. VM100/canonical-source
