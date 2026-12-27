@@ -2,6 +2,12 @@
 
 Updated 2026-12-27. This file is a checkpoint, not a worker queue or approval system.
 
+## Batch057 — uncertain write response / IMPLEMENTED
+
+Lost response after real synthetic POST201 reproduced then warning/recovery
+verified; no retry, one stored row. Node64/build/browser and631Python/skip7PASS.
+CIeb74df652166026427success. See batch057report; independent acceptance pending.
+
 ## Batch056 — M0 create/save feedback / IMPLEMENTED
 
 Browser reproduced missing success beyond50rows; validated saved response and

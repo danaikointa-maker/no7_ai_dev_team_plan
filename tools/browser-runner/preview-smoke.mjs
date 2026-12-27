@@ -122,6 +122,26 @@ try {
   await activePanel.getByRole('button', { name: 'โหลด task ใหม่' }).click()
   await activePanel.getByRole('button', { name: 'เปิด task ที่บันทึกแล้ว', exact: true }).click()
   await expect(activePanel.getByLabel(/ชื่อ task/)).toHaveValue(`${lateTitle} reload failure`)
+  await activePanel.getByRole('button', { name: 'ยกเลิกการแก้ไข', exact: true }).click()
+  let writes = 0
+  await page.route(`**/projects/${project.id}/tasks`, async route => {
+    if (route.request().method() !== 'POST') return route.continue()
+    writes++
+    const committed = await route.fetch()
+    assert.equal(committed.status(), 201)
+    await route.abort('failed') // Real server committed; browser never receives response.
+  })
+  const ambiguousTitle = `${lateTitle} lost response`
+  await activePanel.getByLabel(/ชื่อ task/).fill(ambiguousTitle)
+  await activePanel.getByRole('button', { name: 'สร้าง task', exact: true }).click()
+  await activePanel.getByRole('alert').filter({ hasText: /อาจบันทึกแล้ว/ }).waitFor({ timeout: 4000 })
+  assert.equal(writes, 1)
+  const afterLost = await (await context.request.get(`${url}?limit=50&offset=50`, { headers })).json()
+  assert.equal(afterLost.filter(row => row.title === ambiguousTitle).length, 1)
+  await page.unroute(`**/projects/${project.id}/tasks`)
+  await activePanel.getByRole('button', { name: 'โหลด task ใหม่' }).click()
+  await activePanel.getByRole('button', { name: 'task ถัดไป', exact: true }).click()
+  await activePanel.getByRole('button', { name: ambiguousTitle, exact: true }).waitFor()
   await page.getByRole('button', { name: 'ล้าง token', exact: true }).click()
   assert.equal(await page.getByRole('article', { name: 'Central tasks' }).count(), 0)
   assert.equal(await page.evaluate(() => localStorage.length + sessionStorage.length), 0)

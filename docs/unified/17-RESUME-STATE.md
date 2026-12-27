@@ -13,6 +13,12 @@ Canonical plan is `01-MASTER-PLAN.md`; do not restart Phase 0 without reason.
 
 ## Current checkpoint
 
+**Batch057 resumed/verified:** lost response after actual POST201 now warns write
+may have committed, no automatic retry; browser proves exactly one synthetic
+stored task in scenario and recovers through paging. Node64/TS/Vite/ChromiumPASS,
+full631/skip7. CIeb74df6run52166026427success. See batch057; next reconcile actual
+target/review/identity gates, not more speculative checker work. Preview retained.
+
 **Batch056:** M0 save confirmation/direct detail works beyond first50rows and
 survives list refresh failure, preventing invisible successful writes. Node64,
 TS/Vite/Chromium, full631/skip7 pass; no backend/auth change. CIc34683b52165606463

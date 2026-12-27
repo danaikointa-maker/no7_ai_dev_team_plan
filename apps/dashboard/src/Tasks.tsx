@@ -16,15 +16,25 @@ export default function Tasks({ project, token }: { project: string; token: stri
   const path = taskPath(project)
 
   async function request(url: string, method = 'GET', body?: object, signal?: AbortSignal) {
-    const response = await fetch(url, {
+    let response: Response
+    const uncertainWrite = () => new Error('ยืนยันผลบันทึกไม่ได้ — อาจบันทึกแล้ว กรุณาโหลดใหม่และตรวจรายการก่อนบันทึกซ้ำ')
+    try { response = await fetch(url, {
       method, signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(15_000)]) : AbortSignal.timeout(15_000),
       headers: { ...bearerHeaders(token), 'Content-Type': 'application/json' },
       body: body ? JSON.stringify(body) : undefined,
-    })
+    }) } catch (e) {
+      if (method !== 'GET') throw uncertainWrite()
+      throw e
+    }
+    if (response.status >= 500 && method !== 'GET') throw uncertainWrite()
     if (!response.ok) throw new Error(response.status === 409
       ? 'ข้อมูลเปลี่ยนแล้ว — โหลดใหม่และเลือก task อีกครั้งก่อนแก้ไข'
       : `API ${response.status} — ตรวจสิทธิ์หรือ token แล้วลองใหม่`)
-    return response.json()
+    try { return await response.json() }
+    catch (e) {
+      if (method !== 'GET') throw uncertainWrite()
+      throw e
+    }
   }
   async function readRows(signal?: AbortSignal, page = 0): Promise<Task[]> {
     const data = taskRows(await request(`${path}${taskQuery(page)}`, 'GET', undefined, signal))
