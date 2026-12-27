@@ -1,0 +1,79 @@
+import { useEffect, useState } from 'react'
+import { bearerHeaders } from './operator.ts'
+import { taskPath, taskTitle, type Task } from './tasks.ts'
+
+// Changing the project or applying/clearing a session unmounts this panel.
+export default function Tasks({ project, token }: { project: string; token: string }) {
+  const [rows, setRows] = useState<Task[]>([])
+  const [selected, setSelected] = useState<Task | null>(null)
+  const [title, setTitle] = useState('')
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [loaded, setLoaded] = useState(false)
+  const path = taskPath(project)
+
+  async function request(url: string, method = 'GET', body?: object, signal?: AbortSignal) {
+    const response = await fetch(url, {
+      method, signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(15_000)]) : AbortSignal.timeout(15_000),
+      headers: { ...bearerHeaders(token), 'Content-Type': 'application/json' },
+      body: body ? JSON.stringify(body) : undefined,
+    })
+    if (!response.ok) throw new Error(response.status === 409
+      ? 'ข้อมูลเปลี่ยนแล้ว — โหลดใหม่และเลือก task อีกครั้งก่อนแก้ไข'
+      : `API ${response.status} — ตรวจสิทธิ์หรือ token แล้วลองใหม่`)
+    return response.json()
+  }
+  useEffect(() => {
+    const controller = new AbortController()
+    if (path) {
+      setBusy(true)
+      request(`${path}?limit=50`, 'GET', undefined, controller.signal)
+        .then(data => { setRows(data); setLoaded(true) })
+        .catch(() => { if (!controller.signal.aborted) setError('โหลด task ไม่ได้ — ตรวจ API และ token') })
+        .finally(() => { if (!controller.signal.aborted) setBusy(false) })
+    }
+    return () => controller.abort()
+    // Each mounted panel has an immutable project/token pair.
+  }, [])
+
+  async function refresh() {
+    if (!path) return
+    setBusy(true); setError(''); setSelected(null); setTitle(''); setRows([]); setLoaded(false)
+    try { setRows(await request(`${path}?limit=50`)); setLoaded(true) }
+    catch (e) { setError(e instanceof Error ? e.message : 'network_error') }
+    finally { setBusy(false) }
+  }
+  async function save() {
+    const clean = taskTitle(title)
+    if (!path || !clean) return
+    setBusy(true); setError('')
+    try {
+      await request(selected ? `${path}/${selected.id}` : path, selected ? 'PATCH' : 'POST',
+        selected ? { title: clean, version: selected.version } : { title: clean })
+      await refresh()
+    } catch (e) { setError(e instanceof Error ? e.message : 'network_error') }
+    finally { setBusy(false) }
+  }
+  return <article className="panel registry-panel" aria-label="Central tasks">
+    <h3>Central tasks · No7 authority</h3>
+    <p>ข้อมูลจาก API จริงของ environment นี้ · แสดงสูงสุด 50 รายการ · ไม่ใช่ worker queue</p>
+    <button className="registry-button ghost" disabled={busy} onClick={() => void refresh()}>โหลด task ใหม่</button>
+    {busy && <p role="status">กำลังโหลด task…</p>}
+    {error && <p role="alert" className="registry-error">{error}</p>}
+    {loaded && !rows.length && <p>ยังไม่มี task</p>}
+    <ul>{rows.map(task => <li key={task.id}>
+      <button className="registry-button ghost" disabled={busy} onClick={async () => {
+        setBusy(true); setError('')
+        try { const detail: Task = await request(`${path}/${task.id}`); setSelected(detail); setTitle(detail.title) }
+        catch (e) { setError(e instanceof Error ? e.message : 'network_error') }
+        finally { setBusy(false) }
+      }}>{task.title}</button> · {task.status} · v{task.version}
+    </li>)}</ul>
+    <form className="registry-form" onSubmit={e => { e.preventDefault(); void save() }}>
+      <label htmlFor="task-title">ชื่อ task {selected ? `(แก้ไข v${selected.version})` : '(สร้างใหม่)'}</label>
+      <input id="task-title" className="registry-input" value={title} disabled={busy} onChange={e => setTitle(e.target.value)} required />
+      <button className="registry-button" disabled={busy || !taskTitle(title)}>{selected ? 'บันทึกชื่อ task' : 'สร้าง task'}</button>
+      {selected && <button type="button" className="registry-button ghost" disabled={busy} onClick={() => { setSelected(null); setTitle('') }}>ยกเลิกการแก้ไข</button>}
+    </form>
+  </article>
+}

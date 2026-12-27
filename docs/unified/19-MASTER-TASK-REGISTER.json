@@ -314,15 +314,24 @@
         "Relevant contract, security and integration gates have recorded evidence and independent review where required"
       ],
       "test_method": "See master plan and task-specific acceptance; identify commands before execution",
-      "actual_result": "Not accepted; see referenced checkpoint",
-      "evidence": [],
-      "changed_files": [],
-      "blocker": "Disposable DB, identity and host verification not established",
+      "actual_result": "Batch 046: five M0 synthetic loopback preview subtasks implemented and locally verified; parent acceptance remains blocked. 615 Python passed/7 skipped; 62 dashboard passed; build and Chromium five-viewport flow passed.",
+      "evidence": [
+        "reports/batches/batch-046/summary.md"
+      ],
+      "changed_files": [
+        "tools/preview/server.py",
+        "apps/dashboard/src/Tasks.tsx",
+        "apps/dashboard/src/tasks.ts",
+        "apps/dashboard/src/App.tsx",
+        "apps/api/tests/test_preview.py",
+        "tools/browser-runner/preview-smoke.mjs"
+      ],
+      "blocker": "Independent QA/security, Windows/noVNC live demo, real isolated IdP and PostgreSQL target acceptance remain open; synthetic SQLite browser rehearsal is now available.",
       "deferred_reason": null,
-      "resume_condition": "Resolve blocker and complete dependencies before execution",
+      "resume_condition": "Retain loopback synthetic preview; obtain separate reviews and approved isolated identity/PostgreSQL/live-demo resources before parent acceptance.",
       "retry_count": 0,
       "created_date": "2026-12-25",
-      "updated_date": "2026-12-25",
+      "updated_date": "2026-12-27",
       "completed_date": null,
       "git_commit_reference": null
     },

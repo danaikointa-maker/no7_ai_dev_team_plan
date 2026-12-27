@@ -93,10 +93,17 @@ def test_every_path_the_dashboard_calls_is_proxied() -> None:
         assert prefix in proxied, f"{path} is not proxied by vite (proxied: {sorted(proxied)})"
 
 
-def test_every_dashboard_request_is_a_read() -> None:
-    """The page is a read-only viewer: a write from the dashboard would bypass the operator CLIs."""
+def test_only_central_task_panel_can_write_through_authorized_api() -> None:
+    """M0 permits task metadata writes only; operator/approval panels remain read-only."""
     for path in sources():
         text = path.read_text(encoding="utf-8")
+        if path.name == "Tasks.tsx":
+            assert "'PATCH' : 'POST'" in text
+            assert "version: selected.version" in text
+            assert "bearerHeaders(token)" in text
+            assert "taskPath(project)" in text
+            assert "'DELETE'" not in text
+            continue
         assert "method:" not in text, f"{path.name} sets a request method"
         for verb in ('"POST"', "'POST'", '"PATCH"', "'PATCH'", '"DELETE"', "'DELETE'"):
             assert verb not in text, f"{path.name} would {verb} something"

@@ -2,6 +2,17 @@
 
 Updated 2026-12-27. This file is a checkpoint, not a worker queue or approval system.
 
+## Batch 046 — M0 synthetic functional preview / IMPLEMENTED
+
+Five bounded subtasks under P08-T002 (rehearsal) with P03 task authority reuse:
+isolated loopback instance, task list/detail, create/versioned title update,
+negative/conflict/recovery regression, Playwright/responsive preview delivery.
+615 Python passed / 7 skipped, 62 dashboard passed, TS/Vite build passed;
+Chromium create/detail/update/conflict/network-recovery/refresh/clear passed at
+five viewports. Independent QA/security and live Windows/noVNC pending; parent
+packages remain unaccepted. See `reports/batches/batch-046/summary.md`.
+V5 process published at f51bee6; baseline main b0f6bed verified before batch.
+
 ## V2 reconciliation — PARTIAL (2026-12-27)
 
 Imported V2 proposal documents from branch `docs/video-upgrade-plan-20261227`

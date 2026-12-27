@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 
 import { pageStep } from './paging.ts'
+import Tasks from './Tasks.tsx'
 import {
   bearerHeaders,
   createdDay,
@@ -147,6 +148,7 @@ export default function App() {
   const [registryState, setRegistryState] = useState<RegistryState>('idle')
   const [registryError, setRegistryError] = useState<string | null>(null)
   const [projects, setProjects] = useState<ProjectRow[] | null>(null)
+  const [taskProject, setTaskProject] = useState<string | null>(null)
   const [projectsError, setProjectsError] = useState<string | null>(null)
   const [controlBoardProject, setControlBoardProject] = useState<ProjectRow | null>(null)
   const [controlBoard, setControlBoard] = useState<LocalControlProjectBoard | null>(null)
@@ -465,6 +467,7 @@ export default function App() {
     const next = { token: headers.Authorization.replace(/^Bearer\s+/, '') }
     setTokenDraft('')
     setSession(next)
+    setTaskProject(null)
     // A new identity must not keep a previous token's project-scoped checkpoint rows on screen.
     controlBoardRequest.current += 1
     setControlBoardFilter(EMPTY_CONTROL_BOARD_FILTER)
@@ -482,6 +485,7 @@ export default function App() {
   }, [loadRegistry, tokenDraft])
 
   const clearToken = useCallback(() => {
+    setTaskProject(null)
     controlBoardRequest.current += 1
     setControlBoardFilter(EMPTY_CONTROL_BOARD_FILTER)
     setTokenDraft('')
@@ -816,6 +820,15 @@ export default function App() {
             </>
           )}
         </article>
+
+        {session && projects && <article className="panel registry-panel">
+          <label htmlFor="task-project">Project สำหรับ Central tasks</label>
+          <select id="task-project" className="registry-input" value={taskProject ?? ''} onChange={e => setTaskProject(e.target.value || null)}>
+            <option value="">เลือก project</option>
+            {projects.map(project => <option key={project.id} value={project.id}>{project.name}</option>)}
+          </select>
+          {taskProject && <Tasks key={taskProject} project={taskProject} token={session.token} />}
+        </article>}
 
         {auditTenant && (
           <>

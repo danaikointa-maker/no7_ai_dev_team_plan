@@ -1,0 +1,79 @@
+import assert from 'node:assert/strict'
+import fs from 'node:fs/promises'
+import { chromium } from 'playwright'
+
+// Fixed loopback target only. Credentials never written to artifacts or console.
+const origin = 'http://127.0.0.1:8765'
+const browser = await chromium.launch()
+try {
+  const context = await browser.newContext()
+  const page = await context.newPage()
+  const errors = []
+  page.on('pageerror', error => errors.push(error.message))
+  await page.goto(`${origin}/preview`)
+  const token = await page.getByLabel('Synthetic preview credential').inputValue()
+  await page.getByRole('link', { name: 'เปิด Dashboard' }).click()
+  await page.waitForLoadState('networkidle')
+  await page.getByLabel('Bearer token', { exact: true }).fill(token)
+  await page.getByRole('button', { name: 'ใช้ token นี้', exact: true }).click()
+  await page.getByLabel('Project สำหรับ Central tasks').selectOption('11111111-1111-4111-8111-111111111111')
+  const panel = page.getByRole('article', { name: 'Central tasks' })
+  await panel.getByRole('button', { name: 'โหลด task ใหม่' }).waitFor()
+  await panel.getByText('กำลังโหลด task…').waitFor({ state: 'hidden' })
+  const title = `Browser task ${Date.now()}`
+  await panel.getByLabel(/ชื่อ task/).fill(title)
+  await panel.getByRole('button', { name: 'สร้าง task', exact: true }).click()
+  await panel.getByRole('button', { name: title, exact: true }).click()
+  await panel.getByLabel(/ชื่อ task/).fill(`${title} updated`)
+  await panel.getByRole('button', { name: 'บันทึกชื่อ task', exact: true }).click()
+  await panel.getByRole('button', { name: `${title} updated`, exact: true }).click()
+  const url = `${origin}/api/v1/projects/11111111-1111-4111-8111-111111111111/tasks`
+  const headers = { Authorization: `Bearer ${token}` }
+  const tasks = await (await context.request.get(url, { headers })).json()
+  const task = tasks.find(row => row.title === `${title} updated`)
+  assert(task)
+  assert.equal((await context.request.patch(`${url}/${task.id}`, {
+    headers, data: { title: `${title} external`, version: task.version },
+  })).status(), 200)
+  await panel.getByLabel(/ชื่อ task/).fill(`${title} stale`)
+  await panel.getByRole('button', { name: 'บันทึกชื่อ task', exact: true }).click()
+  await panel.getByRole('alert').getByText(/ข้อมูลเปลี่ยนแล้ว/).waitFor()
+  await panel.getByRole('button', { name: 'โหลด task ใหม่' }).click()
+  await panel.getByRole('button', { name: `${title} external`, exact: true }).waitFor()
+  await page.route('**/tasks?limit=50', route => route.abort())
+  await panel.getByRole('button', { name: 'โหลด task ใหม่' }).click()
+  await panel.getByRole('alert').waitFor()
+  await panel.getByText('กำลังโหลด task…').waitFor({ state: 'hidden' })
+  await page.unroute('**/tasks?limit=50')
+  await panel.getByRole('button', { name: 'โหลด task ใหม่' }).click()
+  await panel.getByRole('button', { name: `${title} external`, exact: true }).waitFor()
+  assert.equal((await context.request.get(url)).status(), 401)
+  assert.equal((await context.request.get(url, { headers: { Authorization: 'Bearer invalid' } })).status(), 401)
+  assert.equal((await context.request.get(url.replace('11111111-1111-4111-8111-111111111111', '99999999-9999-4999-8999-999999999999'), { headers })).status(), 404)
+  assert.equal((await context.request.get(`${origin}/preview`, { headers: { Host: 'evil.invalid' } })).status(), 403)
+  const widths = []
+  for (const [width, height] of [[1920,1080], [1600,900], [1366,768], [768,1024], [390,844]]) {
+    await page.setViewportSize({ width, height })
+    await panel.scrollIntoViewIfNeeded()
+    const box = await panel.boundingBox()
+    widths.push({ width, panelWidth: Math.round(box.width) })
+    assert(box.width <= width, `task panel overflow at ${width}`)
+    await page.screenshot({ path: `/tmp/no7-m0-${width}.png`, fullPage: true })
+  }
+  await page.reload()
+  await page.waitForLoadState('networkidle')
+  assert.equal(await page.getByLabel('Bearer token', { exact: true }).inputValue(), '')
+  await page.getByLabel('Bearer token', { exact: true }).fill(token)
+  await page.getByRole('button', { name: 'ใช้ token นี้', exact: true }).click()
+  await page.getByLabel('Project สำหรับ Central tasks').selectOption('11111111-1111-4111-8111-111111111111')
+  await page.getByRole('button', { name: `${title} external`, exact: true }).waitFor()
+  await page.getByRole('button', { name: 'ล้าง token', exact: true }).click()
+  assert.equal(await page.getByRole('article', { name: 'Central tasks' }).count(), 0)
+  assert.equal(await page.evaluate(() => localStorage.length + sessionStorage.length), 0)
+  assert.deepEqual(errors, [])
+  const result = { result: 'PASS', flow: 'create-detail-update-conflict-refresh-clear', pageErrors: errors, widths }
+  await fs.writeFile('/tmp/no7-m0-browser-result.json', JSON.stringify(result, null, 2))
+  console.log(JSON.stringify(result))
+} finally {
+  await browser.close()
+}

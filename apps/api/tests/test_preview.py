@@ -1,0 +1,51 @@
+import asyncio
+import importlib.util
+from pathlib import Path
+
+from httpx import ASGITransport, AsyncClient
+
+
+def test_preview_requires_test_token_and_persists_canonical_tasks(tmp_path):
+    spec = importlib.util.spec_from_file_location(
+        "preview", Path(__file__).resolve().parents[3] / "tools/preview/server.py"
+    )
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+
+    async def scenario():
+        app = module.create_preview(tmp_path)
+        async with app.router.lifespan_context(app):
+            async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as c:
+                url = f"/api/v1/projects/{module.PROJECT_ID}/tasks"
+                assert (await c.get(url)).status_code == 401
+                headers = {"Authorization": f"Bearer {app.state.token}"}
+                created = await c.post(url, json={"title": " Preview task "}, headers=headers)
+                assert created.status_code == 201
+                task = created.json()
+                target = f"{url}/{task['id']}"
+                changed = await c.patch(
+                    target, json={"title": "Updated", "version": 1}, headers=headers
+                )
+                assert changed.status_code == 200
+                assert (
+                    await c.patch(target, json={"title": "Stale", "version": 1}, headers=headers)
+                ).status_code == 409
+                assert (await c.get(url, headers=headers)).json()[0]["title"] == "Updated"
+                assert (await c.get("/api/v1/status")).json()["environment"] == "synthetic-preview"
+                assert (await c.get("/api/v1/platform/tenants", headers=headers)).status_code == 403
+                assert (
+                    await c.get("/preview", headers={"Host": "evil.invalid"})
+                ).status_code == 403
+                assert (await c.get("/preview")).headers["cache-control"] == "no-store"
+
+        restarted = module.create_preview(tmp_path)
+        assert restarted.state.token != app.state.token
+        async with restarted.router.lifespan_context(restarted):
+            async with AsyncClient(
+                transport=ASGITransport(app=restarted), base_url="http://test"
+            ) as c:
+                assert (await c.get(url, headers=headers)).status_code == 401
+                fresh = {"Authorization": f"Bearer {restarted.state.token}"}
+                assert (await c.get(target, headers=fresh)).json()["title"] == "Updated"
+
+    asyncio.run(scenario())

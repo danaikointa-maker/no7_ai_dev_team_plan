@@ -13,6 +13,27 @@ Canonical plan is `01-MASTER-PLAN.md`; do not restart Phase 0 without reason.
 
 ## Current checkpoint
 
+**Batch 046 / M0 synthetic preview (2026-12-27):** V5 owner process is now
+`24-DEVELOPMENT-EXECUTION-V5.md`, committed/pushed at `f51bee6`. Five functional
+subtasks implemented and locally verified; independent QA/security and Windows/
+noVNC remain pending, so no parent phase is DONE. See
+`reports/batches/batch-046/summary.md`. Preview is loopback-only
+`http://127.0.0.1:8765/preview`, PID recorded in `/tmp/no7-m0-preview.pid` (85930
+at handoff), private synthetic SQLite `/tmp/no7-m0-preview-3fil0l_u/preview.sqlite`.
+No production data/IdP/services touched. Verify process/URL again on resume.
+Runtime token is retrieved only on `/preview`, rotates on restart, lives only in
+dashboard memory. Browser reload clears it; DB rows persist in this instance.
+Do not publish or expose this rehearsal externally. No agent continues work.
+
+**Baseline integration correction:** GitHub main was verified at `b0f6bed` before
+this batch; main CI 52137105401 success was recorded in the previous handoff
+(not re-queried here). Older CI/main-pending prose below is historical, not current.
+Full local suite now: 615 passed, 7 skipped; dashboard 62 tests passed; TS/Vite
+build and Playwright flow passed, with five viewport screenshots. PostgreSQL,
+Redis and native lifecycle skips are not acceptance. Next: independent review,
+approved PostgreSQL task concurrency, then isolated BFF/IdP contracts before
+shared-login/Kanbo flow. No new deployment or main merge is implied.
+
 **Migration syntax follow-up:** reserved identifier `column` is now quoted in
 the model and revision `20261202_07` CHECK SQL. Revision ID, constraint name and
 allowed values are unchanged. Existing compilation regression was strengthened,
