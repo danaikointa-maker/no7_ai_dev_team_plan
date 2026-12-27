@@ -1,244 +1,274 @@
-# แผนอัปเกรด No7 AI Officer Studio จากวิดีโอแนบ
+# No7 AI Officer Studio — แผนอัปเกรดฉบับทบทวน v2
 
-วันที่ 27 ธันวาคม 2026 — สถานะ PROPOSED / ยังไม่ติดตั้งหรือทดสอบบน VM100
+วันที่ทบทวน 27 ธันวาคม 2026 · สถานะ PROPOSED · ขอบเขตรอบนี้: เอกสาร ไม่ใช่ runtime acceptance
 
-> หมายเหตุสำหรับฉบับ GitHub: อ่าน AGENTS.md ปัจจุบันแล้ว เจ้าของยืนยัน resource/07-kanbo และ resource/134-lamplark เป็น canonical และอนุญาต inspection/modification/build/deployment สำหรับโปรเจค แต่ไม่อนุญาต redistribution และยังต้องผ่าน target-specific deployment gates ข้อค้างเรื่องสิทธิ์ใน audit เก่าเป็นประวัติ ไม่ใช้ถามอนุญาตซ้ำสำหรับ scope ที่อนุญาตแล้ว แผนนี้ไม่อนุญาตเผยแพร่ template source/assets และไม่ใช่ผลทดสอบ runtime
+ใช้ประกอบ [แผนหลัก](01-MASTER-PLAN.md) และ [คำสั่ง VS Code](No7-AI-VSCode-Upgrade-Prompt-TH.md) ไม่สร้างแผนหลัก task engine หรือ registry คู่ขนาน เอกสาร v2 แทนเนื้อหาข้อเสนอ v1 ในสองไฟล์นี้เท่านั้น ประวัติอยู่ใน Git ไม่เปลี่ยนผลตรวจและสถานะของ backlog เดิมโดยปริยาย
 
-เอกสารหลัก: [canonical master plan](01-MASTER-PLAN.md) · คำสั่งเริ่มงาน: [VS Code upgrade prompt](No7-AI-VSCode-Upgrade-Prompt-TH.md)
+## 1. ขอบเขตและหลักฐานที่ใช้
 
-## 1. ขอบเขตหลักฐานและคำตัดสิน
+อ่านข้อเสนอ v1 ทั้งสองไฟล์จาก PR #158 ที่ head `fd084664e07e7532bd7ad4c64d5e1dd1827f4d86` เทียบ main ที่ PR อ้าง `d2dd490dbf0137b5fea1ad3eb63549a02b5dd857` พร้อม AGENTS, README, canonical plan, audit, architecture, authority decision, worker proposal, integration seams, acceptance matrix, tracker/resume, backlog, roadmap 29 งาน และ source/manifests/CI ที่ระบุท้ายเอกสาร เป็น scoped read ไม่ใช่ source audit ทั้ง repository หรือการเข้า VM100
 
-ได้รับวิดีโอ 6 ไฟล์ ไม่ใช่ 5 ไฟล์ รวมประมาณ 7 นาที 27 วินาที ตรวจภาพตัวอย่างกระจายตลอดทุกไฟล์และเจาะช่วงข้อความสำคัญ เครื่องมือรายงานว่ามีเสียง แต่โมเดลในรอบนี้ฟังเสียงที่ส่งกลับมาไม่ได้ จึงวิเคราะห์จากภาพและข้อความบนจอ ไม่อ้างว่าถอดเสียงครบทุกคำหรือเห็นทุกเฟรม
+วิดีโอแนบเดิมมี 6 ไฟล์ รวมประมาณ 7 นาที 27 วินาที การวิเคราะห์รอบก่อนใช้ภาพตัวอย่างกระจายตลอดคลิปและข้อความบนจอ ไม่ได้ฟังเสียงหรือถอดทุกคำ รอบ v2 ใช้ข้อค้นพบนั้นประกอบ ไม่อ้างว่าดูหรือฟังคลิปใหม่ทั้งชุด
 
-อ่านเอกสารปัจจุบันจาก GitHub: README.md, docs/unified/01-MASTER-PLAN.md, 00-SYSTEM-AUDIT.md และบางส่วนต้นของ 14-PROGRESS-TRACKER.md รวมทั้งเอกสารเดิมที่บันทึกไว้ 01_MASTER_BLUEPRINT.md และ operations(1).md ไม่ได้ตรวจ source ทั้ง repository หรือเข้า VM100 ในรอบนี้
+| ไฟล์ | ช่วงภาพอ้างอิงโดยประมาณ | แนวคิดที่คงไว้ | การปรับใช้ |
+| --- | --- | --- | --- |
+| 1000035622.mp4 | 10–25, 33–50, 66–75 วินาที | สั่งงาน→ค้นความจำ→วางแผน→ลงมือ→ตรวจ→อนุมัติ | controller บังคับ policy และ tests; agent เห็นพ้องไม่ใช่ผลทดสอบ |
+| 1000035623.mp4 | 16–25, 33–58, 64–91 วินาที | hook/MCP, queue, ย่อ, PostgreSQL/vector, ข้ามเครื่อง | memory API ที่มี scope/provenance; reuse queue เดิม; client ต้องมี adapter ที่ทดสอบ |
+| 1000035625.mp4 | 25–42, 48–61 วินาที | SSH key และทดสอบ session ใหม่ | ใช้ Remote SSH ที่มีอยู่ ตรวจ effective config/recovery ก่อนเปลี่ยน ไม่ทับ key |
+| 1000035626.mp4 | 8–33, 41–50 วินาที | แยกบริการ packaging และตรวจ published port | เป้าหมายยัง native Ubuntu; Docker ไม่ใช่ requirement และ UFW deny อย่างเดียวไม่พิสูจน์ว่า port ปิด |
+| 1000035627.mp4 | 16–33, 41–50 วินาที | restic/backup และลอง restore | consistency ของ DB/artifacts, restore ปลายทางใหม่ และทดสอบแอปที่กู้ |
+| 1000035628.mp4 | 8–25, 33–50 วินาที | private connection ผ่าน Tailscale | จัดสิทธิ์รายเครื่อง/บริการ, HTTPS และ revoke; ไม่ปิด key expiry ทุกเครื่องอัตโนมัติ |
 
-ข้อเสนอหลัก: ต่อยอด No7 เป็นแกนกลางเดิม เพิ่ม memory gateway, provider adapters และ worker runtime ทีละส่วน ห้ามสร้าง orchestrator หรือฐานงานอีกชุดเพื่อเลียนแบบคลิป เป้าหมายแรกคือวงจรงานจริงขนาดเล็กที่ทดสอบได้ ก่อนเพิ่มจำนวน agent
+ตัวเลขข้อความ/บันทึก ความเร็วและผลสาธิตในคลิปไม่ใช่ benchmark ของ No7 และไม่รับรองความสามารถของ Claude-mem, client หรือ provider รุ่นที่ติดตั้งจริง
 
-เอกสารนี้เป็นข้อเสนอประกอบ canonical master plan เดิม ไม่ประกาศแทนที่แผนหลัก ไม่ทำให้ backlog เดิมกลายเป็นงานยกเลิก และไม่ถือว่างานในคลิปติดตั้งอยู่แล้ว
+## 2. ผลทบทวน: คงไว้ ปรับ ตัด และเพิ่ม
 
-## 2. วิเคราะห์แต่ละคลิปและการประยุกต์
+| ประเด็น v1/คำตอบก่อนหน้า | การแก้ใน v2 | เหตุผล |
+| --- | --- | --- |
+| No7 core + Kanbo + Lamplark, native VM100, ไม่มี fake live | คงไว้ | ตรงเป้าหมายเดิม |
+| ใช้ U01–U30 ใกล้กับ U1–U17 เดิม | เปลี่ยนเป็น UPG-01 ถึง UPG-30; เก็บเลข alias เดิม | ป้องกันนับงาน metadata เดิมเป็น runtime ใหม่ |
+| 30 งานถูกตีความเป็นงานเพิ่มทั้งหมด | เปลี่ยนเป็น 30 work packages ที่ต้อง map/deduplicate | ไม่บวกกับ 24 งานค้างของ roadmap เดิม |
+| “อีก 15 งาน/3 รอบถึงทดสอบได้” | ตัดการรับประกัน ใช้ milestones และ acceptance gates | task ใหญ่เล็กไม่เท่ากัน หลายรายการมีของเดิมและยังไม่ผ่าน target |
+| รอบ 1→6 และ router อยู่หลัง pilot | ใช้ dependency ราย task; basic provider/data policy มาก่อน pilot | ไม่ให้เริ่มส่ง cloud ก่อนมี policy หรือรอ 3D ก่อนทดสอบ |
+| tool retry 2 ครั้ง | ตัด default นี้; pilot execution retry = 0 จนมี policy อนุมัติ | ไม่ขยายเพดาน U5/U8 เดิมหรือรัน side effects ซ้ำ |
+| ปฏิเสธเพียงผลจาก worker ที่ lease หมด | เพิ่ม fencing ทุก protected side effect หรือ isolated attempt ที่ promote ไม่ได้ | lease หมดไม่พิสูจน์ว่า process หยุด |
+| audit เก่าระบุสิทธิ์ templates ค้าง | อ้างสิทธิ์ที่ AGENTS/tracker ยืนยันล่าสุด พร้อมข้อจำกัด redistribution | ไม่ถามอนุญาตเดิมซ้ำ ไม่เผยแพร่ source/assets |
+| PostgreSQL/Redis/Valkey/vector เป็นชุดติดตั้งใหม่ | reuse ก่อน; pgvector และ queue ใหม่ต้องมีหลักฐานจำเป็น | ลด RAM ความซับซ้อน และ dependency เพิ่ม |
+| shared session และ auth client ไม่ชัด | เพิ่ม identity mapping, role, CSRF/origin, token expiry/revocation | VPN/Tunnel และ gateway ไม่ใช่ login ของแอป |
+| ข้ามเครื่องแต่ offline side effects ไม่ชัด | เพิ่ม claim/fence, bounded spool, conflict policy และ verified stop | ป้องกัน retry หลัง network split และงานทับกัน |
+| เอกสารระบุว่ายังไม่ push ทั้งที่มี PR แล้ว | แยกประวัติ v1, การส่งเอกสาร GitHub และ runtime tests | ไม่ใช้สถานะเอกสารแทน deployment |
+| instruction ให้เพิ่ม contracts ต่อเนื่องขณะ blocked | ให้ทำเฉพาะ gap ที่มีผลต่อ milestone และไม่ซ้ำ | ไม่สร้าง blocked-only validators เพิ่มเพื่อแทนงานที่ใช้จริง |
+| URL/browser/Windows ไม่ระบุขอบเขต | เพิ่ม private forwarding, loopback และตรวจจากเครื่องผู้ใช้ | localhost ของ VM ไม่ใช่ localhost ของ Windows |
+| monitoring/installer/skills ยังไม่เป็นงานชัด | รวมใน UPG-21/27/29/30 พร้อมเกณฑ์ก่อน release | ครบเป้าหมายการใช้งานและนำไปติดตั้งเครื่องอื่น |
 
-| ไฟล์ | ช่วงอ้างอิงโดยประมาณ | สิ่งที่เห็น | นำมาใช้กับ No7 | สิ่งที่ต้องเสริม |
-| --- | --- | --- | --- | --- |
-| 1000035622.mp4 — 84.10 วินาที | 10–25, 33–50, 66–75 วินาที | สั่งงาน ค้นความจำ วางแผน Claude/Codex ลงมือ ตรวจ ขออนุมัติ | workflow ที่จำบริบทเดิมและ reviewer ต่างผู้ให้บริการ | การเห็นพ้องไม่ใช่หลักฐานผ่าน ต้องมี tests, revision และขอบเขตสิทธิ์ |
-| 1000035623.mp4 — 96.92 วินาที | 16–25, 33–58, 64–91 วินาที | hook/MCP ส่งบันทึกผ่าน Tunnel, Valkey queue, AI ย่อ, PostgreSQL/pgvector, ค้นข้ามภาษาและข้ามเครื่อง | memory service กลางบนเครื่องที่ยืนยันว่าเป็น VM100 และ adapter ต่อ client | ตัด secret ก่อนส่ง เก็บต้นฉบับที่อนุญาตพร้อมที่มา แยกโครงการ บันทึกเวอร์ชัน embeddings |
-| 1000035625.mp4 — 73.00 วินาที | 25–42, 48–61 วินาที | SSH key, public/private key, ปิด password หลังทดสอบ | ช่องทาง Remote SSH ของ VS Code ผ่านเครือข่ายที่จำกัดสิทธิ์ | ตรวจ effective config, ทดสอบ session ใหม่, มี console recovery และไม่ทับ key เก่า |
-| 1000035626.mp4 — 67.80 วินาที | 8–33, 41–50 วินาที | Compose, PDF app, port publishing และ UFW | การแยกบริการและ packaging ที่ทำซ้ำได้ | No7 เลือก native อยู่แล้ว จึงไม่ย้ายทั้งระบบเข้า Docker; แยก test sandbox ตามความจำเป็น |
-| 1000035627.mp4 — 62.02 วินาที | 16–33, 41–50 วินาที | restic, incremental backup, restore ทดลอง และ 3-2-1 | backup พร้อม restore drill ก่อนเปลี่ยน DB/บริการ | สำรอง DB ให้สอดคล้องกัน ตรวจ checksum และเปิดระบบที่กู้ได้จริง จำนวนไฟล์เท่ากันอย่างเดียวไม่พอ |
-| 1000035628.mp4 — 63.21 วินาที | 8–25, 33–50 วินาที | Tailscale เชื่อมเครื่อง/มือถือ และ Serve | เส้นทาง private สำหรับ SSH, agent และผู้ดูแล | ACL/grants แยกเครื่อง HTTPS และสิทธิ์ No7 อีกชั้น ทดสอบ revoke; ไม่ปิด expiry ทุกเครื่องอัตโนมัติ |
+## 3. สิ่งที่มีจริง สิ่งที่ยังขาด และลำดับอำนาจเอกสาร
 
-จำนวนข้อความ จำนวนบันทึก ระยะเวลาติดตั้ง และความสำเร็จที่ผู้ทำคลิปแสดงเป็นข้อมูลสาธิตของผู้ทำ ไม่ใช่ benchmark ของ No7 และไม่ได้พิสูจน์ว่า Claude-mem หรือเครื่องมืออื่นรองรับ client ทุกตัวโดยไม่ต้องเขียน adapter
+ลำดับใช้งาน: คำสั่งผู้ใช้ที่เกี่ยวข้องและ authorization ที่บันทึก → AGENTS ที่ครอบคลุมไฟล์ → canonical plan/accepted decisions → task registry/evidence → ข้อเสนอ v2 นี้ → historical notes หากขัดกันให้บันทึกข้อขัดแย้งและแก้เฉพาะจุด ไม่แปลงข้อเสนอเป็น accepted decision เอง
 
-## 3. สิ่งที่พบในแผนและสถานะโครงการ
+| พื้นที่ | หลักฐานที่อ่าน | สถานะที่อนุมานได้ในรอบนี้ |
+| --- | --- | --- |
+| Core | main.py มี project/control/advisory routes และรายงาน agent_execution disabled | foundation มี source; ยังไม่ใช่ worker runtime |
+| Local AI | local_advisory.py ตรวจ scope/opt-in/audit, local_ollama_adapter.py ปัก qwen3.5:4b และ loopback | advice เท่านั้น; ไม่เปลี่ยนเป็น 9B หรือ execution อัตโนมัติ; lock ยังระดับ process |
+| UI | React/Vite dashboard; manifest ใช้ dev/preview bind 0.0.0.0 | ต้อง override bind เป็น loopback ก่อน staging/forward ไม่แก้ไฟล์สคริปต์เงียบ ๆ |
+| Toolchain | pyproject ต้องการ Python >=3.11; CI ใช้ Python 3.11 และ Node 22 | revalidate target; ไม่บังคับ Python 3.13 จาก Windows ส่วนตัว |
+| CI | workflow กำหนด Postgres 16/Redis, backend suite, smoke, dashboard tests/build | มี workflow source ไม่ได้แปลว่ารอบนี้รันผ่าน |
+| Kanbo | seam inventory พบ own session, projects/tasks writes | ต้อง map identity และ single writer; ห้าม redirect/delete storage ก่อนตัดสินใจ |
+| Lamplark | world/runtime เป็น scripted simulation, browser storage, autoplay; basePath ยังไม่พิสูจน์ | คง demo label; ไม่ใช้เป็น worker telemetry |
+| Host | audit 24 ธ.ค. พบ ai-server, Ollama/Redis/cloudflared และ listener 6380 ไม่รู้ owner | ไม่พิสูจน์ VM100/ingress ปัจจุบัน; 6380 อาจชน staging scaffold ต้องตรวจใหม่ |
+| Target gates | integration matrix/worker proposal | browser/IdP/DB concurrency/worker/restore target ยังไม่มีผลยืนยันจากรอบนี้ |
 
-README ปัจจุบันระบุว่ามี registry, RBAC/OIDC แบบ fail-closed, audit, metadata/control contracts และ local advisory แต่ยังไม่มี worker/orchestration runtime และยังไม่ยืนยัน browser login, native Windows gateway, Cloudflare Access หรือ deployment จริง ข้อความนี้เป็นคำประกาศใน repository ไม่ใช่ผลทดสอบใหม่ของรอบนี้
+สิทธิ์ templates: เจ้าของยืนยัน resource/07-kanbo และ resource/134-lamplark เป็น canonical อนุญาต inspect/modify/build/project deployment แล้ว; ไม่อนุญาต redistribution ต้องรักษา license obligations และ actual target deployment gates ห้ามรัน worker scripts ตาม AGENTS ปัจจุบันจนมีคำสั่งที่ครอบคลุมแก้ข้อจำกัดนั้น การปรับเอกสารนี้ไม่อนุญาตเริ่มบริการ ติดตั้ง privileged dependencies หรือ migrate ฐานจริง
 
-Audit วันที่ 24 ธันวาคม 2026 พบ host ชื่อ ai-server มี Ollama, Redis, cloudflared และโมเดล 4B/9B ในขอบเขตที่ตรวจ แต่ยังไม่ยืนยันว่า host นั้นคือ VM100 รวมถึงไม่ทราบเจ้าของ listener 6380 และปลายทาง Tunnel จึงต้องตรวจใหม่ก่อนแตะบริการ
+Task authority: เป้าหมายยัง No7 core ตาม canonical plan แต่ gateway contract เดิมให้ Kanbo own command/project/approval และแยก /api ของ Kanbo จาก /api/v1 ของ No7 ต้องใช้ authority decision เดิมเพื่อเลือก field ownership, ID mapping, compatibility และ cutover ก่อนเขียนร่วม ไม่ใช้ PR นี้เปลี่ยนเส้นทางหรืออ้างว่า conflict ถูกปิดแล้ว
 
-Canonical plan เลือก native Ubuntu, No7 เป็น authoritative core, Kanbo เป็น management view และ Lamplark เป็น 3D view เก็บแนวทางนี้ไว้ เอกสารเก่าเสนอ PostgreSQL, Redis Streams, memory provenance, bounded routing และ isolated worktrees อยู่แล้ว จึงต้องใช้รายการเดิมและทำ gap mapping แทนเปิดงานซ้ำ
+## 4. ข้อกำหนดจากผู้ใช้และเกณฑ์ตรวจรับ
 
-ประวัติ test ที่บันทึกไว้ไม่ถือเป็น PASS ของ revision ปัจจุบันหรือ VM100 ต้องรันใหม่ใน target ที่เกี่ยวข้อง แผน Phase 0 ยังมีข้อค้างตามเอกสาร ไม่ควรบังคับปิดด้วยเปอร์เซ็นต์ประมาณ
+| Requirement | สิ่งที่ต้องเกิดจริง | Work packages / milestone |
+| --- | --- | --- |
+| REQ-01 คุยต่อเนื่องข้ามแชท/เครื่อง | handoff มี revision, blocker, next action; resume ไม่ทำซ้ำหรือผิด project | UPG-16 ถึง UPG-20 / M2 |
+| REQ-02 หลาย agent หลายค่าย | implementer/reviewer ส่งงานตาม thread เดียวผ่าน controller ด้วยสิทธิ์ต่างกัน | UPG-13/14/21/23 / M1→M2 |
+| REQ-03 เร็วและประหยัด | เทียบ quality/latency/cost บน workload เดียวกัน จำกัด concurrency/context | UPG-05/21/27 |
+| REQ-04 แม่นและตรวจได้ | actual tests/review ผูก exact revision; ขัดแย้งแล้วหยุดเป็นประเด็น | UPG-12/14/15/28 |
+| REQ-05 ไม่ทำงานเดิมพัง | baseline, single writer, feature flags, isolated staging, tested recovery | UPG-01 ถึง UPG-12 และ UPG-29 |
+| REQ-06 รื้อเฉพาะจำเป็น | impact/alternatives/compatibility/data mapping ก่อนเปลี่ยน component | UPG-02/05/08/24/25 |
+| REQ-07 browser จริงและ URL | action/assertion จาก VS Code หรือ Windows พร้อม URL ที่เข้าถึงได้จริง | UPG-04/10/15/24/25/26 |
+| REQ-08 รายงานทุกงานและทำต่อ | task/goal/result/tests/blocker/remaining/next; สูงสุด 5 งานต่อรอบตามสิทธิ์เดิม | companion prompt และข้อ 12 |
+| REQ-09 ไม่บอกเสร็จหากไม่ทดสอบ | required NOT_RUN/BLOCKED ปิด gate ไม่ได้ | evidence rules ทุก milestone |
+| REQ-10 อัปเดต GitHub และแผนเดียว | แก้สองไฟล์นี้พร้อมลิงก์ในแผนหลัก ใช้ PR เดิมเมื่อยังเปิด | UPG-02/30; ไม่ merge/deploy โดยปริยาย |
+| REQ-11 ติดตั้งนำไปใช้เครื่องอื่น | versioned package/preflight/upgrade/rollback และ clean-machine test | UPG-29/30 หลัง runtime ผ่าน |
 
-## 4. สถาปัตยกรรมเป้าหมาย
+## 5. Milestones: เริ่มทดสอบเมื่อพร้อม ไม่รอทั้งระบบ
+
+| Milestone | ขอบเขตทดสอบ | Gates ที่ต้องผ่าน | ยังไม่อ้างว่าได้ |
+| --- | --- | --- | --- |
+| M0 — smoke/หน้าเว็บพื้นฐาน | API health, existing dashboard แบบ read-only, fail-closed, private URL | UPG-01/03/04/10 เฉพาะ scope ที่อนุญาต และ dependencies ที่เกี่ยวข้อง | ไม่ใช่ agent หรือ shared login ทั้งสาม view |
+| M1 — pilot agent วงจรแรก | login→create task→implement→review→test→refresh; cancel/failure paths ใน repo สังเคราะห์ | acceptance ที่เกี่ยวข้องของ UPG-01 ถึง UPG-15 | ไม่ใช่หลายค่ายครบ ความจำกลางครบ หรือ Kanbo/Lamplark รวมพร้อมใช้ |
+| M2 — หลายค่ายและข้ามเครื่อง | สอง provider ที่ policy อนุญาต, memory/provenance, Windows↔Ubuntu handoff, bounded conversation | M1 + UPG-16 ถึง UPG-23 และ negative cases ของ UPG-28 ที่เกี่ยวข้อง | ไม่ใช่ public/production หรือการรับรอง security สมบูรณ์ |
+| M3 — integrated/private canary | Kanbo + Lamplark ใช้ authority จริง, replay/reconnect, rollback | M2 + UPG-24/25/27/28/29 ที่เกี่ยวข้อง | ไม่เปิด public เพียงเพราะ LAN ผ่าน |
+| M4 — release readiness | ingress ที่อนุมัติ, restore/rollback, performance, operator/installer acceptance | gates ทั้งหมดที่ใช้กับ release รวม UPG-26/30 และ owner decision | ไม่ deploy production จากคำอนุมัติเอกสาร |
+
+M1 ใช้ operator dashboard เดิมแบบ private/loopback ชั่วคราวได้ ถ้า task panel ที่เพิ่มใช้ No7 authority เดียวและผ่าน auth/persistence ห้ามสร้าง task engine/UI framework ใหม่หรือเพิ่ม public route ที่สี่ ส่วน product shell Kanbo และ office อยู่ M3 ตามความพร้อม integration จริง
+
+ความจำขั้นต่ำก่อน M2 ใช้ approved requirements + bounded handoff/checkpoint ที่ตรวจที่มาได้ ไม่ต้องรอ vector search ก่อน pilot เกณฑ์ M1 ต้องมี review จริง หากเป็น human review ให้ระบุ human review; หากเป็น session เดียวให้ระบุ self-review และห้ามอ้าง independent-agent/multi-provider acceptance ผู้ให้บริการต่างค่ายทดสอบที่ M2 เท่านั้นเมื่อ policy/credentials/งบพร้อม
+
+จำนวน 15 รายการเป็นขอบเขต packages สำหรับ M1 ไม่ใช่ 15 งานใหม่ที่ต้องเขียน ไม่รับประกัน 3 sessions/วัน/เวลา เมื่อแยก implementation tasks และเทียบของเดิมแล้วจึงรายงานจำนวนคงเหลือที่ deduplicate จริง
+
+## 6. สถาปัตยกรรมและ compatibility
 
 ```mermaid
 flowchart TD
-    U["VS Code / Web / Mobile"] --> G["No7 API: identity and project policy"]
-    G --> O["Existing No7 coordinator"]
-    O --> M["Memory gateway"]
-    O --> R["Provider and tool adapters"]
-    O --> Q["Durable task dispatch"]
-    M --> D["PostgreSQL and approved artifacts"]
-    R --> L["Local and permitted cloud models"]
-    Q --> W["Isolated Windows / Ubuntu workers"]
-    W --> E["Test and browser evidence"]
+    C["VS Code / Windows / Web"] --> A["No7 identity and policy"]
+    A --> O["Existing coordinator boundary"]
+    O --> M["Scoped memory gateway"]
+    O --> P["Permitted provider adapters"]
+    O --> Q["Durable admission and dispatch"]
+    M --> D["Existing approved data store"]
+    Q --> W["Isolated worker attempts"]
+    W --> E["Evidence and review gate"]
     E --> O
-    O --> V["Kanbo / Lamplark projections"]
+    O --> V["Authorized UI projections"]
 ```
 
-ชื่อกล่องเป็นหน้าที่เป้าหมาย ไม่จำเป็นต้องแยก microservice ทุกกล่อง เริ่ม modular services ใน runtime เดิมเท่าที่รองรับ เพื่อลด RAM และภาระดูแล
+กล่องเป็นหน้าที่เป้าหมาย ไม่ใช่การอ้างว่ามี coordinator ที่รันแล้วหรือคำสั่งเพิ่ม microservices ทุกกล่อง Reuse project registry/RBAC/audit/metadata และกำหนด translation/version boundary ก่อนใช้ U14/control events เป็น input ของ runtime ห้ามเปลี่ยน record blocked-only หรือ schema เดิมให้อนุญาต execution เงียบ ๆ
 
-| ส่วน | แนวทาง |
-| --- | --- |
-| Core/task authority | ใช้ No7 เดิมเพียงชุดเดียว แผนนี้ไม่เพิ่ม task engine |
-| Kanbo | อ่าน/แก้งานผ่าน No7 API ตามสิทธิ์ หากยังมีฐานงานเดิมต้อง map ID และกำหนด cutover ก่อน ห้ามให้ทั้งสองเป็นเจ้าของข้อมูลเดียวกัน |
-| Lamplark | แสดงสถานะจาก events จริง; ใช้ป้าย stale/offline/demo และไม่ถือ animation เป็นการทำงาน |
-| PostgreSQL | ใช้ฐานหรือ schema ใหม่ที่แยกและทดสอบก่อน reuse ของจริง; เป็นแหล่งความจริงของงานและ memory ที่รับรองแล้ว |
-| Queue | ตรวจ Redis เดิมก่อน ไม่เพิ่ม Valkey เพียงเพราะในคลิปมี ใช้ transactional outbox ส่ง dispatch อย่างทนต่อ restart |
-| Search | ค้นชื่อไฟล์/error/ID แบบคำตรงก่อน แล้ววัดประโยชน์ของ multilingual embeddings/pgvector |
-| Native deployment | systemd และบัญชีบริการที่จำกัดสิทธิ์ตาม stack ปัจจุบัน; worker sandbox แยกต่างหาก |
-| ข้ามเครื่อง | Windows/โน้ตบุ๊กเป็น client/worker ที่ลงทะเบียน; VM100 เป็นศูนย์กลางหลังยืนยันตัวตนเครื่อง |
+Native Ubuntu VM100 เป็น target; Windows เป็น VS Code/client/worker ที่จำเป็นตาม scope ไม่เป็น dependency ของ production UI ใช้ PostgreSQL runtime ตาม manifest ไม่ใช้ SQLite tests รับรอง concurrency ของ production ตรวจ Redis เดิมก่อนเลือก queue ไม่เพิ่ม Valkey ทั้งชุดเพราะคลิป และ pgvector เป็น optional experiment หลัง benchmark
 
-## 5. ความจำกลางที่เชื่อถือได้
+คง namespace contract เดิมจนมี accepted change: /api/v1 เป็น No7, /api อื่นเป็น Kanbo, /office สำหรับ Lamplark, /ws ปฏิเสธจน implementation/auth/origin/evidence พร้อม การใช้ HTTP snapshot/replay หรือ bounded polling ที่อนุมัติช่วย pilot ได้ ไม่ต้องเปิด WebSocket ก่อนจำเป็น ต้องแสดง freshness และ label จริง
 
-แยก 4 ประเภท: ข้อกำหนดที่ผู้ใช้ยืนยัน, ข้อเท็จจริงจาก repo/เครื่อง, บันทึกการตัดสินใจ และ observation/summary จาก agent ห้ามเลื่อน summary ของ AI เป็นคำสั่งผู้ใช้โดยอัตโนมัติ
+พิจารณารื้อเฉพาะขอบเขตที่มี failing acceptance/authority conflict: Kanbo writers, Lamplark simulation→real projection, process-local limiter→distributed control หรือ memory ที่ไม่มี provenance จัด impact, alternatives, files/data affected, compatibility, tests และ rollback ก่อนลงมือ ไม่เปลี่ยนชื่อทั้ง repo/toolchain/stack โดยไม่มีเหตุผลจากงาน
 
-ขั้นตอน: รับ event ที่อนุญาต → ตรวจขนาด/สิทธิ์/secret → append event + outbox → ย่อแบบ asynchronous → เก็บที่มาและเวอร์ชัน → index → ค้นโดย scope → คืนข้อความพร้อม source/revision/status
+## 7. Memory และการสนทนาข้ามเครื่อง
 
-ข้อมูลขั้นต่ำ: tenant_id, project_id, repository, task_id, run_id, session_id, device_id, agent_id, provider, source_ref, source_revision, observed_at, sensitivity, trust_level, supersedes, expiry, content_hash และ embedding_model/version/dimension เมื่อมี vector ข้อกำหนดเหล่านี้ต้อง map กับ schema เดิมก่อนเพิ่ม column
+แยก approved requirement, observed fact, accepted decision และ untrusted agent observation/summary; สรุป AI ไม่กลายเป็นคำสั่งผู้ใช้ เก็บ provenance กลับไปยัง source/revision ได้ และจัดการ superseded/conflicting facts โดยไม่เขียนทับประวัติที่ต้องเก็บ
 
-- ไม่ส่ง raw terminal, .env, SSH keys, tokens, ข้อมูลผู้ใช้ หรือ source ทั้ง repo เข้า cloud โดยปริยาย บันทึกเฉพาะ event/เนื้อหาที่ policy อนุญาตและตัด secret แล้ว; detector ไม่รับประกันจับได้ทั้งหมด
-- ดึงเฉพาะ project ที่มีสิทธิ์พร้อม branch/revision ล่าสุด Cache key ต้องรวม tenant, project, permission version, model และ revision
-- ค้นด้วยคำตรงและ semantic แล้วรวมอันดับและคัด context ตาม budget; ภาษาไทยต้องมีชุดทดสอบจริง ไม่ถือว่า PostgreSQL full-text รองรับการตัดคำไทยดีพอโดยไม่วัด
-- ผลจาก memory เป็นข้อมูลอ้างอิงที่ไม่เชื่อถือสำหรับคำสั่งเครื่องมือ ปฏิเสธข้อความชักจูงให้เปิด secret/เปลี่ยนสิทธิ์
-- สรุปเริ่มที่ token budget ที่วัดได้ เช่น 500–1,000 tokens ปรับตามประเภทงาน ไม่ยึด 1,500 ตัวอักษรเป็นสูตรตายตัว; คงข้อจำกัด error และ next action
-- หาก server ขาดการเชื่อมต่อ: อ่าน cache ที่มี scope และบอกอายุ, เก็บ event ใน local spool ที่มีขนาดจำกัดและปกป้องข้อมูล, หยุดการเปลี่ยนแปลงที่ต้องขอ lease/approval ใหม่
-- เปลี่ยนเครื่อง/แชทด้วย handoff package: task, exact revision, worktree owner, changes, tests, blockers, next step; ตรวจสถานะจริงก่อน resume
-- ลบ/หมดอายุต้องครอบคลุม summaries, vectors, cache และนโยบาย backup retention ด้วย ห้ามลบหลักฐานที่มีข้อกำหนดเก็บไว้โดยไม่ผ่าน policy
+Pipeline เป้าหมาย: permitted event→scope/size/sensitivity validation→durable event/outbox→async summary/index→scoped retrieval→bounded context พร้อม source/freshness ทุกขั้น fail ตาม policy; ห้ามให้ logging/summary failure ทำ event หาย การ queue retry ของ summary ไม่เท่ากับ worker execution retry
 
-## 6. หลาย agent หลายผู้ให้บริการ
+Metadata ที่ต้อง map กับ schema เดิม: tenant/project/task/run/session/device/agent/provider, source_ref/revision, observed/recorded time, trust/sensitivity, supersedes/expiry, content hash และ embedding model/version/dimension ไม่มีการเพิ่มทุก column อัตโนมัติ
 
-แยกบทบาทออกจากยี่ห้อโมเดล: Planner, Implementer, Reviewer, QA/browser และ Integrator ไม่จำเป็นต้องเปิดห้าโมเดลพร้อมกัน เริ่ม implementer หนึ่งตัวและ reviewer หนึ่งตัวแบบสลับทำงาน
+- ค้นชื่อไฟล์/error/ID ด้วย exact/keyword และวัดไทย/อังกฤษก่อน semantic; ห้าม hardcode 1,024 dimensions จากคลิป Embeddings เปลี่ยนรุ่นต้อง reindex แยกและสลับกลับได้ ไม่เปรียบเทียบต่าง model spaces
+- Cache ต้องรวม scope/permission version/revision/model และ invalidate เมื่อ revoke/ลบ/เปลี่ยน policy; authorization ต้องกรองใน query ไม่ดึงข้าม tenant มาให้ model กรองเอง
+- เก็บเฉพาะเนื้อหาที่ policy อนุญาต ไม่ mirror .env, keys, terminal ทั้งหมด, customer data หรือ template source; redaction heuristic ไม่รับรองจับได้หมด Context budget รวม summary, source excerpts และ tool output
+- Promotion จาก project ไป global ต้อง review และตัดข้อมูลเฉพาะโครงการ ก่อนส่ง cloud ตรวจ destination/data policy ใหม่ทุกครั้ง รวม embedding/reranking/summary calls ด้วย
+- เริ่ม summary จาก budget ที่วัดได้ ไม่ตัดให้เท่ากันทุกประเภท; คงข้อจำกัด ค่าที่จำเป็น error และ next action ถ้าสรุปไม่แน่ใจคง source และ flag review
+- Offline: ใช้ read-only cache เฉพาะ cached authorization ที่ยังไม่หมดอายุและ policy อนุญาต พร้อมแสดง age; ข้อมูลอ่อนไหวต้อง online revalidation การ revoke ขณะ offline บังคับทันทีบน cache ที่ปลายทางไม่ได้ จึงต้องจำกัดอายุ/ข้อมูลและทดสอบ residual risk; bounded protected spool; ไม่มอบ claim ใหม่หรือส่ง side effects ที่ต้องใช้ coordinator ห้าม sync คำสั่งเก่าหลัง expiry/revoke
+- Handoff มี repository/base/output revision, task/attempt/fence, owner/worktree, allowed scope, changes/tests/evidence, blocker, next step; ฝั่งรับ revalidate ก่อน resume ไม่โอน secret หรือ browser session
+- Deletion/retention ครอบคลุม summary/vector/cache/spool/artifacts ตาม class และ backup expiry; restore ต้อง replay tombstone/revocation ก่อนเปิดใช้งาน ไม่คืนความจำที่ถูกลบให้ค้นได้เงียบ ๆ Legal/operational retention ที่ยังไม่ตัดสินใจไม่อ้างว่าปิดแล้ว
 
-| ประเภท | หน้าที่เริ่มต้น | เงื่อนไข |
-| --- | --- | --- |
-| Ollama บนเครื่อง | classify, retrieve, ย่องานและงานที่ benchmark ผ่าน | local-first; วัดความเร็ว/ความแม่นยำจริงก่อนเลือก 4B หรือ 9B |
-| OpenAI/Codex | candidate สำหรับ implementation/review | ใช้ API หรือ CLI ที่มีสิทธิ์อยู่จริง ต้องทดสอบ adapter/auth/capabilities |
-| Anthropic/Claude | candidate สำหรับ plan/implementation/review | ไม่สมมติว่า hook และ CLI เหมือน Codex |
-| Google/Gemini หรือรายอื่น | เพิ่มหลังวงจรแรกผ่าน | opt-in ราย project, ทดสอบ adapter เดียวกันก่อน |
+## 8. Providers, agent collaboration และ skills
 
-Cline, Cursor, Codex CLI และ Claude Code เป็น client/runtime ที่มีเครื่องมือและ session ต่างกัน การใช้ provider API ไม่เท่ากับใช้สิทธิ์ subscription ของแอป ต้องตรวจวิธี auth, ค่าใช้จ่ายและข้อกำหนดจริงก่อนตั้งค่า ไม่คัดลอก session token ระหว่างผลิตภัณฑ์
+บทบาท Planner/Implementer/Reviewer/QA/Integrator แยกจากยี่ห้อและ principal ให้ reviewer read-only, worker ใช้ short-lived scoped credentials ไม่สืบ human admin เริ่ม local-first เลือก 4B/9B จาก benchmark โดยไม่แก้ adapter รุ่นเดิมเงียบ ๆ เริ่ม local inference 1 งานและ active implementation 1 งานเป็นเพดานทดลองที่ต้องตรวจ RAM/CPU จริง ไม่อ้าง audit เก่าว่าเครื่องรับโหลดปัจจุบันได้
 
-Adapter contract: capabilities, invoke, cancellation, timeout, usage accounting, streamed events และ normalized result รองรับ plan/review/memory/tools ตามที่ client นั้นมีจริง ถ้าไม่มี hook ให้ใช้ explicit bridge/MCP ที่ทดสอบแล้ว ไม่ปลอมสถานะว่ารองรับ
+Basic provider/data/tool policy ต้องพร้อมใน UPG-05/10 ก่อน UPG-13; UPG-21 ขยาย router ไม่ใช่ prerequisite ที่ไปอยู่หลัง pilot ตรวจ auth/capabilities/version/cancellation/usage ของแต่ละ adapter จริง Cline/Cursor/Codex CLI/Claude Code ไม่ใช่ API เดียวกัน และ subscription ไม่ใช่ API credit ห้ามย้าย session tokens ข้ามผลิตภัณฑ์
 
-ข้อความระหว่าง agent ใช้ task_id, run_id, parent_message_id, sender/recipient, goal, evidence_refs, budget และ reply_limit ผ่าน controller มี conversation thread เดียวให้ผู้ใช้ตามได้ การคุยกันต้องเปลี่ยนเป็น decision/patch/test อย่างมีจุดจบ
+Cloud provider/embedding/fallback = ปิดจน policy ของ project ระบุข้อมูล/endpoint/งบที่อนุญาต; ปิด provider แล้วต้องไม่ถอยไปค่ายอื่นอัตโนมัติ Model output/repository/hook/MCP result เป็น untrusted data ไม่ยกระดับเป็นคำสั่งหรือ approval
 
-ค่าเริ่มต้นทดลอง: reviewer feedback ไม่เกิน 2 รอบ, tool retries ไม่เกิน 2 ครั้งเฉพาะข้อผิดพลาดชั่วคราว, จำกัดเวลาและค่าใช้จ่ายรวมจากผู้ปกครองทุกงานย่อย ถ้าไม่ตกลงหรือเกิน budget ให้ BLOCKED พร้อมประเด็นชัดเจน ห้าม agent เรียกอีกตัววนไม่จำกัด
+Message envelope เพิ่ม message_id/task/run/attempt/parent/correlation, sender/recipient, goal, evidence_refs, policy_version, remaining budget, expiry, reply_limit และ idempotency ให้ controller route ทุกข้อความ ไม่ broadcast secrets หรือให้ agent สร้างสิทธิ์เอง ผลสรุปเป็น decision/finding/patch ไม่เก็บ private model reasoning
 
-Cloud fallback ไม่เปิดอัตโนมัติสำหรับข้อมูล local-only การเปลี่ยน provider ต้องตรวจ data policy ใหม่เสมอ ไม่เปลี่ยนเพียงเพราะ provider เดิมล่ม Reviewer ได้สิทธิ์อ่าน; Integrator ตรวจ patch และ tests ก่อนรับเข้า branch
+Pilot execution retry = 0 ตามข้อจำกัดเดิมจนมี accepted policy การทดสอบ transport read-only retry ต้องมี bounded timeout/backoff/jitter และไม่ซ่อน unknown outcomes คำสั่งเขียน/รัน tool ไม่ retry อัตโนมัติเพียงเพราะ timeout หัก cost/time/token รวมทุก child call ก่อน dispatch เมื่อ usage ไม่รายงานให้แสดง unknown/estimate ไม่ปลอม actual cost ปิด budget reservation อย่าง durable เพื่อไม่ให้สอง agent ใช้งบเกินร่วมกัน
 
-## 7. งานคู่ขนานที่ไม่ชนกัน
+Conversation มีเพดานรวมต่อ task ตาม policy และหยุดเมื่อไม่มีความคืบหน้า/ข้อขัดแย้ง/หมดงบ; role sessions ที่แยกกันไม่เท่ากับ independent security review Skills/MCP/tools ต้องมี version, capability allowlist, source review, compatibility, signed/verified origin ตามระบบที่เลือก และ disable/rollback หลังอัปเดต; ห้ามติดตั้ง hook หรือ execute package scripts จาก repo ที่ไม่น่าเชื่อถืออัตโนมัติ
 
-ใช้ task DAG, allowed_paths, exclusive_resources, base_sha, isolated worktrees และ merge queue ตาม operations เดิม ฝั่ง server ใช้ atomic claim + lease + fencing token Worker เก่าที่ lease หมดต้องเขียนผลสำเร็จหรือ merge ไม่ได้
+## 9. Worker และขอบเขตความปลอดภัย
 
-แยก DB/schema, ports, credentials, temp directories และ browser profile ต่อ run เพราะ worktree ไม่แยกสิ่งเหล่านี้ Queue อาจส่งซ้ำได้ จึงต้องมี idempotency key, event deduplication, outbox และ reconciliation หลัง crash ไม่อ้าง exactly-once execution
+ใช้ worker proposal เดิมเป็นฐาน ไม่ขยาย U5/U8 Windows/Docker preparation เป็น Linux sandbox acceptance ตั้งแต่เอกสาร ต้องมี accepted host-specific sandbox และ explicit execution scope ก่อน invoke worker scripts; process separation/systemd user/worktree อย่างเดียวไม่พิสูจน์ isolation ของโค้ดไม่เชื่อถือ
 
-ที่อุปกรณ์อ้างอิง 4 logical CPU / RAM 23 GiB จาก audit เก่า เริ่ม local inference พร้อมกัน 1 งาน, active implementation 1 งาน และเพิ่ม concurrency เมื่อวัดแล้วเท่านั้น จัด quota CPU/RAM/process/disk/time และกันทรัพยากรให้บริการเดิม ไม่โหลดโมเดลใหญ่หลายตัวพร้อมกันเพียงเพื่อโชว์ทีม
+Admission+audit+budget reservation ต้อง commit แบบ atomic หรือผ่าน outbox ที่ตรวจได้ Claim/lease/fencing ใช้ transaction engine และ server clock จริง Validate identity/project/current generation ทุก renewal/action และตรวจ approval expiry/revoke กับ scope/digest ปัจจุบันที่ admission และ protected action; ทุก protected file write/dispatch/result promotion ต้อง enforce fence หรืออยู่ใน isolated attempt ที่ promote หลังหมดสิทธิ์ไม่ได้ Tool ที่กั้น side effect ไม่ได้ให้ prohibit ใน pilot ไม่อ้าง exactly-once
 
-## 8. ความปลอดภัยและเครือข่าย
+Cancel intent ไม่ใช่ process stopped: กัน claim/renew ใหม่, terminate process tree ผ่าน sandbox, ตรวจว่า child/browser subprocess หยุด, quarantine หากยืนยันไม่ได้ Lease expiry ไม่ให้ retry ต่อได้ทันที Crash/restart ต้อง reconcile orphan/lease/outbox โดยไม่ promote ผลเก่า ใช้ resource locks และ merge queue สำหรับ schema/lockfile/shared files; worktrees ไม่แยก DB/ports/credentials/browser profiles
 
-- ทุก endpoint รวม memory search, replay และ artifact download ต้องตรวจ identity และ project scope ฝั่ง server; เครื่องมือไม่มีสิทธิ์ตาม human admin โดยอัตโนมัติ
-- Tailscale ใช้สำหรับ private management/worker traffic พร้อม ACL/grants เฉพาะเครื่องและบริการ; ทดสอบ HTTPS, revoke device และ membership จริง
-- Cloudflare Tunnel ใช้เว็บภายนอกเมื่อจำเป็น โดยมี Access และสิทธิ์ใน No7 อีกชั้น Tunnel เพียงอย่างเดียวไม่ใช่ login
-- คง officer-dev.youridea168.com และ officer.youridea168.com เป็นชื่อเป้าหมายที่เคยเลือก ตรวจ ownership/routing จริงก่อนเปลี่ยน DNS; dev/prod ใช้ DB, keys, worker identities และ data แยกกัน
-- DB/queue/Ollama ไม่เปิดเป็น public API ตรง ๆ ไม่มี root shell, host Docker socket หรือ unrestricted SSH ใน agent
-- Hook ถูกเรียกด้วยสิทธิ์ process ของ client จึงต้องใช้ implementation ที่ตรวจสอบแล้ว ตรวจ input และ timeout; repository ที่ไม่น่าเชื่อถือต้องไม่ติดตั้ง hook อัตโนมัติ
-- SSH: ไม่ทับ private key เดิม, ตรวจ effective sshd configuration และ syntax, เก็บ session เดิม, ทดสอบ session ใหม่และ console recovery ก่อนเปลี่ยน authentication ห้ามคัดลอกคำสั่งปิด password แล้วถือว่าปลอดภัยทันที
-- หากมี Docker อยู่แล้ว ต้องตรวจ published ports จริง ทั้ง IPv4/IPv6 และจากอีกเครื่อง UFW deny เพียงอย่างเดียวอาจไม่ปิด published port; ห้ามแก้ firewall เดาสุ่มหรือปิดกลไก Docker ทั้งชุด
-- Audit เก็บคำสั่ง/ผลที่ redact แล้วและอ้าง revision; ห้ามเก็บ private model reasoning เป็น requirement ของระบบ
+Tool broker ใช้ argument validation + allowed commands/paths/cwd, bounded output และ time/process/memory/disk quotas ปฏิเสธ path traversal/symlink escape, command injection, SSRF/redirect เข้าภายในที่ไม่อนุญาตและ unrestricted egress ห้าม root shell/host Docker socket/blanket host mount/agent self-approval ตรวจ API/search/events/artifacts/downloads ทั้ง membership และ revocation รวม long-lived subscriptions Credential rotation/disable ต้องตรวจต่อเนื่องไม่เก็บ secret ใน client bundle/log; audit access แยกสิทธิ์จาก worker พร้อม integrity/retention checks และ incident path สำหรับ revoke/quarantine/preserve evidence
 
-## 9. วิธีรักษางานเดิมและส่วนที่อาจต้องปรับโครงสร้าง
+SSH คง key เดิมและ recovery session; ตรวจ syntax/effective configuration และ test login ใหม่ก่อนเปลี่ยน auth Tailscale ใช้ private management/worker ACL และ device revoke; Cloudflare Tunnel สำหรับเว็บภายนอกตาม policy พร้อม Access และ No7 auth DB/queue/Ollama ไม่เปิด public ตรง ๆ
 
-| ส่วน | ค่าเริ่มต้น | รื้อเฉพาะเมื่อพบหลักฐาน |
-| --- | --- | --- |
-| No7 API/RBAC/audit | reuse และ regression | interface ไม่มี scope หรือบังคับ policy ไม่ได้ |
-| Kanbo storage/worker | audit และ adapter | เป็น task authority ซ้ำ ต้องวาง ownership และย้ายข้อมูลแบบตรวจเทียบ |
-| Lamplark engine | คง UI และแยก demo | เอา simulation มาเขียนสถานะ live ต้องเปลี่ยนเส้นทางข้อมูล |
-| local advisory | reuse แบบ opt-in | lock อยู่แค่ process แต่จะใช้หลาย process ต้องเพิ่ม coordination แบบ durable |
-| memory เดิม | inventory และ reuse | ไม่มี provenance/scope หรือ conflicting records จึงเพิ่ม wrapper/migration |
-| template/code assets | ใช้ตามสิทธิ์ที่ยืนยันได้ | เปลี่ยนเฉพาะส่วนที่จำเป็นต่อ integration; ไม่เผยแพร่ source ที่สิทธิ์จำกัด |
-| deployment | native ตามแผนหลัก | sandbox isolation ที่จำเป็นต้องใช้ VM/container ให้เป็นการตัดสินใจแยก |
+ชื่อ officer-dev.youridea168.com และ officer.youridea168.com คงเป็นเป้าหมายเดิม ไม่ใช่ URL ที่รับรองว่าออนไลน์ ตรวจ ownership/tunnel destination ก่อนเปลี่ยน Separate dev/stage/prod data, secrets, identities และ service ownership ตรวจ IPv4/IPv6, listeners และ published ports จากเครื่องอื่นที่อนุญาต; ไม่อ้าง UFW/Tunnel ว่าป้องกัน origin bypass โดยไม่ทดสอบ
 
-ลำดับ rollout: inventory → preserve dirty work → baseline tests → backup + restore drill → additive schema/feature flags ปิดอยู่ → disposable staging → shadow แบบอ่านเท่านั้น → canary project → regression/rollback drill → ขยายทีละส่วน
+## 10. ปกป้องงานเดิม การอัปเกรด และ rollback
 
-Shadow mode ต้องไม่รัน shell, เขียนงานจริง หรือส่ง cloud data ที่ policy ไม่อนุญาต การย้ายข้อมูลใช้ export/import, ID mapping, counts/hash และ business invariants; ห้ามให้ application ทั้งเก่าและใหม่เขียนแหล่งข้อมูลเดียวกันโดยไม่มีเจ้าของชัดเจน
+Inventory→preserve dirty/ignored work→baseline→consistent backup/restore rehearsal→additive flags/schema→isolated staging→read-only shadow→private canary→regression/recovery→ขยาย ห้าม git reset/clean/force-push หรือ stash งานคนอื่นอัตโนมัติ แยกสิทธิ์ commit/push จาก merge/deploy/real-data migration
 
-Migration ใช้ expand/contract: เพิ่มก่อน, reader เก่ายังอ่านได้, backfill เป็นรอบ, reconcile, สลับ feature flag แล้วค่อยเลิกของเก่าภายหลัง ถ้า old writer ใช้ schema ใหม่ไม่ได้ ต้องแก้แผนหรือกำหนด maintenance window ก่อน ไม่รับประกัน zero downtime
+ก่อนติดตั้งตรวจ existing package manager/versions/lockfiles, lifecycle scripts, free disk และ ports; ใช้ pinned dependencies และ security scan ตาม CI ใน sandbox ที่อนุญาต ไม่เปิด listener ก่อนเก็บ binding/identity/resource scope ไม่รัน npm script ที่ bind 0.0.0.0 แล้วถือว่า local-only
 
-Rollback: หยุด dispatch ใหม่ → revoke/fence leases → ยกเลิกหรือรอ side effects ที่กำลังทำ → reconcile → ปิด flags/คืน route และ code ที่เข้ากันได้ → ตรวจงานเดิม การลด schema แบบ destructive ไม่ใช่ rollback อัตโนมัติ ต้องใช้แผน restore ที่ทดสอบและระบุงานใหม่ที่อาจสูญหาย
+Source/assets ที่ไม่ให้ redistribute ต้องไม่เข้า Git/artifact/public logs; ตรวจ staged allowlist และ diff ก่อน push ใช้ Git/provider APIs หรือ clone ที่ได้รับอนุญาต ไม่พิมพ์ token/config หรือ credentials; local .git/info/exclude ไม่ใช่การป้องกัน portable
 
-Backup: ตรวจ mount/disk identity ก่อนเขียน, สำรอง source รวม uncommitted work, manifests, DB dump/backup ที่สอดคล้องกัน, artifact และ config ที่ปกป้อง secret; แยกกุญแจสำรองจาก repo ใช้หลัก 3-2-1 ตามข้อจำกัดจริง Restore ลงปลายทางใหม่เสมอ ทดสอบเปิดแอปและ auth/records หลัง restore ไม่เพียงเช็กจำนวนไฟล์
+Migration ใช้ expand/contract และ explicit version compatibility; backfill เป็นรอบพร้อม ID/relationships/hash/business-invariant reconciliation ไม่ dual-write คนละ authority Rollback หลังรับ writes ใหม่ต้อง freeze/preserve/reconcile หรือ forward-recover ไม่สลับ route/restore snapshot เก่าแล้วอ้างไม่สูญหาย
 
-## 10. Backlog อัปเกรด 30 งาน แบ่ง 6 รอบ รอบละ 5 งาน
+Backup ตรวจ mount/device identity ก่อน ใช้ consistent DB backup พร้อม artifacts/manifests/source และ authorized config/keys ที่ปกป้องข้อมูลตาม policy แยก recovery credentials, 3-2-1 ตามทรัพยากรจริง Restore ปลายทางใหม่ด้วย network/workers disabled และ credentials ที่ไม่เรียกงานจริง ทดสอบแอป/roles/invariants ไม่เพียงจำนวนไฟล์
 
-ทั้งหมดเป็น PROPOSED/NOT_RUN ในรอบนี้ ต้อง map กับ backlog เดิม: ใช้ ID เดิมเมื่อซ้ำ, เชื่อม dependency และเก็บงานค้างเดิมไว้ จำนวน 30 เป็นขอบเขตข้อเสนอ ไม่ใช่จำนวนงานทั้งโครงการหรือจำนวนที่รันพร้อมกัน
+Emergency stop ต้อง auth/audit และมี operator path เมื่อ control plane ล่ม: stop new admission→revoke/fence→verify termination/quarantine→reconcile→switch compatible code/flags/routes→verify old workflow ไม่ลบ schema/artifacts เพื่อซ่อนข้อผิดพลาด กำหนด RPO/RTO/retention, canary stop thresholds และ decision owner ก่อนทดสอบ
 
-| รอบ | ID | งาน | เกณฑ์ออก |
+## 11. แผนงาน 30 packages และ mapping เดิม
+
+รหัส UPG-01 ถึง UPG-30 ใช้เฉพาะข้อเสนออัปเกรดนี้ Alias U01–U30 ของ v1 เปลี่ยนเป็น UPG เลขเดียวกัน ไม่เกี่ยวกับ Unified Work U1–U17 เดิม ตารางเป็น candidate mapping ไม่ใช่หลักฐาน completion ไม่สร้าง task registry ใหม่; บันทึก execution task IDs/owner/estimate/status/evidence ใน registry เดิมหลัง map แล้ว
+
+ทุก package ในรอบนี้เป็น PROPOSED; required target checks เป็น NOT_RUN เลือกงาน READY ได้สูงสุด 5 งานต่อ batch ตาม DAG ไม่ใช่รันทั้งแถวพร้อมกัน Subtasks อาจมากกว่า 30 และไม่คำนวณ deadline จากจำนวน packages
+
+| ID | งาน/เกณฑ์ออก | Depends on | Reuse/ตรวจของเดิม |
 | --- | --- | --- | --- |
-| 1 สำรวจ | U01 | ยืนยัน repository, branch, AGENTS, dirty/ignored work และ target VM100 | inventory แบบ redact และ baseline SHA |
-| 1 | U02 | เทียบ canonical plan/backlog/โค้ดและสิทธิ์ templates | reuse/gap/dependency map ไม่มีงานซ้ำ |
-| 1 | U03 | ตรวจ service/port/DB/IdP/tunnel ownership และ capacity แบบ read-only | แยก observed/unknown ชัดเจน |
-| 1 | U04 | รัน baseline backend/frontend/build ตามคู่มือในพื้นที่แยก | log + exit + revision; failure เดิมแยกจากใหม่ |
-| 1 | U05 | ออก delta plan รวม task ownership, rollout และ rollback | master plan เดิมมีลิงก์ข้อเสนอและ gate ที่ตรวจได้ |
-| 2 ป้องกัน | U06 | ทำ consistent backup และ restore staging | เปิดข้อมูลที่กู้และตรวจ invariants ผ่าน |
-| 2 | U07 | ต่อ login/RBAC/project isolation กับ IdP ทดสอบ | login, deny, revoke, session expiry ผ่าน |
-| 2 | U08 | ออกแบบ schema/API และ flags ที่เข้ากับของเก่า | old reader/writer compatibility ที่เกี่ยวข้องผ่าน |
-| 2 | U09 | สร้าง resource registry และ isolated workspace/DB/ports | ทดสอบสอง run ไม่เขียนทับกัน |
-| 2 | U10 | ตั้งขอบเขต network/tool/secret และ private entry | unauthorized client ถูกปฏิเสธและการเข้าถึงเดิมยังใช้ได้ |
-| 3 วงจรจริง | U11 | ทำ authoritative task CRUD/transition เฉพาะวงจรแรก | persist/restart และ API auth ผ่าน |
-| 3 | U12 | ทำ dispatch/outbox/claim/lease/fencing/cancel | duplicate/crash/stale worker tests บน DB จริงผ่าน |
-| 3 | U13 | ต่อ implementer adapter หนึ่งตัวกับ disposable repo | ได้ patch จากการรันจริงใน allowed_paths |
-| 3 | U14 | ต่อ reviewer adapter ต่างค่ายแบบ read-only | อ่าน patch เดียวกันและส่ง findings ที่ตรวจย้อนกลับได้ |
-| 3 | U15 | ทำ test/browser/evidence และ integration gate | browser ใช้งานจริง; missing/old evidence ปิดงานไม่ได้ |
-| 4 ความจำ | U16 | ทำ scoped ingestion และ provenance/redaction | project isolation และ secret fixtures ผ่าน |
-| 4 | U17 | ทำ async summary พร้อม outbox/retry/dead letter | restart/summary failure ไม่ทำงานหาย |
-| 4 | U18 | ทำ keyword search และ benchmark ไทย/อังกฤษ | ชุดคำถามมี expected sources และคะแนน baseline |
-| 4 | U19 | ทดลอง vector hybrid หลัง baseline พร้อม index version | เพิ่มคุณภาพตามเกณฑ์และไม่รั่ว scope; ถ้าไม่ดีให้คง keyword |
-| 4 | U20 | ต่อ MCP/hook/bridge และ handoff ข้ามเครื่อง | Windows→Ubuntu→แชทใหม่ resume revision ถูกต้อง |
-| 5 หลาย agent | U21 | เพิ่ม provider registry และ policy-aware router | budget/timeout/fallback และ local-only deny ผ่าน |
-| 5 | U22 | เพิ่ม DAG/resource locks/merge queue | งานอิสระทำคู่ขนานและงานชนถูก serialize |
-| 5 | U23 | ทำ bounded agent conversation และ escalation | หยุดเมื่อเกินรอบ/เวลา/งบและไม่ขยายสิทธิ์ |
-| 5 | U24 | ทำ Kanbo real-data adapter และ ID mapping | create/edit/reload/reconcile ตรงกับ No7 |
-| 5 | U25 | ทำ Lamplark/realtime projection และ reconnect | snapshot/replay/stale state ไม่มี fake live |
-| 6 รับรอง | U26 | ต่อ public web ingress ตาม target policy | ทดสอบจากภายนอกทั้ง allow/deny/revoke |
-| 6 | U27 | รัน performance และ resource benchmark เทียบ baseline | รายงาน quality/latency/cost/RAM/error พร้อม workload |
-| 6 | U28 | ทดสอบ crash/provider outage/network split/injection | recovery/replay และขอบเขตสิทธิ์ผ่าน |
-| 6 | U29 | ทำ canary + rollback/restore drill บน target ที่อนุญาต | งานเดิมผ่านและย้อนกลับได้ตามเวลาที่วัดจริง |
-| 6 | U30 | สรุปหลักฐาน เอกสาร operator และ release decision | ผ่าน required target gates; สิ่งไม่ผ่านยัง BLOCKED |
+| UPG-01 | ยืนยัน repo/HEAD/branch/dirty work และ target identity; preserve inventory | — | P0-1, resume |
+| UPG-02 | requirements→existing IDs→gap map, deduplicate, เลือก milestone และนับงาน | 01 | backlog, roadmap 29, tracker |
+| UPG-03 | read-only services/ports/DB/IdP/tunnel ownership/capacity ที่อนุญาต; unknown ชัดเจน | 01 | P0-2/3, G3.1 |
+| UPG-04 | baseline backend/frontend/build และ M0 smoke เมื่อ scope พร้อม; logs+revision | 01,03 | CI, manifests, P0-4 |
+| UPG-05 | accepted authority/identity/sandbox/data/provider policy และ pilot scope/resource/stop decisions | 02,03 | authority/worker proposals, G2.1/5 |
+| UPG-06 | consistent backup และ isolated restore drill; old app/data invariants ผ่าน | 03,05 | G3.2/5, backup tools |
+| UPG-07 | selected login/session/RBAC + expiry/revoke/deny; mapping ข้าม view ที่ใช้ใน milestone | 05 | auth/project registry, ID-01/02 |
+| UPG-08 | task/run schema/API/version/flag design + implementation migrations ใน disposable DB; compatibility ผ่าน | 05,06 | U7/U14 metadata, TASK-01/03 |
+| UPG-09 | accepted host sandbox/workspaces/DB/ports/browser/cleanup; isolation tests | 03,05 | U5/U8 เป็น preparation เท่านั้น |
+| UPG-10 | tool/network/secret/private entry enforcement; operator URL และ allow/deny ผ่าน | 03,05 | G2.5, gateway/security; M0 ใช้เฉพาะ scope ที่ผ่าน |
+| UPG-11 | authoritative mutable task flow + minimum operator task UI; persistence/version/audit ผ่าน | 07,08 | project routes, P5 board ไม่ใช่ task runtime |
+| UPG-12 | admission/outbox/budget/claim/fence/cancel/recovery runtime + W-01 ถึง W-08 ที่เกี่ยวข้อง | 09,10,11 | worker proposal, control ledger ไม่ใช่ producer จริง |
+| UPG-13 | permitted implementer adapter และหนึ่ง real run ใน synthetic repo; patch+usage+cancel | 05,12 | local advice ไม่ใช่ coding adapter |
+| UPG-14 | read-only reviewer session/role กับ patch เดียวกัน; findings และ review provenance | 07,13 | U16 เดิมตรวจโครงสร้างแผนเท่านั้น |
+| UPG-15 | actual test runner/browser/evidence gate; M1 happy+negative flow, stale evidence ปิดไม่ได้ | 04,06,10,11,12,13,14 | QA-01, P5.3 preparation ไม่ใช่ E2E |
+| UPG-16 | scoped memory ingestion/provenance/redaction/cache policy; deny/leak fixtures ผ่าน | 02,05,07,08 | P7, memories ถ้ามีจริง |
+| UPG-17 | async summaries/outbox/dead-letter + retention/delete; restart ไม่ทำข้อมูลหาย | 16 | queue เดิม; retry แยกจาก execution |
+| UPG-18 | exact/keyword Thai/English retrieval benchmark + source correctness | 16 | P7; ไม่บังคับ vector |
+| UPG-19 | optional multilingual vector/hybrid/index-version experiment; keep/skip ตาม measured benefit | 17,18 | pgvector optional; skip ไม่ใช่ failed M2 ถ้าไม่จำเป็น |
+| UPG-20 | tested MCP/hook/bridge + cross-device/session handoff/offline/revoke | 15,16,17,18 | existing VS Code/CLI clients |
+| UPG-21 | capability/provider registry, 2nd permitted provider และ durable budget/router/skill policy | 05,10,13 | P7; ไม่ใช้ client subscription เป็น API key |
+| UPG-22 | DAG/resource locks/merge queue + two-run isolation/overlap tests | 12,15 | operations/worktree design เดิม |
+| UPG-23 | bounded cross-provider conversation + M2 acceptance รวม handoff/usage/escalation | 14,20,21,22 | departments/roles เดิม |
+| UPG-24 | Kanbo single-writer adapter/full shell/identity/ID mapping; create/edit/reload และ deep links | 05,07,11,15 | G2.2, seams, TASK-01/02 |
+| UPG-25 | Lamplark real projection/basePath/assets + permitted transport/replay/stale; M3 integration | 12,15,24 | G2.3, P4.2/3, P6; ห้าม simulation→live |
+| UPG-26 | approved public ingress HTTPS/Access/origin boundary และ external allow/deny/revoke | 10,24,25 | G3.4/G4.3; ไม่จำเป็นต่อ M0/M1 private |
+| UPG-27 | performance/quality/cost/metrics/alerts benchmark, audit/retention/replay ตาม scope | 15 | P9; งาน M2/M3 วัดซ้ำเมื่อ scope เปลี่ยน |
+| UPG-28 | resilience/security tests: provider/DB/network failure, injection/revoke/orphan recovery | 12,15 | W scenarios; ส่วน M2 ต้องรอ 20–23, M3 รอ 24–25 |
+| UPG-29 | authorized canary/rollback/restore + versioned packaging/preflight/upgrade/uninstall design/test | 06,24,25,27,28 | G3.5/G4.4, P10; public canary เพิ่ม 26 |
+| UPG-30 | requirements/evidence reconciliation, clean-machine installer/UAT/operator docs และ release decision | 23,26,29 | P10/G4; รอ target-specific release approval |
 
-Dependency ระดับรอบ: 1 → 2 → 3 → 4 → 5 → 6 โดย U26 เริ่มเตรียมได้หลัง U10 และ U20 ต้องมี worker/evidence จากรอบ 3; งานภายในรอบไม่ได้อิสระทั้งหมด U13→U14→U15 และ U16→U17/U18→U19→U20 ทำตาม dependency จริง หาก prerequisites blocked ให้ทำเฉพาะงานอิสระที่ได้รับอนุญาตและรายงาน blocker ไม่สร้าง placeholder runtime เพื่อปิดรอบ
+เลขใน Depends on เป็นเลข UPG ในตารางเดียวกัน; optional 19 ไม่ block 20 เมื่อ keyword เพียงพอ UPG-04/M0 เริ่มส่วนตรวจ source/isolated tests ได้ก่อน 05 แต่ actual target startup ต้องมี existing authorization และ resource/binding/safety scope ที่เกี่ยวข้อง หากยังไม่มีให้ NOT_RUN ไม่ข้าม policy UPG-27/28 ออกแบบได้ก่อน แต่ acceptance ของ feature ใดยังไม่ implement ต้องรอ feature นั้น UPG-09 ไม่อนุญาตรัน scripts ที่ AGENTS ห้ามไว้ด้วยตัวมันเอง
 
-## 11. แผนทดสอบและตัวชี้วัด
+## 12. Evidence, การนับความคืบหน้า และการรายงาน
 
-| หมวด | สถานการณ์จริงที่ต้องทดสอบ | สิ่งที่ต้องบันทึก |
+Task status ใช้ state machine เดิมของ registry หลัง mapping; ไม่เพิ่ม lifecycle แข่งขัน Test results แยก PASS/FAIL/NOT_RUN/BLOCKED ส่วน HISTORICAL หมายถึงอายุหลักฐาน ไม่ใช่ PASS ล่าสุด OPTIONAL_NOT_SELECTED ใช้เฉพาะ feature ที่เลือกไม่ทำพร้อมเหตุผลและไม่ใช่การยกเว้น required gates
+
+Evidence ต้องมี requirement/task/run/attempt, base/output/tested revision หรือ patch/tree digest, environment/device, tool/model versions, selected policy/approval scope, command, expected/actual, start/end time, exit status, redacted logs/artifact digest, reviewer type และ unresolved risks Provider success, green screenshot, schema validation และ GitHub review ไม่ใช่ผล worker/IdP/DB/browser acceptance
+
+ก่อนอ้าง DONE ต้อง acceptance+required tests+current evidence+review+integration ผ่านตาม scope หากไม่ผ่านให้ CODE_COMPLETE/IN_REVIEW/BLOCKED ตาม registry Self-review ระบุตรง ๆ ต่าง session หรือค่ายไม่พิสูจน์ independent security review ถ้าเปลี่ยน code หลัง tests ให้ทดสอบส่วนกระทบใหม่ก่อนปิด ไม่รันซ้ำไร้เหตุผลแต่รักษา required repository/CI checks
+
+ความคืบหน้าสามแบบต้องแยก: (1) tasks deduplicated ของ milestone ที่เลือก (2) workstreams เดิม (3) target acceptance ห้ามบวก 24 remaining ของ roadmap กับ 30 packages ถ้ายังไม่ map และห้ามใช้ 5/29 ของ roadmap บางส่วนเป็น overall readiness ถ้า denominator/weight/evidence ไม่ครบให้ N/A
+
+Remaining ของ milestone = required execution task IDs ที่ deduplicate แล้วและยังไม่มี VERIFIED/DONE ตาม evidence ปัจจุบัน แสดง BLOCKED และ UNKNOWN แยก หากใช้ weights ต้องประกาศ/ตรึงก่อนนับ เวลาประมาณใช้ measured cycle time/dependency/resource ไม่ใช่จำนวน batches รวมไม่เปลี่ยน blocker เป็น approval ด้วยเวลาที่ผ่านไป
+
+รายงานทุกงาน: ID/ชื่อ/ทำเพื่ออะไร→พบอะไร→เปลี่ยนไฟล์/revision→ผลจริง/command/exit/evidence→ผลต่อของเดิม→ข้อค้าง→งานต่อไป จบรอบรายงาน x/y ที่เลือก (สูงสุด 5), milestone gates ผ่าน/ค้าง, งาน READY/BLOCKED ที่เหลือจริง และ next action ถ้ามี decision จำเป็นจริงให้แสดงทางเลือก+ผลกระทบ+คำแนะนำหนึ่งครั้ง ทำงานอิสระอื่นต่อ ไม่ถามอนุญาตเดิมซ้ำหรืออ้างทำงานเบื้องหลังหลังจบ session
+
+## 13. แผนทดสอบและเกณฑ์คุณภาพ
+
+| Gate | สถานการณ์ที่ต้องรันจริง | ใช้กับ |
 | --- | --- | --- |
-| Regression | workflows เดิม, API contracts, dashboard, advisory, migrations | before/after ที่ revision เดียวกันและ environment ชัดเจน |
-| Auth | สอง tenant, สอง project, role ต่างกัน, revoke, expired token | deny ฝั่ง API/search/cache/events/artifacts |
-| Memory | ไทย→อังกฤษ, ID/error exact match, obsolete facts, conflicting summaries, deletion | source correctness, Recall@5, context size, stale answers |
-| Worker | duplicate delivery, lease expiry, worker crash, cancel, process restart | side effects, fence rejection, recovered task status |
-| Multi-provider | timeout, 429, unavailable tool, unsupported capability, cloud disallowed | bounded retry, cost ledger, no unauthorized fallback |
-| Browser | login→สร้างงาน→run→review→test→ผล→reload→logout | real actions/assertions, screenshot/video ที่ redact, tested SHA |
-| Cross-device | โน้ตบุ๊กส่งงาน Windows/Ubuntu resume, offline/reconnect | ไม่มี duplicate writes หรือจำงานผิด project |
-| Network | LAN/private/public, no credentials, revoked device, origin bypass | ผู้มีสิทธิ์เข้าได้และผู้อื่นถูกปฏิเสธจริง |
-| Backup | DB+artifacts restore ไป directory/database ใหม่ | application checks, consistency, measured RPO/RTO |
-| Rollback | ขณะ queued/running และมี schema เพิ่ม | stop/fence/reconcile และระบบเดิมกลับมาใช้งาน |
+| BASE | existing API/UI/advisory/build/migrations regression บน environment ที่พิสูจน์ได้ | M0 เป็นต้นไป |
+| AUTH | สอง tenant/project, role/session expiry/revoke, CSRF/origin, private/public boundary | M1; ขยายทุก surface |
+| TASK | CRUD/reload/version conflict/idempotency/audit failure และ restart บน PostgreSQL จริง | M1 |
+| WORK | concurrent claim, stale side effect/promotion, cancel races/process tree/orphan/timeout/quota | M1 ก่อน real pilot |
+| UI | login→task→run→review→test→result→reload→logout + denied/cancel/error | M1; M3 ข้ามสาม view |
+| MEMORY | Thai/English exact+semantic, wrong/stale facts, scope/cache revoke, poisoning/deletion/restore | M2 |
+| PROVIDER | real adapters, timeout/429/unsupported tool, exhausted budget, no unauthorized fallback | M2 |
+| DEVICE | Windows↔Ubuntu↔new session, disconnect/duplicate spool, ownership/fence | M2 |
+| LIVE | snapshot/stream/reconnect/gap/duplicate/backpressure and stale/unknown labels | M3 ตาม transport ที่เลือก |
+| OPS | restore/app invariants, post-write recovery, emergency stop, observed RPO/RTO | ก่อน target change และ M3/M4 |
+| PERF | fixed workloads, cold/warm, model settings, p50/p95, RSS/CPU/tokens/cost/quality/error | UPG-27 |
+| INSTALL | clean authorized machine, version/lockfiles/secrets separation, upgrade/rollback/uninstall preserves user data | M4 |
 
-ตั้งเป้าหมายเบื้องต้นสำหรับ staging เท่านั้น: memory search p95 ≤1 วินาทีที่ 10,000 บันทึก/2 clients, event-to-UI p95 ≤2 วินาที, credential leaks=0 ในชุดทดสอบ, required authorization scenarios ผ่านทั้งหมด และไม่มี regression ใหม่ที่ยังไม่แก้ เป้าหมายต้องปรับจาก baseline บนเครื่องจริง ไม่ใช่คำรับประกัน
+Pilot benchmark แบบ bounded บนเครื่องจริงก่อน load: inference พร้อมกัน 1 งาน, เพิ่มทีละขั้นพร้อม CPU/RAM/disk/latency ceiling และ stop criteria เป้าทดลองหลัง baseline: search p95 ≤1 วินาทีที่ 10,000 synthetic records/2 clients, event-to-UI p95 ≤2 วินาที, retrieval 50 Thai/English queries พร้อม expected sources และ Recall@5 เป้าทดลอง ≥90%; ไม่รับประกันทุก workload ไม่มีข้อมูลรั่วใน fixtures และ required authorization cases ต้องผ่านทั้งหมด
 
-Retrieval benchmark ใช้คำถามไทย/อังกฤษอย่างน้อย 50 ข้อพร้อม expected source; เป้าทดลอง Recall@5 ≥90% และคำถาม boundary tests ต้องไม่เห็นข้อมูลข้าม scope เวลาวัดความเร็วใช้ workload/revision/context/model settings เดียวกัน แยก cold/warm และอย่างน้อย 30 runs ต่อชุดบันทึก p50/p95, timeout, RSS/CPU, tokens, actual cost และ acceptance pass rate ไม่เลือกรุ่นเพียงเพราะตอบเร็ว
+ตัวอย่าง 30 repeated runs เป็นขั้นต่ำเพื่อดูแนวโน้มใน benchmark ไม่ใช่ความเชื่อมั่นทางสถิติที่รับรองทุกงาน แยก actual/estimated/unknown usage ชัดเจน ไม่ลดคุณภาพหรือข้าม tests เพื่อให้เร็วกว่ารุ่นเดิม
 
-Evidence manifest: task/run, source/base/output/tested SHA, environment/device, command, start/end time, exit code, expected/actual, PASS/FAIL/NOT_RUN/BLOCKED, log/artifact hashes และ reviewer ผลทดสอบต้องผูกกับ patch ปัจจุบัน แก้โค้ดหลังทดสอบต้องประเมินและรันทดสอบที่ได้รับผลกระทบใหม่
+Browser ใช้ VS Code browser หรือ Windows browser ที่เปิดได้จริง เลือกตามความสามารถ เก็บ action/assertion รวม console/network errors ที่ redact ไม่บันทึก credentials หาก Remote SSH ให้ bind loopback และ forward เฉพาะ port ที่ตรวจแล้ว ทดสอบจาก client จริง URL ของ VM ที่เข้าถึงจาก Windows ไม่ได้ต้องไม่ส่งเป็นลิงก์พร้อมใช้ Production/domain ยังอยู่ gate แยก
 
-DONE = acceptance ผ่าน + required tests ผ่าน + current evidence + review ผ่าน + integration ผ่านตามขอบเขตงาน; deployment-ready ต้องมี target tests เพิ่ม Mock/SQLite/simulation ไม่แทน PostgreSQL/IdP/browser/VM100 จริง Self-review ต้องระบุว่า self-review ห้ามตั้งชื่อเป็น independent review
+## 14. สถานะรอบทบทวนและงานถัดไป
 
-## 12. สถานะของงานรอบนี้และงานถัดไป
+รอบนี้อ่านเอกสารเก่า+ใหม่และ scoped source ที่ระบุ ปรับข้อเสนอและ companion prompt พร้อมการเชื่อมแผนหลัก ตรวจความสอดคล้องเอกสารก่อนส่ง GitHub การอ่าน source ไม่ใช่ผลทดสอบ runtime ไม่อ้างว่าปิด UPG ใดด้วยการเขียนแผน
 
-- ตรวจภาพ/ข้อความจากคลิปทั้ง 6 และอ่านเอกสารที่ระบุ: ทำแล้วตามขอบเขต ไม่ใช่การฟังเสียงหรือ code audit เต็มระบบ
-- วิเคราะห์ gap และจัดทำแผนอัปเกรด: จัดทำแล้ว เป็นเอกสารข้อเสนอ
-- แก้ repository, push GitHub, ติดตั้ง dependencies, เปลี่ยน SSH/DNS/DB/service: ไม่ได้ทำในรอบนี้
-- ทดสอบ backend/frontend/model adapters/browser/VM100/restore/rollback: NOT_RUN ในรอบนี้
-- ระบบหลาย agent ใช้งานจริงหรือ production ready: ยังไม่ยืนยัน
+Backend/frontend suite, live models/agent collaboration, browser, real DB/IdP, VM100, restore/rollback และ clean-machine installer: NOT_RUN ในรอบทบทวนนี้ CI/GitHub review ให้รายงานเฉพาะผลที่เห็นจริงของ commit ที่ส่ง ไม่ยืมผลเก่าเป็นผลใหม่ การแก้เอกสารไม่เปลี่ยนสถานะ phase เดิมหรือเผยแพร่ template source/assets
 
-งานถัดไป: U01–U05 ผ่าน VS Code Remote SSH บน repository จริง ใช้คำสั่งในไฟล์ companion ตรวจ repo instructions และแผนล่าสุดก่อน ไม่ส่งคำสั่ง deploy หรือ migrate จากข้อมูลเก่า งาน 30 รายการยังไม่เริ่มดำเนินการใน target
+Next: revalidate workspace จริงแล้ว UPG-01/02/03 และส่วน UPG-04 ที่อนุญาต ไม่ restart audit ทุกอย่างที่มี current evidence ถ้า gate ต้องตัดสินใจใช้ UPG-05 ระบุ decision เดิมที่มีแล้วก่อนถามใหม่ จากนั้นเลือก M0/M1 ที่ dependency พร้อมและลงมือทำ slice ที่เกิดพฤติกรรมจริง ไม่เพิ่ม preparation contracts ซ้ำ
 
-## 13. แหล่งอ้างอิง
+## 15. เอกสารและ source ที่ใช้ตรวจ
 
-ข้อมูลคลิป: ไฟล์แนบทั้ง 6 ตามตาราง ช่วงเวลาเป็น frame timestamps โดยประมาณ
+- [AGENTS](../../AGENTS.md), [README](../../README.md), [canonical plan](01-MASTER-PLAN.md), [audit](00-SYSTEM-AUDIT.md), [architecture](02-ARCHITECTURE.md)
+- [authority decision](04-AUTHORITY-DECISION.md), [worker proposal](05-WORKER-CONTRACT-PROPOSAL.md), [integration seams](06-INTEGRATION-SEAM-INVENTORY.md), [acceptance matrix](03-INTEGRATION-MATRIX.md)
+- [tracker](14-PROGRESS-TRACKER.md), [resume](17-RESUME-STATE.md), [backlog](../IMPLEMENTATION_BACKLOG.md), [roadmap 29](../CONTINUOUS_ROADMAP_29.md), [gateway contract](../UNIFIED_GATEWAY_CONTRACT.md)
+- [API main](../../apps/api/no7_api/main.py), [local advisory](../../apps/api/no7_api/local_advisory.py), [Ollama adapter](../../apps/api/no7_api/local_ollama_adapter.py)
+- [Python manifest](../../pyproject.toml), [root Node manifest](../../package.json), [dashboard manifest](../../apps/dashboard/package.json), [CI workflow](../../.github/workflows/ci.yml)
+- เอกสารเก่า 01_MASTER_BLUEPRINT.md และ operations(1).md อ่านในรอบ v1 ตามประวัติ ไม่ถือเป็น snapshot runtime ใหม่
 
-เอกสารโครงการที่อ่านในรอบนี้:
-- https://github.com/danaikointa-maker/no7_ai_dev_team_plan/blob/main/README.md
-- https://github.com/danaikointa-maker/no7_ai_dev_team_plan/blob/main/docs/unified/01-MASTER-PLAN.md
-- https://github.com/danaikointa-maker/no7_ai_dev_team_plan/blob/main/docs/unified/00-SYSTEM-AUDIT.md
-- https://github.com/danaikointa-maker/no7_ai_dev_team_plan/blob/main/docs/unified/14-PROGRESS-TRACKER.md (อ่านบรรทัด 1–100)
-- 01_MASTER_BLUEPRINT.md และ operations(1).md ใน saved files (อ่านฉบับที่ค้นพบในรอบนี้)
-
-เอกสารทางการที่ตรวจประกอบ:
-- https://docs.docker.com/engine/network/packet-filtering-firewalls/ — Docker/UFW interaction
-- https://docs.docker.com/engine/network/port-publishing/ — bind address และ published ports
-- https://tailscale.com/docs/features/tailscale-serve — Serve และ access rules
-- https://developers.cloudflare.com/tunnel/integrations/ — Tunnel ร่วมกับ Access
-- https://developers.cloudflare.com/cloudflare-one/access-controls/service-credentials/service-tokens/ — machine authentication
-- https://github.com/pgvector/pgvector — vector/hybrid search
-- https://restic.readthedocs.io/en/stable/050_restore.html — restore ไปปลายทางแยก
-- https://restic.readthedocs.io/en/stable/045_working_with_repos.html — snapshots และ repository operations
-- https://code.claude.com/docs/en/hooks — hook lifecycle/configuration; ต้องตรวจเวอร์ชันที่ติดตั้งจริงอีกครั้ง
+เอกสารทางการตรวจประกอบ: [Docker firewall](https://docs.docker.com/engine/network/packet-filtering-firewalls/), [Tailscale Serve](https://tailscale.com/docs/features/tailscale-serve), [pgvector](https://github.com/pgvector/pgvector), [restic restore](https://restic.readthedocs.io/en/stable/050_restore.html) ใช้ประกอบการออกแบบ ไม่ใช่ authorization หรือผลทดสอบ No7 เวอร์ชันติดตั้งต้องตรวจอีกครั้ง
