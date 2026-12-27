@@ -21,15 +21,17 @@
         "Relevant contract, security and integration gates have recorded evidence and independent review where required"
       ],
       "test_method": "See master plan and task-specific acceptance; identify commands before execution",
-      "actual_result": "Not accepted; see referenced checkpoint",
-      "evidence": [],
+      "actual_result": "Batch058 reconciliation: Owner confirms VM100 and canonical sources; scoped service/data ownership and independent inventory acceptance still pending.",
+      "evidence": [
+        "reports/batches/batch-058/summary.md"
+      ],
       "changed_files": [],
-      "blocker": "Owner must confirm VM100 identity and safe audit scope",
+      "blocker": "Owner confirms VM100 and canonical sources; scoped service/data ownership and independent inventory acceptance still pending.",
       "deferred_reason": null,
       "resume_condition": "Resolve blocker and complete dependencies before execution",
       "retry_count": 0,
       "created_date": "2026-12-25",
-      "updated_date": "2026-12-25",
+      "updated_date": "2026-12-27",
       "completed_date": null,
       "git_commit_reference": null
     },
@@ -53,15 +55,17 @@
         "Relevant contract, security and integration gates have recorded evidence and independent review where required"
       ],
       "test_method": "See master plan and task-specific acceptance; identify commands before execution",
-      "actual_result": "Not accepted; see referenced checkpoint",
-      "evidence": [],
+      "actual_result": "Batch058 reconciliation: BFF/Keycloak selected; issuer/client/audience/callback, provisioning/session/retention/lifecycle decisions and independent contract review pending.",
+      "evidence": [
+        "reports/batches/batch-058/summary.md"
+      ],
       "changed_files": [],
-      "blocker": "Target and identity/session decisions pending",
+      "blocker": "BFF/Keycloak selected; issuer/client/audience/callback, provisioning/session/retention/lifecycle decisions and independent contract review pending.",
       "deferred_reason": null,
       "resume_condition": "Resolve blocker and complete dependencies before execution",
       "retry_count": 0,
       "created_date": "2026-12-25",
-      "updated_date": "2026-12-25",
+      "updated_date": "2026-12-27",
       "completed_date": null,
       "git_commit_reference": null
     },
@@ -398,15 +402,17 @@
         "Relevant contract, security and integration gates have recorded evidence and independent review where required"
       ],
       "test_method": "See master plan and task-specific acceptance; identify commands before execution",
-      "actual_result": "Not accepted; see referenced checkpoint",
-      "evidence": [],
+      "actual_result": "Batch058 reconciliation: Synthetic preview and disposable CI services exist; real-service ownership/monitoring scope and P08-T002 independent target acceptance pending.",
+      "evidence": [
+        "reports/batches/batch-058/summary.md"
+      ],
       "changed_files": [],
-      "blocker": "No approved isolated test services",
+      "blocker": "Synthetic preview and disposable CI services exist; real-service ownership/monitoring scope and P08-T002 independent target acceptance pending.",
       "deferred_reason": null,
       "resume_condition": "Resolve blocker and complete dependencies before execution",
       "retry_count": 0,
       "created_date": "2026-12-25",
-      "updated_date": "2026-12-25",
+      "updated_date": "2026-12-27",
       "completed_date": null,
       "git_commit_reference": null
     },

@@ -2,6 +2,13 @@
 
 Updated 2026-12-27. This file is a checkpoint, not a worker queue or approval system.
 
+## Batch058 — dependency reconciliation / PARTIAL
+
+Five read-only gate checks, no unjustified implementation. VM100/canonical-source
+owner confirmation supersedes obsolete unknown-target blocker. Independent
+review/isolated IdP/worker sandbox/visible demo remain actual gates. Register0DONE;
+see batch058 report. Preview retained; e249278CIpending when recorded.
+
 ## Batch057 — uncertain write response / IMPLEMENTED
 
 Lost response after real synthetic POST201 reproduced then warning/recovery

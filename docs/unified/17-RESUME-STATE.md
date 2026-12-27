@@ -13,6 +13,17 @@ Canonical plan is `01-MASTER-PLAN.md`; do not restart Phase 0 without reason.
 
 ## Current checkpoint
 
+**Batch058 dependency reconciliation:** owner VM100/canonical-source confirmation
+is current; do not retain target-unknown blocker. Phase0 still needs service/data
+ownership and scoped independent acceptance. No install/worker/IdP/service changes.
+P08v1 metadata/graphs and M0 fixes verified locally; further acceptance needs
+separate reviewer, actual isolated IdP/lifecycle contracts and visible-demo tools.
+No independent subagent in session, no Xvfb/websockify/Java on PATH. No fabricated
+login/worker to bypass gates. See batch058 report. Latest applicatione249278,
+CI52168010071 pending at reconciliation; previouseb74df6CI52166026427success.
+Preview retained. Run checker/fetch/CI first on resume; next safe work only after
+real finding, contract decision or review evidence, not endless checker expansion.
+
 **Batch057 resumed/verified:** lost response after actual POST201 now warns write
 may have committed, no automatic retry; browser proves exactly one synthetic
 stored task in scenario and recovers through paging. Node64/TS/Vite/ChromiumPASS,

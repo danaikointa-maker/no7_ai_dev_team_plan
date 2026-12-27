@@ -1,5 +1,17 @@
 # Phase 0 — System audit และ gap analysis
 
+## Current correction — 2026-12-27 / Batch058
+
+Historical snapshots below remain evidence for their dates, not current blockers.
+Owner explicitly identifies this workspace/server as VM100 and confirms canonical
+project-use sources resource/07-kanbo and resource/134-lamplark (see AGENTS.md).
+Both package manifests still exist. Source redistribution is NOT authorized.
+Read-only service-name check still lists cloudflared/Ollama/Redis, not proof of
+their data/config ownership or permission to modify them. No configuration,
+credentials, customer records, production DB or worker scripts were read/run.
+Phase0 acceptance remains pending actual scoped service/target evidence and
+independent review; do not restart inventory or repeatedly ask for VM identity.
+
 ตรวจวันที่ 2026-12-24 บน host `ai-server`; baseline Git `ea7ea4a` สาขา local
 `no7-local-ollama` ตรงกับ remote `main` ขณะเริ่มตรวจ. เป็นการตรวจเฉพาะสิ่งที่
 ระบุด้านล่าง ไม่ใช่การรับรอง production และไม่ได้อ่าน secrets หรือฐานข้อมูลจริง.
