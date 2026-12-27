@@ -53,11 +53,16 @@ than guessing. See [integration matrix](03-INTEGRATION-MATRIX.md),
 [proposed architecture](02-ARCHITECTURE.md), `14-PROGRESS-TRACKER.md` and existing `../IMPLEMENTATION_BACKLOG.md`,
 `../ARCHITECTURE_DECISIONS.md`, `../UNIFIED_OPERATING_MODEL.md` for detailed history.
 
-## ข้อเสนออัปเกรดจากวิดีโอ — 27 ธันวาคม 2026
+## ข้อเสนออัปเกรดจากวิดีโอ — v2, 27 ธันวาคม 2026
 
-เจ้าของขอเพิ่มแผนความจำข้ามเครื่องและหลาย agent/ผู้ให้บริการ โดยคง No7 เป็นแกนกลางและรักษางานเดิม:
+เจ้าของขอทบทวนแผนเดิม ข้อเสนอใหม่ และสิ่งที่ขาด โดยคง No7 เป็นแกนกลาง รักษางานเดิม และต้องมีผลทดสอบจริงก่อนอ้างว่าเสร็จ:
 
-- [แผนอัปเกรดและเกณฑ์ทดสอบ](No7-AI-Upgrade-Plan-TH.md) — 30 งานเสนอใหม่ ต้อง map กับ backlog เดิมก่อนเริ่ม ไม่ใช่ worker queue หรือคำประกาศว่างานเริ่มแล้ว
-- [คำสั่ง VS Code สำหรับ Codex/Cline](No7-AI-VSCode-Upgrade-Prompt-TH.md) — เริ่ม U01–U05 แบบตรวจสภาพจริงและรวมแผน
+- [แผนอัปเกรด v2 และ acceptance](No7-AI-Upgrade-Plan-TH.md) — 30 work packages รหัส UPG-01 ถึง UPG-30 แยกจาก Unified Work U1–U17 เดิม ต้อง map/deduplicate กับ registry เดิมก่อนนับงาน ไม่เพิ่ม engine หรือ registry คู่ขนาน
+- [คำสั่ง VS Code v2 สำหรับ Codex/Cline](No7-AI-VSCode-Upgrade-Prompt-TH.md) — ตรวจเฉพาะ gap ที่ยังไม่มี current evidence, ลงมือ slice ที่มีพฤติกรรมจริง, browser/URL, checkpoint และเดินงานต่อสูงสุด 5 งานต่อ batch ตาม dependency
 
-เอกสารทั้งสองเป็นข้อเสนอประกอบ canonical plan นี้ ไม่เปลี่ยนสถานะ phase หรือ historical evidence ระบบจริงบน VM100, browser, DB/IdP, หลาย provider และ restore/rollback ยัง NOT_RUN ในรอบจัดทำเอกสาร การอัปโหลดเอกสารไม่ใช่ deployment หรือ production acceptance อ่าน AGENTS.md ล่าสุดสำหรับ scope สิทธิ์ templates ที่เจ้าของยืนยันแล้ว และรักษาข้อจำกัด redistribution/deployment gates
+Milestones: M0 smoke/หน้าเว็บพื้นฐาน → M1 pilot agent วงจรแรก → M2 หลาย provider/ความจำข้ามเครื่อง → M3 integrated private canary → M4 release readiness; แต่ละจุดมี gate แยก ไม่รับประกัน “อีก 15 งาน/3 รอบ” เป็นจำนวนงานใหม่หรือเวลาถึงการทดสอบ
+
+v2 แก้ retry/dependency/ID collision, แยก local metadata จาก runtime, เพิ่ม side-effect fencing/cancel recovery, provider/data/budget policy และ reuse rights ตาม AGENTS ล่าสุด ทั้งสองไฟล์เป็นข้อเสนอประกอบ canonical plan นี้ ไม่เปลี่ยนสถานะ phase/accepted decisions หรือ historical evidence และไม่ปลดล็อก worker scripts, real-data access หรือ target deployment โดยตัวเอกสาร
+
+Backend/frontend suite, VM100/browser/DB/IdP, real multi-agent/providers, restore/rollback และ clean-machine installer ยัง NOT_RUN ในรอบทบทวนเอกสาร GitHub/CI review ให้รายงานเฉพาะผลของ commit ที่ตรวจจริง ไม่ใช่ production acceptance; ไม่เผยแพร่ template source/assets
+
