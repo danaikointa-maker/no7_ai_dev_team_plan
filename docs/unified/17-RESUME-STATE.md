@@ -13,6 +13,20 @@ Canonical plan is `01-MASTER-PLAN.md`; do not restart Phase 0 without reason.
 
 ## Current checkpoint
 
+**Terminal evidence recovery verified (2026-12-27):** capture command output to
+private temporary files, include explicit exit codes, then read those files.
+Fetch, register checker, diff check and GitHub API inspection all exited 0.
+CI runs 52168351135 (aa7fdfe), 52168180405 (8d1c5ab) and 52168010071
+(e249278) are SUCCESS. Preview HTTP200 verified; not browser-flow acceptance.
+Register remains 14 provisional packages: 11 WAITING, 2 BLOCKED, 1 IMPLEMENTED,
+0 DONE, no errors and no unblocked tasks. Terminal evidence is no longer the
+blocker. Independent review, scoped service/data ownership, isolated identity
+contracts, visible-demo and worker sandbox/policy approvals still remain.
+No application change or new implementation batch; no new build/browser/DB
+acceptance. Do not repeat status-only batches or invent work to fill a batch.
+Next: obtain actual separate review and approved identity/runtime prerequisites.
+This recovery checkpoint changes only this resume file; no production mutation.
+
 **Gate-bound checkpoint after058 (not final completion):** latest application
 e249278 CI52168010071SUCCESS; docs8d1c5ab CI52168180405IN_PROGRESS at last check.
 Local/remote0/0, clean tree, mainb0f6bed unchanged; previewPID85930 loopbackHTTP200.
