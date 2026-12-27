@@ -187,7 +187,7 @@ Emergency stop ต้อง auth/audit และมี operator path เมื�
 | UPG-01 | ยืนยัน repo/HEAD/branch/dirty work และ target identity; preserve inventory | — | P0-1, resume |
 | UPG-02 | requirements→existing IDs→gap map, deduplicate, เลือก milestone และนับงาน | 01 | backlog, roadmap 29, tracker |
 | UPG-03 | read-only services/ports/DB/IdP/tunnel ownership/capacity ที่อนุญาต; unknown ชัดเจน | 01 | P0-2/3, G3.1 |
-| UPG-04 | baseline backend/frontend/build และ M0 smoke เมื่อ scope พร้อม; logs+revision | 01,03 | CI, manifests, P0-4 |
+| UPG-04 | baseline backend/frontend/build และ M0 smoke เมื่อ scope พร้อม; logs+revision; แก้ baseline defects ที่เกี่ยวข้องก่อนปิด gate | 01,03 | CI, manifests, P0-4 |
 | UPG-05 | accepted authority/identity/sandbox/data/provider policy และ pilot scope/resource/stop decisions | 02,03 | authority/worker proposals, G2.1/5 |
 | UPG-06 | consistent backup และ isolated restore drill; old app/data invariants ผ่าน | 03,05 | G3.2/5, backup tools |
 | UPG-07 | selected login/session/RBAC + expiry/revoke/deny; mapping ข้าม view ที่ใช้ใน milestone | 05 | auth/project registry, ID-01/02 |
@@ -258,9 +258,22 @@ Browser ใช้ VS Code browser หรือ Windows browser ที่เป�
 
 รอบนี้อ่านเอกสารเก่า+ใหม่และ scoped source ที่ระบุ ปรับข้อเสนอและ companion prompt พร้อมการเชื่อมแผนหลัก ตรวจความสอดคล้องเอกสารก่อนส่ง GitHub การอ่าน source ไม่ใช่ผลทดสอบ runtime ไม่อ้างว่าปิด UPG ใดด้วยการเขียนแผน
 
-Backend/frontend suite, live models/agent collaboration, browser, real DB/IdP, VM100, restore/rollback และ clean-machine installer: NOT_RUN ในรอบทบทวนนี้ CI/GitHub review ให้รายงานเฉพาะผลที่เห็นจริงของ commit ที่ส่ง ไม่ยืมผลเก่าเป็นผลใหม่ การแก้เอกสารไม่เปลี่ยนสถานะ phase เดิมหรือเผยแพร่ template source/assets
+### ผล CI ที่พบจริงและ baseline defects
 
-Next: revalidate workspace จริงแล้ว UPG-01/02/03 และส่วน UPG-04 ที่อนุญาต ไม่ restart audit ทุกอย่างที่มี current evidence ถ้า gate ต้องตัดสินใจใช้ UPG-05 ระบุ decision เดิมที่มีแล้วก่อนถามใหม่ จากนั้นเลือก M0/M1 ที่ dependency พร้อมและลงมือทำ slice ที่เกิดพฤติกรรมจริง ไม่เพิ่ม preparation contracts ซ้ำ
+ตรวจ GitHub Actions ของ commit ก่อนทบทวน `fd084664e07e7532bd7ad4c64d5e1dd1827f4d86` เทียบกับ v2 commit `2983e9d1475bd2863dde0d6ea093e18d04c8648c` ทั้งสองชุดให้ผล backend 587 passed / 2 failed; dashboard job ผ่าน tests/build/audit เป็นผล CI ของ commits ที่ระบุ ไม่ใช่ผล VM100/browser และไม่ส่งต่อเป็น PASS อัตโนมัติของ commit ภายหลัง
+
+| ข้อค้นพบ | หลักฐาน/ผล | การจัดงานต่อ |
+| --- | --- | --- |
+| BASE-DB — PostgreSQL migration | test_postgres_migration_backfills_tenant_scope fail ทั้งก่อน/หลัง; migration 20261202_07 ใช้ column ไม่ quote ใน CHECK ขณะที่ SQL สร้างชื่อคอลัมน์แบบ quote และ PostgreSQL error ใกล้ column | UPG-04/08: ทำ scoped fix พร้อม failing regression, fresh upgrade และ applicable upgrade-path checks ใน disposable PostgreSQL; ห้าม migrate ของจริงหรือแก้ migration ที่ deploy แล้วโดยไม่ประเมินสถานะ |
+| BASE-DOC — README test count | test_the_readme_publishes_the_collected_test_count fail ทั้งก่อน/หลัง; README 549 แต่ collect 589 | UPG-04: ยืนยัน full collection และแก้คำอ้างที่เกี่ยวข้องทั้งหมด ห้ามลด tests/assertion หรือปิด count gate |
+| Dashboard CI | job dashboard ผ่านใน v2 commit ข้างต้น | ใช้เฉพาะ test/build ใน CI; real browser/login/target ยัง NOT_RUN |
+| Overall CI | ไม่ผ่านเพราะ 2 baseline failures ที่ยืนยันจาก logs เดิมและใหม่ | ไม่ merge/deploy/ปิด readiness จนแก้ defects และ required suite ผ่านบน revision ล่าสุด |
+
+ดู [baseline CI](https://github.com/danaikointa-maker/no7_ai_dev_team_plan/actions/runs/52054067213) และ [v2 CI ที่ตรวจ](https://github.com/danaikointa-maker/no7_ai_dev_team_plan/actions/runs/52057575795) พร้อม source [migration](../../infra/migrations/versions/20261202_07_cross_project_projection.py) และ [README count test](../../apps/api/tests/test_readme_diagrams.py) ข้อมูลนี้บันทึก bug ที่มีอยู่แล้ว ไม่ใช่การแก้ runtime ใน PR เอกสารนี้ และไม่อ้างว่า v2 ทำให้ tests ทั้งสองล้ม
+
+Local backend/frontend full suite, live models/agent collaboration, browser, real DB/IdP บน target, VM100, restore/rollback และ clean-machine installer: NOT_RUN ในรอบทบทวนนี้ ส่วน suite ที่รันใน CI แสดงตามตารางข้างต้น CI/GitHub review ให้รายงานเฉพาะผลที่เห็นจริงของ commit ที่ส่ง ไม่ยืมผลเก่าเป็นผลใหม่ การแก้เอกสารไม่เปลี่ยนสถานะ phase เดิมหรือเผยแพร่ template source/assets
+
+Next: revalidate workspace จริงแล้ว UPG-01/02/03 และ UPG-04 โดยนำ BASE-DB/BASE-DOC ไปผูก existing defect tasks หรือสร้าง subtasks ภายใน registry เดิม ไม่เพิ่ม packages ซ้ำ ถ้า source fix อยู่ใน scope ที่อนุญาตจึงทำและ rerun ไม่ถือว่าบันทึก bug เท่ากับแก้แล้ว ไม่ restart audit ทุกอย่างที่มี current evidence ถ้า gate ต้องตัดสินใจใช้ UPG-05 ระบุ decision เดิมที่มีแล้วก่อนถามใหม่ จากนั้นเลือก M0/M1 ที่ dependency พร้อมและลงมือทำ slice ที่เกิดพฤติกรรมจริง ไม่เพิ่ม preparation contracts ซ้ำ
 
 ## 15. เอกสารและ source ที่ใช้ตรวจ
 
