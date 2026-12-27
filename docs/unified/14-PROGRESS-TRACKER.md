@@ -2,6 +2,12 @@
 
 Updated 2026-12-27. This file is a checkpoint, not a worker queue or approval system.
 
+## Batch 053 — deep graph regression fix / IMPLEMENTED
+
+1200-node chain/cycle no longer crash recursive traversal;19focused,625full/
+7skip (632collected), scoped Ruff pass. CI4560955success52164368797.
+Register remains14provisional/0DONE; no new independent acceptance.
+
 ## Batch 052 — dependency/acceptance deadlock guards / IMPLEMENTED
 
 16focused;622pass/7skip full (629 collected); Ruff pass. Duplicate/blank deps,

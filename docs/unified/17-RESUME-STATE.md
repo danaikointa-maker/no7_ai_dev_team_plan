@@ -13,6 +13,12 @@ Canonical plan is `01-MASTER-PLAN.md`; do not restart Phase 0 without reason.
 
 ## Current checkpoint
 
+**Batch 053:**1200-task chain/cycle now structured JSON, no RecursionError;
+approved-cancelled children excluded from leaf totals.19focused,625full/skip7
+(632collected), README632, scoped Ruff pass. CI456095552164368797 success.
+Register14leaves0DONE, no unblocked; full schema/evidence independence pending.
+See batch053. Reassess scope now rather than endless checker enhancements.
+
 **Batch 052:** checker now rejects duplicate/blank deps, DONE with unfinished
 prerequisites, and combined parent/dependency acceptance deadlocks.16focused,
 full622/skip7 (629collected), Ruff pass; README629. CI c19795952163968617 and

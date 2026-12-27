@@ -71,25 +71,24 @@ def inspect(register):
             and item["cancellation_approval"].strip()
         ):
             errors.append(f"missing cancellation approval: {key}")
-    visiting, visited = set(), set()
-
-    def visit(key):
-        if key in visiting:
-            errors.append(f"dependency cycle: {key}")
-            return
-        if key in visited:
-            return
-        visiting.add(key)
-        for dep in by_id[key]["dependencies"]:
+    # Iterative elimination is safe beyond Python's recursion depth.
+    dependency_graph = {}
+    for key, item in by_id.items():
+        dependency_graph[key] = {dep for dep in item["dependencies"] if dep in by_id}
+        for dep in item["dependencies"]:
             if dep not in by_id:
                 errors.append(f"missing dependency: {key} -> {dep}")
-            else:
-                visit(dep)
-        visiting.remove(key)
-        visited.add(key)
-
-    for key in by_id:
-        visit(key)
+    pending_dependencies = set(dependency_graph)
+    while pending_dependencies:
+        ready_dependencies = {
+            key
+            for key in pending_dependencies
+            if not (dependency_graph[key] & pending_dependencies)
+        }
+        if not ready_dependencies:
+            errors.append("dependency cycle: " + ", ".join(sorted(pending_dependencies)))
+            break
+        pending_dependencies -= ready_dependencies
     children = {key: [] for key in by_id}
     for key, item in by_id.items():
         parent = item.get("parent_task_id")

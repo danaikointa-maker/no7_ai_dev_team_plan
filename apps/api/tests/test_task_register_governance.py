@@ -167,3 +167,28 @@ def test_invalid_parent_type_does_not_traceback(tmp_path):
     assert result.returncode == 1
     assert "parent" in " ".join(json.loads(result.stdout)["errors"])
     assert "Traceback" not in result.stderr
+
+
+def test_deep_dependency_chain_is_valid_without_recursion_error(tmp_path):
+    items = [task(str(i), dependencies=[str(i + 1)] if i < 1199 else []) for i in range(1200)]
+    result = run_check(tmp_path, items)
+    assert result.returncode == 0
+    assert json.loads(result.stdout)["errors"] == []
+
+
+def test_deep_dependency_cycle_reports_error_not_traceback(tmp_path):
+    items = [task(str(i), dependencies=[str((i + 1) % 1200)]) for i in range(1200)]
+    result = run_check(tmp_path, items)
+    assert result.returncode == 1
+    assert "cycle" in " ".join(json.loads(result.stdout)["errors"])
+    assert "Traceback" not in result.stderr
+
+
+def test_cancelled_approved_child_is_excluded_from_leaf_remaining(tmp_path):
+    parent, child = task("A", "DONE", evidence=["report"]), task("B", "CANCELLED")
+    child["parent_task_id"] = "A"
+    child["cancellation_approval"] = "owner-approved-cancellation"
+    result = run_check(tmp_path, [parent, child])
+    assert result.returncode == 0
+    output = json.loads(result.stdout)
+    assert output["leaf_remaining"] == output["leaf_total"] == 0
