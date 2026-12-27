@@ -30,13 +30,27 @@ def inspect(register):
         raise ValueError("register must be an object")
     # Unversioned diagnostic inputs retain legacy graph checks; real v1 registers
     # must satisfy the complete declared metadata shape before graph traversal.
-    if "schema_version" in register:
+    versioned = any(key in register for key in ("schema_version", "scope_completeness", "note"))
+    if versioned:
         schema_path = Path(__file__).resolve().parents[1] / "config/task-register.schema.json"
         schema = json.loads(schema_path.read_text(encoding="utf-8"))
         validator = Draft202012Validator(schema, format_checker=FormatChecker())
         for error in validator.iter_errors(register):
-            location = "/".join(str(part) for part in error.absolute_path) or "$"
-            errors.append(f"schema {location}: {error.message}")
+            # Never echo untrusted values or unknown property names in diagnostics.
+            known = set(schema["properties"]) | set(schema["$defs"]["task"]["properties"])
+            location = (
+                "/".join(
+                    str(part) if isinstance(part, int) or part in known else "?"
+                    for part in error.absolute_path
+                )
+                or "$"
+            )
+            missing = ""
+            if error.validator == "required" and isinstance(error.instance, dict):
+                missing = " missing=" + ",".join(
+                    key for key in error.validator_value if key not in error.instance
+                )
+            errors.append(f"schema {location}: {error.validator}{missing}")
         if errors:
             return {"errors": errors}
     tasks = register.get("tasks")
@@ -51,6 +65,16 @@ def inspect(register):
         ):
             raise ValueError("each task needs an id")
         key = item["id"]
+        if versioned:
+            if item["phase_id"] != key.split("-")[0]:
+                errors.append(f"phase_id does not match id: {key}")
+            if item["updated_date"] < item["created_date"]:
+                errors.append(f"updated_date precedes created_date: {key}")
+            completed = item["completed_date"]
+            if (item["status"] == "DONE") != (completed is not None):
+                errors.append(f"completed_date inconsistent with status: {key}")
+            if completed and not item["created_date"] <= completed <= item["updated_date"]:
+                errors.append(f"completed_date outside created_date/updated_date: {key}")
         if key in by_id:
             errors.append(f"duplicate task id: {key}")
         else:
@@ -172,6 +196,7 @@ def inspect(register):
     )
     leaf_done = sum(item.get("status") == "DONE" for item in leaves)
     return {
+        "validation_mode": "versioned_v1" if versioned else "legacy_graph_only",
         "counts": {status: counts[status] for status in STATUSES},
         "registered_total": len(tasks),
         "current_total": len(tasks) - cancelled,

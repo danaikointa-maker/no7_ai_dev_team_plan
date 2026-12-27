@@ -13,6 +13,12 @@ Canonical plan is `01-MASTER-PLAN.md`; do not restart Phase 0 without reason.
 
 ## Current checkpoint
 
+**Batch055:** safe schema diagnostics, explicit validation_mode, metadata envelope
+version-downgrade rejection and phase/date coherence;25focused631full/7skip
+638collected. Current registerv1/errors0/14provisional0DONE. Independent evidence
+review remains pending. Next reproduce M0 create feedback with >50 tasks (new
+item hidden by page0 refresh), then fix narrowly with browser regression.
+
 **Batch054 / active continuous resume:** v1 metadata schema/checker implemented;
 21focused, full627pass/7skip634collected, Node64, TS/Vite and Chromium five widths
 PASS. Preview retained. CI795829b52164739822success supersedes cancelled8ab43f8.

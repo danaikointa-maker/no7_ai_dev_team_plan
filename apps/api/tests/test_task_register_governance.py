@@ -230,3 +230,66 @@ def test_unsupported_register_version_fails_closed(tmp_path):
     )
     assert result.returncode == 1
     assert "schema_version" in result.stdout
+
+
+def test_schema_diagnostics_do_not_echo_untrusted_values(tmp_path):
+    document = json.loads(
+        (SCRIPT.parent.parent / "docs/unified/19-MASTER-TASK-REGISTER.json").read_text()
+    )
+    document["tasks"][0]["retry_count"] = "PRIVATE_CANARY_VALUE"
+    target = tmp_path / "private.json"
+    target.write_text(json.dumps(document))
+    result = subprocess.run(
+        [sys.executable, str(SCRIPT), str(target)], capture_output=True, text=True
+    )
+    assert result.returncode == 1
+    assert "PRIVATE_CANARY_VALUE" not in result.stdout + result.stderr
+    assert "retry_count" in result.stdout
+
+
+def test_versioned_register_cannot_silently_downgrade_by_removing_version(tmp_path):
+    document = json.loads(
+        (SCRIPT.parent.parent / "docs/unified/19-MASTER-TASK-REGISTER.json").read_text()
+    )
+    del document["schema_version"]
+    target = tmp_path / "downgrade.json"
+    target.write_text(json.dumps(document))
+    result = subprocess.run(
+        [sys.executable, str(SCRIPT), str(target)], capture_output=True, text=True
+    )
+    assert result.returncode == 1
+    assert "schema_version" in result.stdout
+
+
+def test_versioned_dates_and_phase_match_are_coherent(tmp_path):
+    for field, value in [
+        ("updated_date", "2020-01-01"),
+        ("phase_id", "P12"),
+        ("completed_date", "2026-12-26"),
+    ]:
+        document = json.loads(
+            (SCRIPT.parent.parent / "docs/unified/19-MASTER-TASK-REGISTER.json").read_text()
+        )
+        document["tasks"][0][field] = value
+        target = tmp_path / "coherence.json"
+        target.write_text(json.dumps(document))
+        result = subprocess.run(
+            [sys.executable, str(SCRIPT), str(target)], capture_output=True, text=True
+        )
+        assert result.returncode == 1, field
+        assert field in result.stdout
+
+
+def test_validation_scope_is_explicit(tmp_path):
+    output = json.loads(run_check(tmp_path, [task("A")]).stdout)
+    assert output["validation_mode"] == "legacy_graph_only"
+    result = subprocess.run(
+        [
+            sys.executable,
+            str(SCRIPT),
+            str(SCRIPT.parent.parent / "docs/unified/19-MASTER-TASK-REGISTER.json"),
+        ],
+        capture_output=True,
+        text=True,
+    )
+    assert json.loads(result.stdout)["validation_mode"] == "versioned_v1"
