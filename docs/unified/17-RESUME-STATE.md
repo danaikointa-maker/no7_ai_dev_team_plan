@@ -13,6 +13,13 @@ Canonical plan is `01-MASTER-PLAN.md`; do not restart Phase 0 without reason.
 
 ## Current checkpoint
 
+**Batch 052:** checker now rejects duplicate/blank deps, DONE with unfinished
+prerequisites, and combined parent/dependency acceptance deadlocks.16focused,
+full622/skip7 (629collected), Ruff pass; README629. CI c19795952163968617 and
+657d49552163704410 success. Current register14leaves0DONE/noerrors/no unblocked.
+Next safe investigation P08-T001 deep graph/schema gaps; independent QA, IdP and
+worker approvals still not met. See reports/batches/batch-052/summary.md.
+
 **Batch 051:** checker rejects orphan/self/cyclic parents and DONE parent with
 unaccepted child; additive leaf counts prevent interpreting parent+child totals
 as a completion denominator. Three new regression cases red then green; focused12,

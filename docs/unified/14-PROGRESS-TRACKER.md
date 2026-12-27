@@ -2,6 +2,12 @@
 
 Updated 2026-12-27. This file is a checkpoint, not a worker queue or approval system.
 
+## Batch 052 — dependency/acceptance deadlock guards / IMPLEMENTED
+
+16focused;622pass/7skip full (629 collected); Ruff pass. Duplicate/blank deps,
+DONE prerequisites and combined parent/dependency cycles rejected. CI c197959
+success52163968617. No parent acceptance. See batch052 report.
+
 ## Batch 051 — P08-T001 parent semantics / IMPLEMENTED
 
 Parent reference/cycle/DONE guards and additive leaf totals;12focused,618pass/

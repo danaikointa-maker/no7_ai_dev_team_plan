@@ -137,3 +137,33 @@ def test_nested_packages_report_leaf_counts_without_changing_legacy_counts(tmp_p
     assert output["leaf_total"] == 1
     assert output["leaf_done"] == 1
     assert output["leaf_remaining"] == 0
+
+
+def test_done_requires_accepted_dependencies(tmp_path):
+    result = run_check(tmp_path, [task("A"), task("B", "DONE", ["A"], ["report"])])
+    assert result.returncode == 1
+    assert "DONE dependency not DONE" in " ".join(json.loads(result.stdout)["errors"])
+
+
+def test_duplicate_and_blank_dependencies_are_rejected(tmp_path):
+    for deps in [["A", "A"], [" "]]:
+        result = run_check(tmp_path, [task("A"), task("B", dependencies=deps)])
+        assert result.returncode == 1
+        assert "dependencies" in " ".join(json.loads(result.stdout)["errors"])
+
+
+def test_parent_and_dependency_edges_cannot_form_combined_deadlock(tmp_path):
+    parent, child = task("A"), task("B", dependencies=["A"])
+    child["parent_task_id"] = "A"
+    result = run_check(tmp_path, [parent, child])
+    assert result.returncode == 1
+    assert "acceptance cycle" in " ".join(json.loads(result.stdout)["errors"])
+
+
+def test_invalid_parent_type_does_not_traceback(tmp_path):
+    item = task("A")
+    item["parent_task_id"] = []
+    result = run_check(tmp_path, [item])
+    assert result.returncode == 1
+    assert "parent" in " ".join(json.loads(result.stdout)["errors"])
+    assert "Traceback" not in result.stderr

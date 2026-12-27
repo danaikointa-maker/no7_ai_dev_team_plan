@@ -48,6 +48,10 @@ def inspect(register):
             isinstance(dep, str) for dep in item["dependencies"]
         ):
             raise ValueError(f"invalid dependencies: {key}")
+        if any(not dep.strip() for dep in item["dependencies"]) or len(
+            set(item["dependencies"])
+        ) != len(item["dependencies"]):
+            errors.append(f"blank or duplicate dependencies: {key}")
         acceptance = item.get("acceptance_criteria")
         if (
             not isinstance(acceptance, list)
@@ -118,12 +122,26 @@ def inspect(register):
             for child in children[key]
         ):
             errors.append(f"parent DONE with unaccepted child: {key}")
+    # Acceptance requires dependencies AND accepted children; either edge type
+    # alone can be acyclic while their union deadlocks the work.
+    graph = {
+        key: set(child for child in children[key])
+        | {dep for dep in item["dependencies"] if dep in by_id}
+        for key, item in by_id.items()
+    }
+    pending = set(graph)
+    while pending:
+        ready = {key for key in pending if not (graph[key] & pending)}
+        if not ready:
+            errors.append("acceptance cycle: " + ", ".join(sorted(pending)))
+            break
+        pending -= ready
     unblocked = []
     for key, item in by_id.items():
         deps = item["dependencies"]
         satisfied = all(dep in by_id and by_id[dep].get("status") == "DONE" for dep in deps)
-        if item.get("status") == "READY" and not satisfied:
-            errors.append(f"READY dependency not DONE: {key}")
+        if item.get("status") in ("READY", "DONE") and not satisfied:
+            errors.append(f"{item['status']} dependency not DONE: {key}")
         if item.get("status") in ("WAITING", "DEFERRED") and deps and satisfied:
             unblocked.append(key)
     counts = Counter(item.get("status") for item in tasks if item.get("status") in STATUSES)
