@@ -12,7 +12,7 @@ from no7_api import main
 from no7_api.auth import get_current_user
 from no7_api.database import database_url, get_db_session
 from no7_api.models import AuditLog, CentralTask, ProjectMembership, TenantMembership, User
-from sqlalchemy import func, select
+from sqlalchemy import event, func, select
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
 
@@ -100,6 +100,20 @@ async def verify_postgres_api_scope_and_concurrency(
             assert sorted(response.status_code for response in updates) == [200, 409]
             winner = next(response.json() for response in updates if response.status_code == 200)
             assert winner["version"] == 2
+
+            # Same failure injection already covered on SQLite, now exercise real PG rollback.
+            def reject_task_audit(_mapper, _connection, audit):
+                if audit.resource_id == task_id and audit.action == "task.updated":
+                    raise RuntimeError("synthetic PostgreSQL audit failure")
+
+            event.listen(AuditLog, "before_insert", reject_task_audit)
+            try:
+                with pytest.raises(RuntimeError, match="synthetic PostgreSQL audit failure"):
+                    await client.patch(task_url, json={"title": "Must roll back", "version": 2})
+            finally:
+                event.remove(AuditLog, "before_insert", reject_task_audit)
+            current_task = (await client.get(task_url)).json()
+            assert (current_task["title"], current_task["version"]) == (winner["title"], 2)
             hidden_headers = {"x-test-user": str(member_id)}
             assert (await client.get(task_url, headers=hidden_headers)).status_code == 404
             # outsider_id was deliberately promoted to super_admin in schema verification;
