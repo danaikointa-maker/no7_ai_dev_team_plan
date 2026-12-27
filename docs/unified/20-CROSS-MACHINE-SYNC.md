@@ -44,12 +44,10 @@ or guarantee against simultaneous edits.
 
 ## Current checkpoint
 
-One machine reported a **not-yet-integrated local checkpoint** through batch 045.
-It and its supporting source, register and reports may not be in this revision.
-In that local checkpoint,
-P08-T001 remains IMPLEMENTED with independent QA and checker contracts pending;
-the Windows live demo remains LIVE_BROWSER_PENDING. The register's 14 coarse
-entries are not a project-wide denominator. Check current Git history and the
-latest available checkpoint for updates rather than treating this paragraph as live state.
-The other machine's branch, unpushed work and active task claims remain unknown
-until its operator reports them.
+As clarified by the owner on 2026-12-27, only this machine and GitHub currently
+exist. Additional-machine steps above are future coordination guidance, not a
+present blocker. P08-T001 remains IMPLEMENTED with independent QA and checker
+contracts pending; the live browser demonstration remains pending. The register's
+14 coarse entries are not a project-wide denominator. Check current Git status,
+remote main and `17-RESUME-STATE.md` for the latest checkpoint rather than
+treating this paragraph as live status.
