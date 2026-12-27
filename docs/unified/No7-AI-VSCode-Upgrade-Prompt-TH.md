@@ -30,7 +30,7 @@ UPG-01 ถึง UPG-30 เป็น work-package IDs ของข้อเส�
 2. อ่าน README, canonical plan, progress/resume, acceptance matrix, authority/worker proposals, template seams, backlog/roadmap และ source/tests ที่เกี่ยวกับงานจริง แยก historical notes จาก current authorization หากขัดกันให้ชี้จุดและทางแก้ ไม่ถือ proposal เป็น accepted decision
 3. Map requirement และ UPG packages กับ existing task IDs ระบุ REUSE / EXTEND / NEW / BLOCKED / OPTIONAL_NOT_SELECTED พร้อมเหตุผลและ acceptance ห้ามสร้าง contracts/blocked validators ซ้ำเพื่อแทน implementation ห้ามนับ metadata U14/U15 หรือ local advice เป็น worker
 4. ตรวจ target identity และ read-only service/port/DB/IdP/tunnel ownership/resource metadata เท่าที่อนุญาต ชื่อ ai-server ไม่พิสูจน์ VM100, listener 6380 ไม่ใช่พื้นที่ว่าง, cloudflared active ไม่พิสูจน์โดเมนของ No7 หาก scope ขาดให้บอก UNKNOWN และทำส่วนอิสระต่อ
-5. ตรวจ manifests/locks และคำสั่ง tests จาก repo ปัจจุบัน Python target ต้องตรง project/CI ไม่ยึด Windows ส่วนตัว ไม่รัน npm scripts ที่ bind 0.0.0.0 โดยอ้าง local-only เลือกเฉพาะ checks ที่ environment/dependencies พร้อมและไม่ชี้ฐานจริง บันทึก revision/env/command/exit/skip; ห้ามแต่งผลหรือแอบลด test gates
+5. ตรวจ baseline defects ที่บันทึกท้ายแผน v2: BASE-DB (PostgreSQL migration CHECK ของ column) และ BASE-DOC (README 549 แต่ full collection 589) เทียบ revision ปัจจุบันและผูก defect tasks เดิม ไม่อ้างว่าแก้แล้วหากยังไม่ได้รัน regression จริง ตัวเลขนี้เป็น historical CI ของ commits ที่ระบุ ไม่ใช่ expected count ถาวร ตรวจ manifests/locks และคำสั่ง tests จาก repo ปัจจุบัน Python target ต้องตรง project/CI ไม่ยึด Windows ส่วนตัว ไม่รัน npm scripts ที่ bind 0.0.0.0 โดยอ้าง local-only เลือกเฉพาะ checks ที่ environment/dependencies พร้อมและไม่ชี้ฐานจริง บันทึก revision/env/command/exit/skip; ห้ามแต่งผลหรือแอบลด test gates
 
 ผลส่งมอบของรอบนี้ใช้ registry/checkpoint เดิม: requirement→existing task→UPG mapping, current evidence/gaps, decision ที่มีแล้ว/ที่ยังต้องเลือก, milestone M0/M1 gates และ READY tasks สูงสุด 5 งานสำหรับรอบถัดไป ถ้ายัง map ไม่ครบให้จำนวนคงเหลือ UNKNOWN ไม่เดา 15 งาน/3 รอบเป็นเวลารับประกัน
 
@@ -134,3 +134,5 @@ URL ถ้ามี: environment / private-public / auth / client-server mapping
 ## 7. สถานะเอกสาร
 
 v2 แก้ ID collision, dependency/retry conflict, first-test milestones, real browser URL, evidence/progress และ scoped authorization ตามการทบทวน แทน v1 ในไฟล์นี้โดยคงประวัติ Git ไม่ได้เริ่ม UPG tasks หรือเปลี่ยนสถานะโครงการเป็น DONE
+
+บันทึก CI ประกอบ v2: ก่อนทบทวนและ commit 2983e9d ให้ backend 587 passed / 2 failed ที่ baseline defects เดียวกัน; dashboard job ผ่าน ข้อมูลนี้ไม่ยกเว้น required checks ของ revision ถัดไป และไม่ใช่ผล VM100/browser ต้องจัด defect tasks ใน UPG-04/08 ก่อนปิด gates ที่เกี่ยวข้อง ไม่เปลี่ยนเอกสารว่า runtime พร้อมใช้เพียงเพราะ PR เอกสารตรวจโครงสร้างผ่าน
