@@ -102,8 +102,20 @@ async def verify_postgres_api_scope_and_concurrency(
             assert winner["version"] == 2
             hidden_headers = {"x-test-user": str(member_id)}
             assert (await client.get(task_url, headers=hidden_headers)).status_code == 404
+            # outsider_id was deliberately promoted to super_admin in schema verification;
+            # that identity has authorized global read, so do not assert it is hidden.
+            cross_tenant_user = uuid4()
+            async with factory() as session:
+                session.add(
+                    User(
+                        id=cross_tenant_user,
+                        oidc_subject=str(cross_tenant_user),
+                        email=f"{cross_tenant_user}@example.test",
+                    )
+                )
+                await session.commit()
             assert (
-                await client.get(task_url, headers={"x-test-user": str(outsider_id)})
+                await client.get(task_url, headers={"x-test-user": str(cross_tenant_user)})
             ).status_code == 404
             assert (
                 await client.patch(
