@@ -243,7 +243,7 @@ apps/dashboard/           React + Vite
   src/localControlBoard.ts  P5.1 strict parser/path + P5.2 local page/filter/language helpers สำหรับ P4.1 checkpoint page (no worker/live state)
   src/*.test.ts             node --test (operator, metrics, audit, paging, persisted-board helpers)
 infra/compose.yaml        dev topology: postgres, redis, migrate, api, dashboard (loopback เท่านั้น)
-infra/migrations/         Alembic (head 20261202_11_local_control_events)
+infra/migrations/         Alembic (head 20261224_12)
 config/team.example.yaml  ตัวอย่าง team config (validator ทดสอบได้, ยังไม่ใช่ runtime config จริง)
 config/cross-project-event-envelope.schema.json  signed Phase A cross-project event contract (แยกจาก worker-event-v1)
 config/local-control-event-envelope.schema.json  P4.1 human-authenticated local control-event contract (ไม่ใช่ worker หรือ Kanbo transport)
@@ -402,6 +402,7 @@ erDiagram
 | Projects | `GET/POST /api/v1/projects`, `GET/PATCH /api/v1/projects/{id}`, `PATCH /api/v1/projects/{id}/status` | `?tenant_id=` สำหรับกรองในขอบเขตที่มองเห็น |
 | Project members | `GET/POST /api/v1/projects/{id}/members`, `PATCH/DELETE /api/v1/projects/{id}/members/{member_id}` | role 4 ระดับ |
 | Project audit | `GET /api/v1/projects/{id}/audit` | เหมือน tenant audit |
+| No7 task metadata | `GET/POST /api/v1/projects/{id}/tasks`, `GET/PATCH /api/v1/projects/{id}/tasks/{task_id}` | Project RBAC; create/list/detail และแก้ title ด้วย version; status ยังเป็น backlog ไม่ใช่ queue หรือ worker; `task_not_found` และ `task_version_conflict` เป็น refusal codes |
 | P4.1 local control events / P5.1 persisted board | `POST /api/v1/projects/{id}/control-events`, `GET /api/v1/projects/{id}/control-events/board`, `GET /api/v1/projects/{id}/control-events/runs/{run_id}/snapshot`, `GET /api/v1/projects/{id}/control-events/runs/{run_id}/replay` | Owner/Admin/Super Admin append bounded `control.*` metadata เท่านั้นโดย bind U14 task; event ID dedup + contiguous per-run sequence + one latest checkpoint/audit ใน transaction เดียว. reader ผ่าน project RBAC อ่าน snapshot/replay และ P5.1 `board` checkpoint page ผ่าน HTTP ที่ bounded ได้; board ใช้เฉพาะ persisted snapshot, บอก `live_progress_state: not_available`, ไม่มี WebSocket, queue, worker, source/model/shell/test access หรือ external dispatch |
 | Unified Work local registry | `GET/POST /api/v1/projects/{id}/unified-work/records`, `GET /api/v1/projects/{id}/unified-work/records/{record_id}` | รับเฉพาะ intake/plan/evidence/QC metadata ที่ validator เดิมผ่าน; scope tenant/project, immutable/idempotent, paginated read + audit; ไม่มี worker, source/artifact read, Kanbo mutation, GitHub, release หรือ delivery |
 | Unified Work planner/reviewer metadata | `GET /api/v1/projects/{id}/unified-work/planner-reviews/{plan_id}` | อ่านได้เฉพาะ plan U7 ที่อยู่ใน project scope ผ่าน RBAC, revalidate digest แล้วฉาย dependency/gate/package metadata ที่ bounded; ไม่มี body/write/audit write, plan generation, review decision, model/source/shell/test invocation หรือ lifecycle/runtime/external action |
@@ -425,6 +426,7 @@ erDiagram
 | tenant | `tenant_not_found`, `tenant_role_insufficient`, `tenant_suspended`, `tenant_membership_exists`, `tenant_member_not_found`, `active_tenant_member_not_found`, `transfer_tenant_owner_before_removal`, `transfer_tenant_owner_before_role_change`, `user_not_found`, `user_not_active` |
 | project | `project_not_found`, `project_role_insufficient`, `project_archived`, `project_membership_exists`, `project_member_not_found`, `project_requires_an_active_owner`, `project_status_transition_not_allowed` |
 | audit | `invalid_audit_window` (เช่น `since` อยู่หลัง `until`) |
+| task metadata | `task_not_found`, `task_version_conflict` |
 | unified work registry | `invalid_unified_work_contract`, `unified_work_scope_mismatch`, `unified_work_record_not_found`, `unified_work_record_conflict`, `unified_work_intake_not_recorded`, `unified_work_contract_link_mismatch`, `unified_work_plan_not_recorded`, `unified_work_plan_not_approved`, `unified_work_package_not_in_plan`, `unified_work_identity_mismatch`, `unified_work_role_mismatch`, `unified_work_evidence_not_recorded`, `unified_work_qc_gate_failed` |
 | unified work planner/reviewer | `unified_work_planner_review_plan_not_found`, `unified_work_planner_review_invalid_persisted_plan`, `unified_work_planner_review_document_digest_mismatch` |
 | local advisory | `local_advice_disabled`, `local_advice_invalid_request`, `local_advice_unavailable` |

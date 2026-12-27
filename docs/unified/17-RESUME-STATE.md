@@ -13,6 +13,17 @@ Canonical plan is `01-MASTER-PLAN.md`; do not restart Phase 0 without reason.
 
 ## Current checkpoint
 
+**CI follow-up 2026-12-27:** checkpoint `f2dfe93` is published on
+`checkpoint/team-baseline-20261227`; main was `12daff4` at inspection. GitHub CI
+run 52135344300 completed: dashboard passed, Python failed. Four local contract
+failures were reproduced: README endpoints, refusal codes, pinned route surface,
+and bring-up migration head. Updating those contracts/docs yielded 35 focused
+passes with scoped Ruff clean. PostgreSQL CI also reported a syntax error at
+`column` in migration `20261202_07_cross_project_projection.py` CHECK expression;
+this historical migration is unchanged pending deployment-history review and
+approved disposable PostgreSQL fresh/upgrade-path tests. CI is not green and
+main integration remains blocked; no target DB or services were touched.
+
 **Owner clarification 2026-12-27:** only this machine and GitHub are currently
 in use; there is no other machine to query or wait for. Previous mentions below
 of an unknown other machine are historical assumptions. Compare this dirty
