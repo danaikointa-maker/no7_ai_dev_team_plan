@@ -44,6 +44,16 @@ Follow-on ready work: reconcile stale security notes and improve local advisory 
 without accessing real data. Integration changes touching template sources, real DB,
 identity, execution or deployment wait for relevant decisions and safety gates.
 
+## Acceptance and reporting
+
+Governance V3: `19-MASTER-TASK-REGISTER.json` is the preliminary task-status
+register; `14-PROGRESS-TRACKER.md`, `17-RESUME-STATE.md`, historical backlogs and
+batch reports preserve context and evidence, not competing live status stores.
+The register currently contains coarse provisional work packages and is not an
+exhaustive baseline or a basis for whole-project percentages. Existing historical
+completion claims are not automatically accepted under the new definition of done.
+The checker is a partial read-only aid, not a scheduler or approval mechanism.
+
 ## V2 upgrade alignment (2026-12-27)
 
 The [V2 upgrade proposal](No7-AI-Upgrade-Plan-TH.md) and its
@@ -53,9 +63,6 @@ runtime acceptance. Use the [reconciliation matrix](21-V2-RECONCILIATION.md)
 to map UPG packages to existing phases and candidate work. Do not add their 30
 package labels to the preliminary register or count them as completed tasks.
 The matrix is a scoped planning aid, not an exhaustive deduplicated inventory.
-
-
-## Acceptance and reporting
 
 `PASS` requires a named test or observable target result. `NOT_RUN`, `BLOCKED`, and
 historical evidence are not passes. Do not compute percentages until each category

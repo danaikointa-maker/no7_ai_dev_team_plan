@@ -1,6 +1,6 @@
 # Resume state — No7 AI Officer Studio
 
-Updated 2026-12-24. Check `git status -sb`, `git log -1` and remote `main` again;
+Updated 2026-12-27. Check `git status -sb`, `git log -1` and remote `main` again;
 this checkpoint is not a live runtime, queue, approval, or proof of deployment.
 
 ## Objective and source of truth
@@ -13,11 +13,167 @@ Canonical plan is `01-MASTER-PLAN.md`; do not restart Phase 0 without reason.
 
 ## Current checkpoint
 
+**Owner clarification 2026-12-27:** only this machine and GitHub are currently
+in use; there is no other machine to query or wait for. Previous mentions below
+of an unknown other machine are historical assumptions. Compare this dirty
+workspace with current GitHub refs before integration; future cross-device work
+remains a product requirement, not a present blocker. See `22-PLAN-AUDIT.md`.
+
+**Team baseline preparation 2026-12-27:** owner authorized review and ordinary
+commit/push of reviewed changes. At inspection, GitHub main and local HEAD were
+  both `bdb071a`; substantial implementation and documentation changes were
+still uncommitted. Focused task/governance/documentation tests passed (39), and
+Ruff lint/format passed for 11 scoped Python files. This is local evidence only.
+Independent QA/security, PostgreSQL concurrency and upgrade-path acceptance,
+live browser and target acceptance remain open. Do not publish the pending
+implementation as accepted or run its migration on a target on this evidence.
+Consult current Git status and history for any later integration.
+
+**Baseline review continuation:** GitHub main was `12daff4` before this slice.
+The task/API/auth/project/governance/documentation selection passed 78 tests;
+Ruff passed across API/scripts (144 files formatted). The README count mismatch
+was reproduced with full collection (549 stated vs 621 collected), corrected,
+and the same collection-based check passed. These are local results, not full
+suite or target acceptance. The following batch entries are historical snapshots:
+references to work being uncommitted describe their original checkpoint, not the
+current Git state. Verify current status with Git.
+
+- V2 proposal documents were imported from branch `docs/video-upgrade-plan-20261227`
+  at `a210eda` and published on GitHub main at `bdb071a`. See
+  `21-V2-RECONCILIATION.md` and `22-PLAN-AUDIT.md` for candidate mappings and
+  open gates. Fine-grained deduplication is not complete. Check current Git status
+  and history for changes after this checkpoint rather than assuming publication.
+
+- Coordination: owner selected GitHub `main` as the shared integration baseline
+  and confirmed only this machine and GitHub currently exist. Use
+  `20-CROSS-MACHINE-SYNC.md` as future team coordination guidance; Git and the
+  preliminary register do not provide task locking.
+
+- Batch 045 PARTIAL: P08-T001 now preserves validation diagnostics for an
+  unhashable status; regression failed before the change and nine focused tests
+  passed afterwards. Checker remains incomplete and independent QA/security
+  pending. Counts from a register with errors are not authoritative. See
+  `reports/batches/batch-045/summary.md`; live browser gates remain unresolved.
+
+- Batch 044 PARTIAL: resumed P08-T001; rejected whitespace-only IDs after a
+  failing test, and added non-string status regression coverage. Eight focused
+  tests passed; independent QA and full checker acceptance remain pending.
+  Parent/child counting rules require an explicit contract before implementation.
+  No live browser rehearsal: isolation and host gates remain unverified. See
+  `reports/batches/batch-044/summary.md`; project totals remain unknown.
+
+- Batch 43 PARTIAL: resumed P08-T001, added three negative cases and hardened
+  blank acceptance/evidence, cancellation reference and non-object root handling.
+  Six focused tests passed. P08-T001 remains IMPLEMENTED; full schema,
+  count semantics and independent QA remain pending. See batch-043.
+
+- Batch 42 PARTIAL: V3 preliminary register and partial read-only checker created.
+  Register is not exhaustive and counts are not project progress; checker lacks
+  complete schema/evidence/cancellation and parent-count validation. Complete
+  reconciliation and independent QA before marking P08-T001 DONE. See batch-042.
+
 - Phase 0 remains BLOCKED: target identity/DB/ingress scope and independent license
   verification remain open. Scoped audit and gap analysis exist; not a full audit.
 - Phase 1 architecture and integration acceptance are proposals, not accepted ADRs.
-- Batch 9 prepares the task-authority decision in `04-AUTHORITY-DECISION.md`;
-  the options, cutover and recovery gates are unapproved and not executed.
+- Owner selected No7 central data/command authority, with Kanbo and Lamplark as
+  views and a separate greenfield system that does not touch old Kanbo data.
+  Cutover/deployment and recovery gates remain unapproved and not executed.
+- Batch 14 adds a minimal No7 task create/list foundation and schema revision;
+  no UI adapter, update, idempotency, worker, or target deployment exists yet.
+  It is not a complete integration. PostgreSQL and real identity are NOT_RUN.
+- Batch 15 adds task detail and isolated authorization, pagination, archive and
+  migration checks: 24 focused tests passed, with authentication overridden.
+  Changes from batches 14–15 remain uncommitted; check Git before continuing.
+- Batch 16 adds conditional title updates/version and audit rollback coverage;
+  27 focused tests passed in SQLite with overridden authentication. The prior
+  uncommitted schema revision was edited: verify it was never applied before
+  deployment, otherwise use a new migration. PostgreSQL concurrency is NOT_RUN.
+- Batch 17 bounds update version inputs to leave room for 32-bit increment;
+  isolated test passed, PostgreSQL NOT_RUN. Work remains uncommitted.
+- Batch 18 adds isolated cross-tenant and creation-audit rollback regressions.
+- Batch 19: owner selected server-side session/BFF in
+  `07-IDENTITY-SESSION-DECISION.md`; no BFF is implemented. Provider, lifecycle,
+  callback/ingress and provisioning remain open; UI integration remains blocked.
+- Batch 20: owner selected Keycloak for isolated design/rehearsal only. Its token
+  audience and No7's multi-audience `azp` policy require interoperability tests;
+  version, realm, callback and actual isolated environment remain unresolved.
+- Batch 21: synthetic signed tokens document No7 audience/`azp` behavior; auth
+  and boundary tests 29 passed. This does not validate a real Keycloak token.
+- Batch 22: proposed BFF/session and isolated rehearsal contract is in
+  `08-BFF-REHEARSAL-CONTRACT.md`. Provider configuration, environment and session
+  decisions remain open; no BFF or rehearsal is implemented or verified.
+- Batch 23 PARTIAL: durable batch/testing rules and proposed Windows runner plan
+  exist; Node/npm and browser tooling absent in PATH. Runner, isolated environment
+  and Windows live demonstration remain BLOCKED/LIVE_BROWSER_PENDING. See
+  `reports/batches/batch-023/summary.md` and `09-BROWSER-RUNNER-PLAN.md`.
+- Batch 24 PARTIAL: five additional task API regressions in untracked
+  `apps/api/tests/test_central_task_regressions.py`; focused suite 64 passed.
+  VS Code's bundled Node 24.22.1 exists, but npm/browser/Windows runner remain
+  unverified or absent in PATH. Tests depend on uncommitted task implementation;
+  do not commit test alone. No UI, live browser or PostgreSQL verification.
+- Batch 25 PARTIAL: existing dashboard unit suites run with VS Code bundled Node
+  (60 passed); API regression 64 passed. Browser/build remain blocked, no UI
+  features were added. See `reports/batches/batch-025/summary.md`.
+- Batch 26 PARTIAL: signed synthetic identity -> real No7 auth -> task API test
+  using mocked JWKS and SQLite, focused suite 65 passed. Not Keycloak or Windows.
+  See `reports/batches/batch-026/summary.md`; work remains uncommitted.
+- Batch 27 PARTIAL: offline request syntax validator and tests in
+  `tools/browser-runner/`; it is not authenticated transport, replay protection,
+  an executable suite or a Windows runner. Browser/build remain blocked.
+- Batch 28 PARTIAL: fixed offline validator acceptance of non-JSON whitespace;
+  TDD regression and 5 validator tests passed, dashboard 60 and isolated task/
+  project 35 passed. No live browser, build, real IdP, PostgreSQL or independent
+  review. See `reports/batches/batch-028/summary.md`; work remains uncommitted.
+- Batch 29 PARTIAL: owner requested project-scoped Playwright/test setup and
+  isolated synthetic services; Master Prompt/rules updated. No npm located;
+  inspect provenance and plan bootstrap before install. No test server or live
+  Windows runner exists. See `reports/batches/batch-029/summary.md`.
+- Batch 30 PARTIAL: npm 11.6.2 bootstrapped under `/tmp/no7-npm-2KjEEbX5`;
+  lockfile deps installed ignoring lifecycle scripts, dashboard build passed,
+  dashboard unit 60 and SQLite/ASGI task/auth/project 35 passed. `/tmp` is
+  ephemeral. No Playwright or isolated server/Windows live browser yet.
+- Batch 31 PARTIAL: project pins Playwright 1.66.1; temporary Chromium headless
+  shell launch failed because host libraries including libatk are missing. No
+  system packages installed, server or Windows browser run. See batch-031 report.
+- Batch 32 PARTIAL: headless Chromium launched with Ubuntu libraries extracted
+  under `/tmp/no7-chromium-libs-OhVvrF5P` and synthetic in-memory page passed;
+  no system install, app/browser workflow or Windows. Temp files are ephemeral.
+  API DB uses PostgreSQL; isolated DB/IdP/server remain unready. See batch-032.
+- Batch 33 PARTIAL: built dashboard headless offline state/refresh inspected with
+  blocked network and no pageerror; screenshot `/tmp/no7-batch033-offline.png`
+  shows Thai glyph boxes (cause unknown). Build passed, dashboard 60 and SQLite/
+  ASGI 35 passed; Windows and real integration NOT_RUN. See batch-033 report.
+- Batch 34 PARTIAL: VM-only font diagnosis; a temporary extracted Thai font and
+  fontconfig made Thai readable in an offline Chromium screenshot. No app change;
+  Windows rendering and live integration remain unverified. See batch-034 report.
+- Batch 35 PARTIAL: repeated offline refresh browser check with confirmed command
+  success; build passed, 65 Node test results reported passed and 56 focused
+  SQLite/ASGI pytest passed. No Windows or real integration; see batch-035 report.
+- Batch 36 PARTIAL: reran 65 dashboard/validator Node tests without a pipe; all
+  passed with command success. No implementation or live environment; see batch-036.
+- Batch 37 PARTIAL: added four offline validator boundary/negative tests; all nine
+  validator tests passed. No authenticated runner or Windows live; see batch-037.
+- Batch 38 PARTIAL: reusable built-dashboard offline Playwright smoke checks
+  initial and refresh requests and unavailable state; 69 Node tests passed.
+  Independent QA, Windows and live integration remain NOT_RUN; see batch-038.
+- Batch 39 PARTIAL: offline retry/console smoke, build, 69 Node and 36 isolated
+  SQLite/ASGI tests passed; no Windows/live integration. See batch-039.
+- Batch 41 PARTIAL: task audit correlation/privacy regression; 37 isolated
+  SQLite/ASGI tests passed; no live API/DB or independent QA. See batch-041.
+- Operator opened a local `data:` page in interactive Windows Chrome and supplied
+  a screenshot; VS Code Remote–SSH project access is operator-reported. This is
+  browser preflight only, not an automated runner or a No7/API/database demo.
+  The operator-assisted rehearsal proposal and remaining gates are in `09`.
+- Windows owner-reported prerequisites: Node v26.15.0, npm.cmd 11.21.3 and
+  OpenSSH_for_Windows 9.5p2; `npm` PowerShell script blocked by execution policy,
+  `npm.cmd` works. Browser commands not found in PATH (installation unknown).
+  No independent Windows execution, browser, tunnel or test server verified.
+- Owner subsequently reported Edge and Chrome executables found at their standard
+  Windows Program Files locations. Presence is not proof of browser launch,
+  Playwright compatibility, SSH forwarding or an isolated application server.
+- Dashboard Vite defaults bind all interfaces and proxy to localhost:8000; do
+  not start the default dev command for rehearsal. An explicitly isolated API,
+  disposable DB and verified loopback-only frontend configuration are needed.
 - Batch 10: owner permitted redacted read-only service inventory. Local hostname
   `ai-server` is observed, but its VM100 identity and service relationships are
   not verified; no configuration, real data or credentials were inspected.
@@ -37,7 +193,8 @@ Canonical plan is `01-MASTER-PLAN.md`; do not restart Phase 0 without reason.
   deployment. Lamplark simulation is not actual worker activity.
 - Batch 13 identifies source-backed integration seams in
   `06-INTEGRATION-SEAM-INVENTORY.md`; no source/assets were copied into Git.
-- Node/npm not found in PATH during prior checks; no frontend build proof. Existing
+- Node/npm were not found in PATH during earlier checks; later temporary-toolchain
+  builds are historical evidence only (see batches 030 onward). Existing
   cloudflared is active, ownership and configuration unknown; do not modify services.
 - Prior audit checks and blockers are in tracker; check live facts afresh.
 
@@ -45,9 +202,10 @@ Canonical plan is `01-MASTER-PLAN.md`; do not restart Phase 0 without reason.
 
 1. Revalidate Git and preserve unrelated changes; inspect task-specific files/tests.
 2. Continue tests or analysis that do not depend on real data, template rights or
-   deployment decisions. Use at most five bounded tasks and update tracker/changelog.
+   deployment decisions. Default to five bounded tasks, up to ten small tasks, and
+   update tracker/changelog; blocked work may yield a smaller partial batch.
 3. Verify license obligations and target identity/configuration scope, and choose
-   IdP/session, data authority, retention and worker sandbox
+   IdP/session, retention and worker sandbox
    before integration or execution that depends on them.
 4. Require target-specific backup/rollback and approval for deployment/migration;
    never treat commit/push authorization as deployment authorization.

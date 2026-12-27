@@ -1,5 +1,10 @@
 # No7 AI Officer Team — Implementation Backlog
 
+> **Scope and numbering:** P0–P10 in this historical backlog are not the same
+> namespace as P00–P12 in `unified/01-MASTER-PLAN.md`. See
+> `unified/22-PLAN-AUDIT.md` before selecting work; preserve prior evidence and
+> use newer recorded owner decisions without assuming all acceptance gates pass.
+
 ชื่อ “No7 AI Dev Team V2” ในข้อความประวัติศาสตร์เป็น legacy technical identifier; roadmap ปัจจุบันใช้ชื่อผลิตภัณฑ์ **No7 AI Officer Team**.
 
 สถานะปัจจุบัน: Phase 1/2 foundation และ Phase A signed projection boundary มี implementation/test ใน

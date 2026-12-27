@@ -1,6 +1,14 @@
 # V2 and existing plan — reconciliation checkpoint
 
+**Owner clarification 2026-12-27:** only this machine and GitHub are currently
+in use. References below to a second machine reflect an earlier assumption, not
+a current blocker. Preserve local dirty work and compare current GitHub refs;
+cross-device handoff remains a future product requirement. See `22-PLAN-AUDIT.md`.
+
 Status: **PARTIAL / proposal alignment**, not a release or comprehensive audit.
+The V2 proposal was subsequently published to main at `bdb071a`; the paragraph
+below records the earlier import snapshot. Check current Git history for later
+integration of the API, register and reports.
 As inspected on 2026-12-27, V2 proposal and companion prompt were on GitHub branch
 `docs/video-upgrade-plan-20261227` at `a210eda0b9e09ae63e401cab917721b7811427c3`,
 not on `main` at `08f2f46cbead3e986c9865bbb0df30c48ff39359`. The two proposal
@@ -23,7 +31,7 @@ not a verified one-to-one relationship or proof of non-overlap across all work.
 | --- | --- | --- |
 | UPG-01–04 | Phase 0, P00-T001, P08-T001/002, batches 042–045 | Reuse prior inventory and focused checks; target identity, full baseline, defect triage and isolated browser gates remain open. |
 | UPG-05–07 | P01-T001, P02-T001, `04-AUTHORITY-DECISION.md`, `07-IDENTITY-SESSION-DECISION.md`, `08-BFF-REHEARSAL-CONTRACT.md` | Reuse owner-selected No7 authority and BFF direction; provider/session details, accepted contracts, sandbox and real IdP tests remain open. |
-| UPG-08, 11 | P03-T001, TASK-01/03 in `03-INTEGRATION-MATRIX.md`, local `central_tasks.py` and migration | Extend existing task foundation rather than create another authority. Local code is uncommitted; SQLite evidence is not PostgreSQL concurrency or UI integration. Check migration application history before any modification or deployment. |
+| UPG-08, 11 | P03-T001, TASK-01/03 in `03-INTEGRATION-MATRIX.md`, `central_tasks.py` and migration | Extend existing task foundation rather than create another authority. Check current Git state; SQLite evidence is not PostgreSQL concurrency or UI integration. Check migration application history before any modification or deployment. |
 | UPG-09–15 | P04-T001, P05-T001, P07-T001, P08-T002, `05-WORKER-CONTRACT-PROPOSAL.md` | Worker and execution are not established. Require sandbox, atomic claim/lease/fencing, bounded policy, cancellation and verified recovery before real pilot; retain existing worker-script prohibition. |
 | UPG-16–23 | P09-T001, P04-T001 and existing local advisory/metadata | Reuse existing scope and policy; memory, model routing, cross-machine handoff and real multi-agent runtime require separate design/evidence. No cloud fallback without authorization; optional vector work is not assumed necessary. |
 | UPG-24–25 | P03-T001, P06-T001, `06-INTEGRATION-SEAM-INVENTORY.md` | Kanbo and Lamplark remain views; no second task authority, legacy data cutover, or simulation presented as live. Shared identity and authorized worker telemetry are prerequisites. |
@@ -72,7 +80,7 @@ UNKNOWN unless a current, scoped evidence source proves otherwise.
 
 ## Sequencing and defect gates
 
-1. Preserve both machines' changes; identify branch, dirty state and task claims.
+1. Preserve local changes; identify branch, dirty state and task scopes.
    Adopt `main` as shared integration baseline, but do not infer synchronization
    from a push. Follow `20-CROSS-MACHINE-SYNC.md`.
 2. Inventory existing requirement IDs, pending work and V2 candidate mappings,

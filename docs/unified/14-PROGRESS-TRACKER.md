@@ -1,6 +1,22 @@
 # Progress tracker — resume checkpoint
 
-Updated 2026-12-24. This file is a checkpoint, not a worker queue or approval system.
+Updated 2026-12-27. This file is a checkpoint, not a worker queue or approval system.
+
+## V2 reconciliation — PARTIAL (2026-12-27)
+
+Imported V2 proposal documents from branch `docs/video-upgrade-plan-20261227`
+at `a210eda`, published on GitHub main at `bdb071a`, and mapped candidate work
+areas in `21-V2-RECONCILIATION.md`. Task-level deduplication remains incomplete;
+the owner confirmed only this machine and GitHub currently exist. Historical CI
+defects are not reproduced or fixed here. No
+runtime, deployment, database or task state was changed by this reconciliation.
+
+## Batch 045 — partial register validation
+
+P08-T001: malformed unhashable status no longer discards other validation
+errors; nine focused tests passed. Independent QA/security and complete schema,
+approval/evidence and counting contracts remain pending. Register counts are
+preliminary, not whole-project progress. See `reports/batches/batch-045/summary.md`.
 
 ## Phase 0 / Batch 1
 
@@ -155,14 +171,279 @@ Ollama advisory. Independent QA/security review remains pending; no release clai
   Node/npm remain absent from PATH. QA/architecture/security is self-review;
   task authority, identity, target and sandbox decisions remain open.
 
+## Batch 14 — greenfield No7 task foundation (CODE_COMPLETE, not integrated)
+
+- Owner chose No7 authority for central data and commands; Kanbo and Lamplark are
+  views. Start separately without touching or migrating existing Kanbo data.
+- Added project-scoped create/list backlog metadata with project RBAC, bounded
+  input/pagination and same-transaction audit, plus a schema revision. No task
+  updates, retries/idempotency, real worker, command dispatch or UI adapters yet.
+- In-memory SQLite/ASGI with overridden identity and disposable migration test:
+  21 passed including project regressions. Ruff scoped lint/format passed.
+  Initial red test returned 404 before implementation; a test-fixture foreign-key
+  ordering failure was fixed. PostgreSQL and real identity NOT_RUN.
+- Security/QA are self-review only, not independent review. No target migration,
+  old data access, services, frontend builds, deployments or workers executed.
+  The downgrade drops the new table and would lose its data: not a recovery plan.
+
+## Batch 15 — central task detail and scoped checks
+
+1. Added project-scoped task detail read; the new isolated HTTP regression was
+   red with 404 before implementation and green afterwards.
+2. Verified detail read denies an unauthorized user and does not return a task
+   belonging to another project. Auth was overridden, not a real IdP check.
+3. Verified archived project creation is rejected without a task or creation
+   audit, and checked pagination and same-tenant project separation.
+4. Checked disposable SQLite migration columns, index and composite project FK,
+   plus downgrade. No PostgreSQL or real database migration was performed.
+5. Focused task/migration/project suite: **24 passed**; scoped Ruff lint and
+   format passed. QA and security are self-review, not independent acceptance.
+   The work remains uncommitted; UI adapters, shared identity, worker execution,
+   idempotent creation and target acceptance remain open. The detail endpoint and
+   schema are not evidence of real worker status or an integrated application.
+
+## Batch 16 — conditional task-title updates (not UI integration)
+
+1. Added project-scoped title update with an expected integer version and a
+   conditional database update; a stale version returns 409. Version starts at 1.
+2. Added same-transaction update audit without task title in audit details.
+   An isolated test injects audit failure and observes the update rolling back.
+3. Tested invalid inputs, viewer denial, revoked membership and archived project
+   denial in SQLite/ASGI; authentication was overridden.
+4. Updated the uncommitted, not-yet-applied greenfield migration/model with the
+   version column and positive check. If that revision has been applied anywhere,
+   it needs a new migration rather than editing it; deployment status is unknown.
+5. Focused task/migration/project tests: **27 passed**. Ruff checks were scoped;
+   QA/security are self-review. PostgreSQL concurrent updates, real identity,
+   idempotent creation, status transitions, UI and worker integration NOT_RUN.
+
+## Batch 17 — bounded version input
+
+- Capped task update version at 2,147,483,646 so the SQL integer increment has
+  room; larger inputs fail validation. At maximum stored version further updates
+  require an explicit future version-expansion design.
+- Isolated HTTP regression failed before the fix (409 instead of 422), then passed;
+  scoped Ruff passed. PostgreSQL behavior and concurrency remain NOT_RUN.
+- This is one bounded task, not UI integration. QA/security remains self-review;
+  identity/session and frontend build environment still gate UI integration.
+
+## Batch 18 — isolated boundaries and identity decision preparation
+
+- Added a synthetic two-tenant regression for central task read/write isolation,
+  and an injected create-audit failure test proving SQLite transaction rollback.
+  Both passed against existing behavior; neither is a bug fix or real IdP proof.
+- Added `07-IDENTITY-SESSION-DECISION.md` with options and acceptance gates,
+  and corrected authority/stale-update evidence in the integration matrix.
+  Owner subsequently selected option A (server-side session/BFF); it is not implemented.
+- No target DB, user data, template source changes, worker, frontend build or
+  deployment. QA/security are self-review, not independent acceptance.
+
+## Batch 19 — identity direction confirmed
+
+- Owner selected the server-side session/BFF approach for both UI views. No
+  provider, provisioning, session store, host, token exchange or policy was selected.
+- Inspected No7 auth/settings and project dependencies: existing API validates
+  bearer tokens but does not itself establish a browser BFF session. Repository
+  code search did not find an existing BFF/OIDC session implementation; search
+  scope was limited and does not establish what runs on any target.
+- No authentication implementation, target access or deployment was performed.
+  Provider, callback/ingress, session lifecycle and security contracts still need
+  resolution before a safe, testable BFF can be connected. Self-review only.
+
+## Batch 20 — isolated Keycloak candidate
+
+- Owner selected Keycloak as an isolated design/rehearsal candidate, not install
+  or target deployment. Compared its public OIDC documentation against No7 auth;
+  audience and multi-audience `azp` compatibility require synthetic interoperability
+  testing. No7 policy was not weakened and no IdP was installed or contacted.
+- OIDC provider version, realm, BFF/session contract, callback and isolated setup
+  remain unresolved. No working BFF, shared login, worker or frontend integration.
+
+## Batch 21 — synthetic OIDC claim compatibility
+
+- Added five signed synthetic-token cases for single/multiple audiences and
+  authorized party with mocked JWKS. Current No7 behavior accepts single API
+  audience with BFF `azp`, but rejects BFF `azp` when multiple audiences exist.
+- Auth/boundary suite: 29 passed; scoped Ruff passed. This records current
+  behavior, not Keycloak interoperability; no auth policy or real IdP was changed.
+- Owner has not selected realm/client configuration, token lifecycle or isolated
+  environment. Self-review only; browser login and independent security NOT_RUN.
+
+## Batch 22 — proposed BFF and isolated rehearsal contract
+
+- Added `08-BFF-REHEARSAL-CONTRACT.md`: proposed trust boundaries, callback,
+  provisioning, CSRF, session and revocation requirements; isolated rehearsal
+  gates and fail-closed Kanbo/Lamplark adapter criteria. These are not implemented.
+- Remote `main` and local HEAD were both `d2dd490` when checked; working changes
+  remain uncommitted. Node and Java were not found in PATH; no install was attempted.
+- Keycloak, browser, PostgreSQL and independent QA/security checks remain NOT_RUN.
+  No services, workers, old data or target environment were accessed.
+
+## Batch 23 — automated testing and live-browser preparation (PARTIAL)
+
+- Reconciled existing five-task cap with owner-requested default five, up to ten
+  small tasks. Updated Master Prompt and five durable `.clinerules` files.
+- Inspected tooling: Python/pytest present; Node/npm, Playwright, Chromium and
+  PowerShell not found in PATH, root node_modules absent. No dependency installed.
+- Documented a proposed isolated, constrained runner in
+  `09-BROWSER-RUNNER-PLAN.md` and added artifact ignore rules. No runner is built,
+  no test server started, no real data or worker used. LIVE_BROWSER_PENDING.
+- See `reports/batches/batch-023/summary.md`. Independent QA/security, browser,
+  Windows, build and full acceptance remain NOT_RUN/BLOCKED.
+- Focused synthetic auth/task/migration/project regression: 59 passed in 5.47s;
+  scoped Ruff passed. These do not verify a browser, real IdP or PostgreSQL.
+
+## Batch 24 — isolated task regressions (PARTIAL)
+
+- Five new test cases cover invalid create/no audit, missing task/no audit,
+  cross-project update denial, stale update DB/audit state, pagination bounds.
+  No runtime changes; SQLite ASGI uses overridden auth.
+- Auth/task/migration/project regression: 64 passed in 6.40s. New test file
+  scoped Ruff and format passed after six line-length issues were formatted.
+- Node 24.22.1 exists in VS Code server; npm, browser and PowerShell were not
+  found in PATH, dependencies absent. Build/browser/Windows remain BLOCKED;
+  LIVE_BROWSER_PENDING. Independent QA/security and PostgreSQL are NOT_RUN.
+- Tests depend on uncommitted task implementation; do not commit them alone.
+  Evidence: `reports/batches/batch-024/summary.md`.
+
+## Batch 25 — dashboard unit baseline (PARTIAL)
+
+- Five existing dashboard suites (audit, local-control board, metrics, operator,
+  paging) ran using VS Code's bundled Node 24.22.1: 60 passed, 0 failed/skipped.
+  No feature implementation or browser/UI verification in this batch.
+- Isolated auth/task/migration/project regression: 64 passed in 6.22s; scoped
+  Ruff passed. SQLite/synthetic auth does not establish PostgreSQL/IdP behavior.
+- Build remains BLOCKED without npm/dependencies; headless/browser and Windows
+  live NOT_RUN, LIVE_BROWSER_PENDING. No screenshots or independent QA/security.
+  Details: `reports/batches/batch-025/summary.md`.
+
+## Batch 26 — task identity boundary (PARTIAL)
+
+- Added one integration test, not five tasks: signed synthetic tokens through
+  actual auth and task API with mocked JWKS, SQLite/ASGI, provisioned owner and
+  denial for outsider/unprovisioned/wrong audience/missing bearer. No real IdP.
+- Focused suite 65 passed in 6.49s; new test scoped Ruff/format passed. Dashboard
+  60 unit tests passed. Build/browser/Windows and PostgreSQL NOT_RUN/BLOCKED;
+  LIVE_BROWSER_PENDING; self-review only. See batch-026 report for limitations.
+
+## Batch 27 — offline runner request validation (PARTIAL)
+
+- Implemented one bounded offline syntax validator and four Node tests, not a
+  working runner or five tasks. Rejects additional fields/unknown suite, unsafe
+  ID, oversized and malformed inputs. Fixed suite is a reserved name only.
+- TDD initial missing-validator failure followed by 4 passed; Node syntax passed.
+  Relevant SQLite task/project tests 36 passed. Independent security/QA NOT_RUN.
+- No SSH, authentication, replay defense, execution, Windows or browser exists;
+  build BLOCKED, LIVE_BROWSER_PENDING. See batch-027 report and runner README.
+
+## Batch 28 — offline JSON whitespace bug fix (PARTIAL)
+
+- One bounded fix, not five tasks: validator no longer accepts whitespace that
+  JSON rejects. Regression failed before the change, then validator 5 passed;
+  dashboard unit 60 passed; SQLite/ASGI task/project 35 passed; Node syntax passed.
+- No live runner or authentication added; browser/build BLOCKED and independent
+  QA/security NOT_RUN. Evidence and limitations: `reports/batches/batch-028/summary.md`.
+
+## Batch 29 — testing policy and tool inventory (PARTIAL)
+
+- Clarified acceptance coverage and evidence in existing Master Prompt and rules.
+  Docs tests 17 passed, 1 skipped; validator 5 passed. See batch-029 report.
+- Owner requested project-scoped testing setup; no npm found to use with lockfile.
+  No install, server, isolated DB or browser run; LIVE_BROWSER_PENDING.
+
+## Batch 30 — frontend build prerequisites (PARTIAL)
+
+- Temporary npm bootstrap and lockfile install with lifecycle scripts disabled;
+  dashboard workspace build passed, dashboard unit 60 and focused SQLite/ASGI
+  task/auth/projects 35 passed. Root wrapper needs npm on PATH. See batch-030.
+- No Playwright, isolated server or Windows browser; LIVE_BROWSER_PENDING.
+  One setup task, not five; independent QA/security NOT_RUN.
+
+## Batch 31 — Playwright browser preflight (PARTIAL)
+
+- Pinned Playwright 1.66.1; downloaded temporary headless Chromium. Browser launch
+  FAILED on missing `libatk-1.0.so.0`; ldd shows further missing OS libraries.
+  No OS packages installed. Build passed; dashboard 60 and SQLite/ASGI 35 passed.
+- One setup task, not five; browser/Windows NOT_RUN, LIVE_BROWSER_PENDING.
+  Self-review only; see `reports/batches/batch-031/summary.md`.
+
+## Batch 32 — headless Chromium preflight (PARTIAL)
+
+- Extracted distro libraries into temporary directory without system installation;
+  Chromium launched and read a synthetic in-memory page. Not a No7 browser test.
+- Isolated PostgreSQL/identity/server and Windows runner remain unavailable;
+  LIVE_BROWSER_PENDING. One setup task, not five; see batch-032 report.
+
+## Batch 33 — offline dashboard browser check (PARTIAL)
+
+- Headless Chromium rendered built dashboard with network blocked; offline state
+  and refresh observed, no pageerror. Screenshot shows Thai glyph boxes on VM;
+  cause unknown. Shell integration did not confirm ad-hoc command exit code.
+- Build passed; dashboard 60 and SQLite/ASGI 35 passed. Actual API, Windows,
+  database and full console acceptance NOT_RUN; see batch-033 report.
+
+## Batch 35 — offline verification follow-up (PARTIAL)
+
+- Repeated offline refresh browser check with confirmed process success; build
+  passed, 65 Node tests reported passed and 56 focused SQLite/ASGI pytest passed.
+  The Node test output was piped, so its process status was not preserved separately.
+  No Windows or real integration; see `reports/batches/batch-035/summary.md`.
+
+## Batch 36 — checkpoint reconciliation (PARTIAL)
+
+- Reran 65 dashboard/validator Node tests without a pipeline; all passed and the
+  command succeeded. No live environment or application change; see batch-036.
+
+## Batch 37 — offline validator boundary regression (PARTIAL)
+
+- Four additional negative/boundary tests pass against existing offline syntax
+  validator; 9 total pass. No runner transport or live acceptance; see batch-037.
+
+## Batch 38 — reusable offline dashboard smoke (PARTIAL)
+
+- Built-dashboard Playwright smoke checks the unavailable state and the four
+  aborted endpoint requests both before and after refresh; 69 Node tests passed.
+  One bounded task, self-review only; Windows/live integration remains NOT_RUN.
+  Evidence and limitations: `reports/batches/batch-038/summary.md`.
+
+## Batch 39 — offline retry and console evidence (PARTIAL)
+
+- One bounded test task: offline retry and console checks; build passed, 69 Node
+  tests and 36 isolated SQLite/ASGI tests passed. Windows/live remains blocked;
+  independent QA/security NOT_RUN. See `reports/batches/batch-039/summary.md`.
+
+## Batch 40 — operator-assisted rehearsal proposal (PARTIAL)
+
+- Operator demonstrated a local Windows Chrome `data:` page in an interactive
+  session. Added a proposed target-verification/isolation/cleanup sequence to
+  `09-BROWSER-RUNNER-PLAN.md`. No service, tunnel, database or No7 live demo;
+  independent review and LIVE_BROWSER_PENDING remain. See batch-040 report.
+
+## Batch 41 — task audit regression (PARTIAL)
+
+- Added one isolated audit request-correlation/privacy regression. Focused
+  SQLite/ASGI suite 37 passed; scoped Ruff passed. Independent review and real
+  Windows/API/PostgreSQL verification remain NOT_RUN. See batch-041.
+
+## Batch 43 — governance checker hardening (PARTIAL)
+
+- Resumed P08-T001; six focused tests passed, three new negative cases. Checker
+  remains incomplete, with independent QA NOT_RUN. See batch-043; authoritative
+  task status and preliminary counts remain in `19-MASTER-TASK-REGISTER.json`.
+
 ## Blockers / decisions
+
+- Batch 34 PARTIAL: temporary Thai font made Linux offline screenshot readable;
+  Windows rendering, live integration, independent QA/security remain NOT_RUN.
+  See `reports/batches/batch-034/summary.md`.
 
 - Owner confirms canonical source and project use rights for inspection/modification/
   build/deployment; independently verify applicable license obligations. Redistribution
   is not authorized; do not publish source/assets. Target deployment needs separate approval.
 - Select identity provider/session, tenant/project policy, local-model data policy,
   retention and isolated worker sandbox before implementing those trust boundaries.
-- Node/npm absent in PATH and root dependencies absent; frontend test/build not run.
+- Node/npm remain absent in PATH; temporary npm and local dependencies enabled the
+  dashboard build in batch 30. Playwright and live browser remain blocked.
 - Real database ownership/backup/restore and systemd/ingress target not established;
   no service modifications or live migration authorized by this checkpoint.
 - Existing advisory is pinned to 4B; 9B inventory/synthetic test is not model-selection

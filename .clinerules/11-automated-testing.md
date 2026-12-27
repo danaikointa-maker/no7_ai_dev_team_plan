@@ -7,6 +7,10 @@
   system-wide installs or running unreviewed package scripts.
 - Tests use explicitly isolated test services, databases and synthetic accounts;
   never use existing Kanbo/production data, real workers or live credentials.
+- Inspect Node, npm/pnpm/yarn, Python, pytest, Playwright, Chromium, ESLint,
+  TypeScript and Vitest/Jest availability before setup. Configure relevant
+  headless/headed suites for screenshots, video, traces, HTML reports and
+  console/network/API assertions; report missing tools and skips honestly.
 - Capture actual build, static, unit, integration, API and regression results;
   distinguish expected error cases from unexpected 4xx/5xx, console, network,
   runtime, DB, auth, stuck-loading, asset and realtime failures.

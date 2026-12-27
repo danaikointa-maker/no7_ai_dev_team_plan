@@ -1,5 +1,10 @@
 # Continuous roadmap — 29 high-level workstreams
 
+> **Historical namespace:** Phase/P3–P6 IDs here belong to this roadmap, not
+> the same-numbered phases in `unified/01-MASTER-PLAN.md`. Its 29/24 counts are
+> a historical workstream snapshot, not whole-project progress. Current owner
+> decisions and outstanding gates are reconciled in `unified/22-PLAN-AUDIT.md`.
+
 เอกสารนี้แปลง roadmap ที่ยังไม่ปิดใน G2–G4 และ Phase 3–6 ให้เป็นลำดับงานต่อเนื่องที่ตรวจสอบได้
 โดยใช้สถานะ ณ commit `8d407c0` เป็นจุดเริ่มต้น และบันทึกการปิด U14/U15/U16/U17, P4.1,
 P4.2/P4.3 design slices, P5.1/P5.2 persisted-dashboard sub-slices, P5 blocked extension-admission

@@ -39,3 +39,20 @@
 งานติดเงื่อนไข ห้ามตีความว่า agent ทำงานต่อเมื่อ session หยุด สิทธิ์ติดตั้ง
 เครื่องมือทดสอบไม่ใช่สิทธิ์แตะ production, เปิด network, รัน worker หรือ deploy
 และ local/self-review ไม่เท่ากับ independent QA/security acceptance
+
+## Functional acceptance scope
+
+เมื่อ module และ test isolation พร้อม ให้ตรวจ Kanbo project/task CRUD, assignment,
+drag/drop, status, priority, timeline, team, inbox, search/filter และ persistence;
+ตรวจ Lamplark WebGL, rendering, camera/navigation, selection/detail, meeting,
+walk-in, board และสถานะ online/offline โดยเชื่อมสถานะ backend จริง ไม่ใช่
+simulation; ตรวจ No7 authentication/authorization, project/task/agent registry,
+Ollama, worker/orchestrator, queue, realtime, memory, approval, logs และ
+notifications ตามที่มีจริง Workflow ข้ามระบบต้องใช้ synthetic workspace และ
+worker ที่ได้รับอนุญาตเท่านั้น ระบุ NOT_RUN สำหรับสิ่งที่ยังไม่พร้อม
+
+ตรวจ UI ที่ 1920x1080, 1600x900, 1366x768, 768x1024 และ 390x844;
+บันทึก screenshot ก่อน/หลังเมื่อมีการเปลี่ยนหน้าจอและทำได้อย่างปลอดภัย
+ห้ามอัปเดต visual baseline อัตโนมัติเพื่อซ่อน regression รายละเอียด runner,
+loopback isolation, evidence และ gate ให้ยึด `.clinerules/11-automated-testing.md`
+ถึง `14-quality-gate.md` ไม่ถือว่า URL โหลดได้เท่ากับ office ทำงานครบ

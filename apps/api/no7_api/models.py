@@ -12,6 +12,7 @@ from sqlalchemy import (
     ForeignKey,
     ForeignKeyConstraint,
     Index,
+    Integer,
     String,
     Text,
     UniqueConstraint,
@@ -126,6 +127,34 @@ class Project(Base):
 
     tenant: Mapped[Tenant] = relationship(back_populates="projects")
     memberships: Mapped[list[ProjectMembership]] = relationship(back_populates="project")
+
+
+class CentralTask(Base):
+    """No7-owned task metadata, not a worker execution record."""
+
+    __tablename__ = "central_tasks"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["tenant_id", "project_id"],
+            ["projects.tenant_id", "projects.id"],
+            name="fk_central_tasks_project",
+            ondelete="RESTRICT",
+        ),
+        CheckConstraint("status IN ('backlog')", name="ck_central_tasks_status"),
+        CheckConstraint("version >= 1", name="ck_central_tasks_version"),
+        Index("ix_central_tasks_project_created", "project_id", "created_at", "id"),
+    )
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), primary_key=True, default=uuid.uuid4)
+    tenant_id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
+    project_id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), nullable=False)
+    title: Mapped[str] = mapped_column(String(300), nullable=False)
+    status: Mapped[str] = mapped_column(String(32), default="backlog", server_default="backlog")
+    version: Mapped[int] = mapped_column(Integer, default=1, server_default="1", nullable=False)
+    created_by: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"))
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utc_now, server_default=func.now()
+    )
 
 
 class ProjectMembership(Base):

@@ -9,8 +9,8 @@ denominator for a readiness percentage. See [architecture](02-ARCHITECTURE.md).
 | ID-01 | One authenticated user can switch all three views without a new login | browser flow; expired/revoked session refused | no shared session established; NOT_RUN |
 | ID-02 | User without project access cannot read or mutate that project's data in any view | authenticated cross-tenant/project API and browser tests | No7 project RBAC source exists; unified target NOT_RUN |
 | TASK-01 | Create/edit task in management UI, refresh, and see same canonical persisted state | isolated API + DB + browser test; failed transaction leaves no partial state | general shared task CRUD not established; NOT_RUN |
-| TASK-02 | Board, timeline and office refer to same canonical task and project | compare IDs and state, switch project and test isolation | integration and data authority unapproved; NOT_RUN |
-| TASK-03 | Concurrent conflicting task updates cannot silently overwrite | run concurrent requests with proposed version/idempotency contract | contract not selected; NOT_RUN |
+| TASK-02 | Board, timeline and office refer to same canonical task and project | compare IDs and state, switch project and test isolation | owner selected No7 for new system; UI integration NOT_RUN |
+| TASK-03 | Concurrent conflicting task updates cannot silently overwrite | run concurrent requests with version contract | sequential stale-version SQLite test exists; concurrent PostgreSQL NOT_RUN |
 | EVT-01 | Authorized views recover ordered changes after disconnect | disconnect/reconnect, duplicates, gaps, expired cursor and authorization change | HTTP control-event ledger exists; live transport NOT_RUN |
 | AGT-01 | Office shows active work only with verified current worker evidence | missing/stale heartbeat, worker disconnect and UNKNOWN/OFFLINE cases | Lamplark simulation is not worker evidence; NOT_RUN |
 | AGT-02 | Pause/resume/stop/retry are project-authorized, durable, bounded and auditable | denied actor, duplicate command, lease expiry and worker restart | worker/control command runtime not implemented; NOT_RUN |
@@ -28,3 +28,6 @@ extra database, real-data access or target deployment follows from this matrix.
 Owner has authorized project-use template modification/build, not redistribution;
 actual target deployment requires separate approval. Keep evidence and blockers in
 [14-PROGRESS-TRACKER.md](14-PROGRESS-TRACKER.md).
+
+The owner selected a server-side session/BFF; the remaining decision gates are in
+[07-IDENTITY-SESSION-DECISION.md](07-IDENTITY-SESSION-DECISION.md). It is not implemented.

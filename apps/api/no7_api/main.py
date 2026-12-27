@@ -15,6 +15,7 @@ from no7_api.auth import (
     limiter_backend,
     oidc_is_configured,
 )
+from no7_api.central_tasks import router as central_tasks_router
 from no7_api.contracts import load_team_config
 from no7_api.cross_project import receiver_state
 from no7_api.cross_project import router as cross_project_router
@@ -155,6 +156,7 @@ app = FastAPI(
     openapi_url="/openapi.json" if _DOCS_URL else None,
 )
 app.include_router(projects_router)
+app.include_router(central_tasks_router)
 app.include_router(platform_router)
 app.include_router(tenants_router)
 app.include_router(cross_project_router)

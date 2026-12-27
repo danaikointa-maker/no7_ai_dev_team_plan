@@ -1,9 +1,20 @@
 # Task authority and cutover — owner decision preparation
 
-**Status: PROPOSED / WAITING OWNER.** This is not an accepted ADR, a migration
+**Status: OWNER SELECTED No7 authority for a separate greenfield system.** The
+owner confirmed No7 owns central data and commands and Kanbo/Lamplark are views;
+existing Kanbo data is not to be touched or migrated. Detailed contracts and
+identity decisions remain open. This is not an approved target migration
 plan authorized for execution, or evidence of deployment. It prepares the
 decision identified in [architecture](02-ARCHITECTURE.md); target inventory,
 template rights and data ownership are not yet established.
+
+**Reading note (2026-12-27):** options, recommendations and owner questions below
+are historical decision preparation. The owner selected No7 authority for the
+separate greenfield system and project-use rights for the named templates; do not
+ask again merely because the historical text says selection is pending. License
+obligations, redistribution, target-specific approval, field ownership and
+implementation/acceptance remain separate unresolved gates. See `AGENTS.md` at
+the repository root and `21-V2-RECONCILIATION.md`.
 
 ## Evidence and problem
 

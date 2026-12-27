@@ -7,6 +7,9 @@
 - Test real supported login/project/interaction/persistence flows and refresh;
   use approved synthetic accounts only. Include 1920x1080, 1600x900, 1366x768,
   768x1024 and 390x844 visual checks where relevant; preserve existing UI identity.
+- For changed screens capture before/after screenshots where safe and available;
+  inspect layout, typography, spacing, navigation, forms, modal, scrolling and
+  loading/error/empty states. Never automatically approve visual baseline changes.
 - Live Windows execution requires actual Windows evidence; otherwise mark
   LIVE_BROWSER_PENDING. Missing WebGL is an environment blocker, not a pass.
   Simulation is never backend worker telemetry. URL load alone is not office pass.

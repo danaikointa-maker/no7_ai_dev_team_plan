@@ -46,6 +46,54 @@ Never use an existing service or old Kanbo data as the test target.
 
 ## Ordered implementation tasks
 
+### Operator-assisted Windows preflight (observed, not a No7 demo)
+
+The operator reported an interactive Windows session, Node 26.15.0, npm.cmd
+11.21.3 and local Chrome/Edge executables. The operator opened a local `data:`
+page in Chrome and supplied a screenshot showing its test heading. The operator
+also reports using VS Code Remote–SSH for this Linux project. These are
+operator-provided observations, not proof of remote host identity, test service,
+browser automation, port forwarding, API/DB isolation or a No7 live workflow.
+An earlier launch command split an HTML URL into arguments and opened multiple
+tabs; do not reuse it. No SSH credential, host key or existing service was tested.
+
+### Proposed operator-assisted path — gates before execution
+
+1. Owner identifies the exact Linux host and an explicitly disposable test
+   environment; verify host identity out of band and record only non-secret
+   identifiers. VS Code's forwarded-port label alone is not target verification.
+2. Review the intended frontend, API and DB start/stop commands and configuration:
+   loopback-only binds, explicit frontend proxy, isolated database and synthetic
+   identity, no existing services or Kanbo data, no real credentials. Verify DB
+   identity and isolation independently before any migration or write. Obtain
+   required operator approval and define cleanup, interruption and ownership.
+3. Verify listeners and port ownership before and after starting only the
+   approved test processes. Handle occupied ports by stopping, not by connecting
+   to an unknown listener. Confirm the actual target and both ends before any
+   approved loopback-only forward; remove only the forward/processes owned by
+   this rehearsal and verify cleanup. Never assume local port 8000 is safe.
+4. Operator opens the verified test URL in Windows Chrome and performs supported
+   synthetic flows. Record browser/viewport, visible UI, sanitized network and
+   console observations, API responses and corresponding test DB state; capture
+   screenshots without credentials or private data. Mark unavailable flows
+   NOT_RUN; do not claim the agent directly controlled the Windows browser.
+5. Record results, failures, isolation proof and cleanup. An operator-assisted
+   manual demo does not itself satisfy automated runner, independent security/QA,
+   PostgreSQL concurrency or production-readiness gates.
+
+All steps above are a proposal, not authorization to start a listener, tunnel,
+database, migration, identity service or deployment. Exact host, resource
+ownership, test identity and data lifecycle are still unresolved.
+
+**Observed dashboard safety blocker:** `apps/dashboard/package.json` starts
+Vite with `--host 0.0.0.0`, and `apps/dashboard/vite.config.ts` also configures
+`0.0.0.0` plus a default proxy for `/api`, `/health`, and `/metrics` to
+`http://127.0.0.1:8000`. Do not use the default dev command for a rehearsal:
+it could expose the UI and reach an unrelated existing service. Before starting
+any preview, use a reviewed, verified loopback-only configuration and point all
+proxies to an explicitly isolated test API; verify its identity and disposable
+database. Do not assume an unused port or that loopback means test data.
+
 1. Resolve Node/npm and Windows availability, choose isolated ports/database and
    secure SSH capability; approve installation scope and cleanup. Never assume
    the reported VM100 IP identifies the currently connected host.

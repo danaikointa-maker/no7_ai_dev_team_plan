@@ -7,6 +7,10 @@
   "scripts": {
     "dashboard:dev": "npm --workspace @no7/dashboard run dev",
     "dashboard:build": "npm --workspace @no7/dashboard run build",
-    "dashboard:test": "npm --workspace @no7/dashboard run test"
+    "dashboard:test": "npm --workspace @no7/dashboard run test",
+    "dashboard:offline-browser": "node tools/browser-runner/offline-dashboard-smoke.mjs"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.66.1"
   }
 }

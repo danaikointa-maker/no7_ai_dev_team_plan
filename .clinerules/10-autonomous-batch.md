@@ -11,3 +11,10 @@
   commit is not acceptance or permission to push/deploy. Stop when safety, access,
   environment, dependency or approval gates prevent meaningful safe work.
 - These rules do not create a background process or agent when the session ends.
+- Governance V3: use `docs/unified/19-MASTER-TASK-REGISTER.json` for current task
+  status; historical trackers are evidence/checkpoints, not independent counts.
+  Before each batch and after relevant transitions, check dependencies and waiting
+  work with `python scripts/check_task_register.py docs/unified/19-MASTER-TASK-REGISTER.json`.
+  Its current validation is partial: review scope completeness, evidence, approvals,
+  acceptance and unblocking manually; it does not execute work or mutate status.
+  Only DONE counts complete; unknown project totals and percentages remain preliminary.

@@ -1,5 +1,12 @@
 # Phase-by-phase Plan for VS Code AI Builder
 
+> **Navigation / historical numbering:** This plan's Phase 0–10 IDs are distinct
+> from `docs/unified/01-MASTER-PLAN.md` Phase 0–12. Do not match them by number
+> alone. The unified master plan is canonical for the current integration;
+> see `docs/unified/22-PLAN-AUDIT.md` for overlap, decisions and open gates.
+> Historical instructions to select authority or template-use rights are not
+> a reason to reopen decisions already recorded, nor do they grant deployment.
+
 > Do not attempt all phases as one uncontrolled code modification. Each phase is a bounded PR/change with acceptance tests and review.
 
 แผนการเดินงานต่อเนื่องของ 29 workstreams ที่ยังเหลือ พร้อม dependency, external gate และลำดับ
