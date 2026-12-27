@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { bearerHeaders } from './operator.ts'
-import { taskPath, taskTitle, taskQuery, TASK_PAGE_SIZE, type Task } from './tasks.ts'
+import { taskPath, taskTitle, taskQuery, taskFrom, taskRows, TASK_PAGE_SIZE, type Task } from './tasks.ts'
 import { pageStep } from './paging.ts'
 
 // Changing the project or applying/clearing a session unmounts this panel.
@@ -25,11 +25,16 @@ export default function Tasks({ project, token }: { project: string; token: stri
       : `API ${response.status} — ตรวจสิทธิ์หรือ token แล้วลองใหม่`)
     return response.json()
   }
+  async function readRows(signal?: AbortSignal, page = 0): Promise<Task[]> {
+    const data = taskRows(await request(`${path}${taskQuery(page)}`, 'GET', undefined, signal))
+    if (!data) throw new Error('invalid_task_response — โหลดใหม่หรือตรวจ API')
+    return data
+  }
   useEffect(() => {
     const controller = new AbortController()
     if (path) {
       setBusy(true)
-      request(`${path}${taskQuery()}`, 'GET', undefined, controller.signal)
+      readRows(controller.signal)
         .then(data => { setRows(data); setLoaded(true) })
         .catch(() => { if (!controller.signal.aborted) setError('โหลด task ไม่ได้ — ตรวจ API และ token') })
         .finally(() => { if (!controller.signal.aborted) setBusy(false) })
@@ -41,7 +46,7 @@ export default function Tasks({ project, token }: { project: string; token: stri
   async function refresh(page = offset) {
     if (!path) return
     setBusy(true); setError(''); setSelected(null); setTitle(''); setRows([]); setLoaded(false)
-    try { setRows(await request(`${path}${taskQuery(page)}`)); setOffset(page); setLoaded(true) }
+    try { setRows(await readRows(undefined, page)); setOffset(page); setLoaded(true) }
     catch (e) { setError(e instanceof Error ? e.message : 'network_error') }
     finally { setBusy(false) }
   }
@@ -66,7 +71,11 @@ export default function Tasks({ project, token }: { project: string; token: stri
     <ul>{rows.map(task => <li key={task.id}>
       <button className="registry-button ghost" disabled={busy} onClick={async () => {
         setBusy(true); setError('')
-        try { const detail: Task = await request(`${path}/${task.id}`); setSelected(detail); setTitle(detail.title) }
+        try {
+          const detail = taskFrom(await request(`${path}/${task.id}`))
+          if (!detail || detail.id !== task.id) throw new Error('invalid_task_response — โหลดใหม่หรือตรวจ API')
+          setSelected(detail); setTitle(detail.title)
+        }
         catch (e) { setError(e instanceof Error ? e.message : 'network_error') }
         finally { setBusy(false) }
       }}>{task.title}</button> · {task.status} · v{task.version}

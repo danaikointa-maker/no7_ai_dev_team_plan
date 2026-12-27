@@ -2,6 +2,13 @@
 
 Updated 2026-12-27. This file is a checkpoint, not a worker queue or approval system.
 
+## Batch 049 — M0 task response safety / IMPLEMENTED
+
+Malformed list/detail HTTP200 handled as error; browser recovery passes without
+exceptions. 64 Node, TS/Vite, Python615/skip7 pass. CI b4e247e/d02c5a0 success
+confirmed, including PostgreSQL task concurrency/isolation/audit additions.
+See reports/batches/batch-049/summary.md. No independent review or parent DONE.
+
 ## Batch 048 — M0 task pagination / IMPLEMENTED
 
 Existing API limit/offset now reachable from dashboard; real 51-task synthetic

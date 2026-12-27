@@ -13,6 +13,14 @@ Canonical plan is `01-MASTER-PLAN.md`; do not restart Phase 0 without reason.
 
 ## Current checkpoint
 
+**Batch 049:** HTTP200 malformed task list/detail now fail visibly, not render
+crashes or invented empty success. 64 Node, TS/Vite, Chromium negative/recovery/
+pagination flow and Python615/skip7 pass. CI d02c5a0 (52162521862) and b4e247e
+(52162704816) confirmed success, covering new disposable PostgreSQL task checks.
+No parent acceptance/independent review inferred. Preview retained. See batch049.
+Remaining identity gates are actual owner decisions/runtime, not a reason to
+rebuild mock login. Continue only scoped safe ready work; check next SHA CI.
+
 **Batch 048:** task panel now pages canonical API 50 rows with bounded offset,
 previous/next, disabled bounds and preserved edit page. Node63, TS/Vite, Chromium
 51-row paging/edit/refusal/recovery and Python615/skip7 passed. No production
