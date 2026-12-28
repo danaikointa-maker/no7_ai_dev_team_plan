@@ -3,7 +3,8 @@
 import asyncio
 from uuid import uuid4
 
-from no7_api.models import AuditLog, CentralTask
+import pytest
+from no7_api.models import AuditLog, CentralTask, Tenant, User
 from sqlalchemy import func, select
 from test_projects import project_test_app
 
@@ -14,6 +15,48 @@ async def make_project(client, tenant_id):
     )
     assert response.status_code == 201
     return f"/api/v1/projects/{response.json()['id']}/tasks"
+
+
+@pytest.mark.parametrize("operation", ["create", "update"])
+def test_suspended_tenant_rejects_super_admin_task_writes_and_recovers(operation):
+    async def scenario():
+        async with project_test_app() as (client, _, user, _, factory, tenant_id):
+            url = await make_project(client, tenant_id)
+            created = await client.post(url, json={"title": "Original"})
+            assert created.status_code == 201
+            target = f"{url}/{created.json()['id']}"
+            async with factory() as session:
+                account = await session.get(User, user.id)
+                account.global_role = "super_admin"
+                tenant = await session.get(Tenant, tenant_id)
+                tenant.status = "suspended"
+                await session.commit()
+                audit_count = await session.scalar(select(func.count()).select_from(AuditLog))
+            if operation == "create":
+                response = await client.post(url, json={"title": "Denied"})
+            else:
+                response = await client.patch(target, json={"title": "Denied", "version": 1})
+            assert response.status_code == 409
+            assert response.json()["detail"] == "tenant_suspended"
+            async with factory() as session:
+                tasks = (await session.scalars(select(CentralTask))).all()
+                assert len(tasks) == 1
+                assert (tasks[0].title, tasks[0].version) == ("Original", 1)
+                assert (
+                    await session.scalar(select(func.count()).select_from(AuditLog)) == audit_count
+                )
+                tenant = await session.get(Tenant, tenant_id)
+                tenant.status = "active"
+                await session.commit()
+            if operation == "create":
+                resumed = await client.post(url, json={"title": "Resumed"})
+                assert resumed.status_code == 201
+            else:
+                resumed = await client.patch(target, json={"title": "Resumed", "version": 1})
+                assert resumed.status_code == 200
+                assert resumed.json()["version"] == 2
+
+    asyncio.run(scenario())
 
 
 def test_invalid_creation_does_not_write_task_or_audit():

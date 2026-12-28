@@ -4,6 +4,11 @@ Updated 2026-12-27. This file is a checkpoint, not a worker queue or approval sy
 
 ## 2026-12-28 — owner review-baseline decision
 
+Batch061 follow-on: GitHub PR159 finding5067245250 reproduced and remediated for
+central-task suspended-tenant writes. Two red/green regressions,44focused and final
+633passed/7skipped640collected; scoped Ruff/diff pass. No parent acceptance or
+independent BFF review inferred. See reports/batches/batch-061/summary.md.
+
 Owner approved profile071b698 for independent review only. Decision recorded in
 existing08 contract/P01 register; not another implementation batch. Independent
 review, P00 acceptance and separate setup/runtime approvals remain pending.

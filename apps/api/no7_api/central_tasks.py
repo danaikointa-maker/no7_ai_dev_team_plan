@@ -11,7 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from no7_api.auth import get_current_user
 from no7_api.database import get_db_session
-from no7_api.models import AuditLog, CentralTask, Project, User
+from no7_api.models import AuditLog, CentralTask, Project, Tenant, User
 from no7_api.pagination import DEFAULT_PAGE_SIZE, PageLimit, PageOffset
 from no7_api.policy import require_project_role
 from no7_api.projects import _lock_project
@@ -44,6 +44,18 @@ class TaskUpdate(BaseModel):
     version: Annotated[int, Field(strict=True, ge=1, le=2147483646)]
 
 
+async def _require_task_writable(session: AsyncSession, project: Project) -> None:
+    # _lock_project already holds the tenant lock; do not let global admins
+    # bypass suspension through their project-role override.
+    tenant_status = await session.scalar(
+        select(Tenant.status).where(Tenant.id == project.tenant_id)
+    )
+    if tenant_status != "active":
+        raise HTTPException(status_code=409, detail="tenant_suspended")
+    if project.status == "archived":
+        raise HTTPException(status_code=409, detail="project_archived")
+
+
 @router.post("", response_model=TaskRead, status_code=status.HTTP_201_CREATED)
 async def create_task(
     project_id: UUID,
@@ -53,8 +65,7 @@ async def create_task(
 ) -> CentralTask:
     project = await _lock_project(session, project_id)
     await require_project_role(session, project_id, user, {"owner", "developer", "super_admin"})
-    if project.status == "archived":
-        raise HTTPException(status_code=409, detail="project_archived")
+    await _require_task_writable(session, project)
     task = CentralTask(
         tenant_id=project.tenant_id, project_id=project.id, title=payload.title, created_by=user.id
     )
@@ -127,8 +138,7 @@ async def update_task(
 ) -> CentralTask:
     project = await _lock_project(session, project_id)
     await require_project_role(session, project_id, user, {"owner", "developer", "super_admin"})
-    if project.status == "archived":
-        raise HTTPException(status_code=409, detail="project_archived")
+    await _require_task_writable(session, project)
     task = await session.scalar(
         select(CentralTask).where(CentralTask.project_id == project_id, CentralTask.id == task_id)
     )

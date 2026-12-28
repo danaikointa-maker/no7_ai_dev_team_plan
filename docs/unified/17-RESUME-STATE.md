@@ -13,6 +13,15 @@ Canonical plan is `01-MASTER-PLAN.md`; do not restart Phase 0 without reason.
 
 ## Current checkpoint
 
+**Batch061 (2026-12-28):** found actual GitHub PR159 review comment5067245250;
+reproduced super-admin suspended-tenant task writes (POST201/PATCH200), fixed
+create/update guards under existing tenant lock. Two regressions include unchanged
+DB/audit and reactivation.44focused; final633passed/7skipped640collected; Ruff/diff
+pass. README count updated after initial full-run count failure. Same-session QA
+only; no UI/build/live browser/new PostgreSQL concurrency evidence. See batch061.
+PR159 reviews refer to older commits, NOT071b698; identity review/setup gates still
+apply. Check exact new SHA CI after push; no parent package DONE or background work.
+
 **2026-12-28 owner decision:** profile at071b698 approved as baseline for
 independent review ONLY. Recorded in existing08 contract and P01 register.
 Do not ask for this same baseline decision again. Independent review is still
