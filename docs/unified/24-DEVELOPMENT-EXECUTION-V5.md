@@ -6,6 +6,47 @@
 [Progress Tracker](14-PROGRESS-TRACKER.md), [Resume State](17-RESUME-STATE.md)
 และ `/home/danai/no7_ai_dev_team_plan/AGENTS.md` ไม่ใช่หลักฐานว่าระบบพัฒนาเสร็จแล้ว
 
+## ค่าเริ่มต้นสำหรับ continuous / overnight workflow
+
+เจ้าของยืนยันค่าต่อไปนี้วันที่ **2026-12-28** เป็น source เดียวของ execution
+defaults; ใช้ร่วมกับ safety/approval gates ด้านล่าง ไม่ใช่ runtime configuration
+หรือหลักฐานว่ามี scheduler/worker เปิดอยู่
+
+| รายการ | ค่า |
+| --- | --- |
+| Batch Size | 5 |
+| Maximum Batch Size | 10 |
+| Auto Continue | เปิด ภายใน session ที่ยังทำงานและมีงานพร้อม |
+| Auto Resume Dependency | เปิด ตรวจและนำงานค้างกลับมาเมื่อ dependency/approval พร้อมจริง |
+| Auto Bug Fix | เปิด เฉพาะขอบเขตและ environment ที่อนุญาต |
+| Bug Retry | รวมไม่เกิน 3 attempts ต่อสาเหตุ: ครั้งแรก + retry ไม่เกิน 2 ครั้ง |
+| Auto Build | เปิด เมื่อเกี่ยวข้อง ใช้ toolchain เดิมที่ตรวจแล้ว |
+| Auto Browser Test | เปิด เมื่อเกี่ยวข้องและ isolated target/tooling พร้อม |
+| Live Browser | เปิดเมื่อเกี่ยวข้องและ lifecycle/tooling/สิทธิ์พร้อม; ไม่ติดตั้งหรือ expose เอง |
+| Auto Git Commit | เปิด เฉพาะ diff ที่ review/verify แล้วและอยู่ใน scope |
+| Auto Git Push | เปิด normal push ตาม repository workflow; ไม่ข้าม required review |
+| Auto CI Verification | เปิด ตรวจ SHA ที่ push จริง; pending ไม่ใช่ PASS |
+| Auto Team Handoff | เปิด อัปเดตข้อมูลรับช่วงและหลักฐานจริง |
+| Auto Progress Report | ทุก Batch เป็น progress update ภาษาไทย |
+| Checkpoint | ทุก Batch และหลังงานสำคัญ ก่อน context compression/หยุด |
+| Anti-Infinite Loop | 3 Batch ติดต่อกันที่ไม่คืบหน้า: หยุดวิธีเดิม วิเคราะห์/เปลี่ยนแนวทาง; ถ้าไม่มีงานพร้อมให้ checkpoint และหยุด |
+| Auto Production Deploy | ปิด |
+| Force Push | ปิด |
+| Production Database Migration | ปิด |
+
+หากกฎ environment กำหนด retry/resource limit ต่ำกว่า ให้ใช้ค่าที่เข้มกว่า;
+ห้ามใช้ชื่อ task ใหม่เพื่อ reset attempt budget ของสาเหตุเดิม การเปลี่ยนแนวทาง
+ต้องมีหลักฐานใหม่ ไม่วนคำสั่งเดิมจนใช้เครดิตหมด งานที่แก้ไม่สำเร็จบันทึก blocker
+และทำงานอิสระต่อ โดยไม่ลบ test หรือลด acceptance criteria
+
+ค่าเปิดเหล่านี้ไม่เปลี่ยน Cline Auto Approve, permission allowlist, tool/runtime,
+session timeout หรือ budget และไม่สร้าง daemon, scheduled task, background agent
+หรือ auto-resume หลัง session สิ้นสุด หาก IDE/SSH/API/session หยุด ไม่รับประกัน
+การทำงานต่อข้ามคืน ต้อง resume จาก checkpoint ผ่าน session ที่ทำงานได้จริง
+Approval ที่ยังขาด, credentials, independent review และ production protections
+ยังมีผลครบ; owner baseline approval สำหรับ independent review ไม่ใช่ setup approval
+ไม่อ้างว่าทดสอบ/เปิดบริการสำเร็จเพียงเพราะตารางระบุว่าเปิด
+
 ## เป้าหมายและลำดับงาน
 
 - เป้าหมายปัจจุบันคือ **M0 First Working Preview**: เจ้าของเปิดเว็บไซต์และทดลอง
