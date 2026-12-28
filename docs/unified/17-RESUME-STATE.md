@@ -13,6 +13,16 @@ Canonical plan is `01-MASTER-PLAN.md`; do not restart Phase 0 without reason.
 
 ## Current checkpoint
 
+**Review handoff preparation (2026-12-28, not a new implementation batch):**
+Owner requested a local review document; prepared
+`reports/reviews/bff-071b698-review-handoff.md` with pinned baseline, nine acceptance
+references and reviewer/evidence intake. Status NOT_REVIEWED; reviewer identity
+unknown. This is not submitted independent evidence and closes no gate. Batch061
+commit4ed87b7 exact-SHA CI52320013411 was verified SUCCESS in the prior session.
+Register statuses remain unchanged. Next: actual separate reviewer completes the
+handoff; reconcile findings, P00 ownership/acceptance and separate setup approval.
+No runtime/build/browser/DB acceptance added; no background work.
+
 **Batch061 (2026-12-28):** found actual GitHub PR159 review comment5067245250;
 reproduced super-admin suspended-tenant task writes (POST201/PATCH200), fixed
 create/update guards under existing tenant lock. Two regressions include unchanged
