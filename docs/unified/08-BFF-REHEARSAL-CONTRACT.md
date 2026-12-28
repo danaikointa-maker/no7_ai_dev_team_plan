@@ -1,6 +1,6 @@
 # BFF security and isolated identity rehearsal contract
 
-Status: **PROPOSED; not implemented or approved for deployment.** Owner selected
+Status: **OWNER-APPROVED REVIEW BASELINE; not implemented or approved for setup/deployment.** Owner selected
 server-side BFF and Keycloak for isolated design/rehearsal only. This contract
 sets acceptance requirements, not claims about existing controls. No provider,
 browser login, shared session or adapter has been verified.
@@ -63,12 +63,25 @@ ingress; account provisioning and issuer namespace; session storage and lifetime
 revocation detection bound; and isolated data lifecycle. Independent review and
 target-specific deployment/rollback approval remain separate gates.
 
-## Recommended isolated-development profile — awaiting approval
+## Recommended isolated-development profile — approved for independent review only
 
 Prepared 2026-12-27 at the owner's request to propose values, not to implement
 them. All values below are **PROPOSED**. They are not environment configuration,
 reserved ports, issued credentials or permission to install/start anything.
 P01/P02 acceptance and independent review remain open.
+
+### Owner decision — 2026-12-28
+
+The owner explicitly approved the profile at commit `071b698` as the baseline
+for independent review only. This resolves the owner review-baseline decision,
+not technical acceptance of its assumptions or authorization to implement it.
+The proposed values below remain subject to review findings and revision.
+No installation, service startup, credential provisioning, trust/network change,
+database operation, worker execution or implementation is authorized by this
+decision. Independent QA/security review is still pending; the current session's
+self-review does not satisfy it. P00 dependencies and P01/P02 acceptance remain
+open. Review the pinned `071b698` profile and its source references; return findings
+with file/line evidence, severity, residual risks and reviewer identity/scope.
 
 ### 1. Environment, endpoints and version
 

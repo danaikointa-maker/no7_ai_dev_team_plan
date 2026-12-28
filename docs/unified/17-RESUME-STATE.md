@@ -13,6 +13,14 @@ Canonical plan is `01-MASTER-PLAN.md`; do not restart Phase 0 without reason.
 
 ## Current checkpoint
 
+**2026-12-28 owner decision:** profile at071b698 approved as baseline for
+independent review ONLY. Recorded in existing08 contract and P01 register.
+Do not ask for this same baseline decision again. Independent review is still
+pending; no independent reviewer runtime/tool exists in this session. No setup,
+installation, service/DB/network/credential or implementation approval granted.
+Next: obtain separate review evidence for071b698, reconcile any findings, then
+seek the distinct setup/rollback approval. P01 remains WAITING; no DONE added.
+
 **Batch060 / PARTIAL:** corrected three evidenced contract gaps in existing08:
 explicit token-purpose non-overlap gate (not implemented API enforcement), full
 listener/admin-route exposure inventory and proposed concrete session/Redis caps

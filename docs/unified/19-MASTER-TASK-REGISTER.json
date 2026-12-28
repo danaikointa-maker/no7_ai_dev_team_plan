@@ -55,7 +55,7 @@
         "Relevant contract, security and integration gates have recorded evidence and independent review where required"
       ],
       "test_method": "See master plan and task-specific acceptance; identify commands before execution",
-      "actual_result": "Batch059 proposed isolated BFF profile; Batch060 corrects three review findings: token-purpose non-overlap acceptance, all-listener/admin-route isolation, concrete session/Redis caps and failure behavior. 29 current auth regressions passed; no runtime implementation. Owner profile approval, independent review, actual provider interoperability and separate setup authorization remain pending.",
+      "actual_result": "Batch059 profile and Batch060 three corrections retained. On 2026-12-28 owner approved profile at 071b698 as baseline for independent review only. No implementation/setup approval or independent acceptance granted. Historical 29 auth regressions passed; actual provider interoperability and separately authorized setup remain pending.",
       "evidence": [
         "reports/batches/batch-058/summary.md",
         "reports/batches/batch-059/summary.md",
@@ -63,12 +63,12 @@
         "docs/unified/08-BFF-REHEARSAL-CONTRACT.md"
       ],
       "changed_files": [],
-      "blocker": "Batch059 isolated BFF/Keycloak profile is proposed, not approved; owner profile decision, independent contract review, actual provider interoperability and separately authorized setup/lifecycle remain pending.",
+      "blocker": "Owner approved 071b698 review baseline only; P00 dependency, independent contract review, actual provider interoperability and separately authorized setup/lifecycle remain pending.",
       "deferred_reason": null,
       "resume_condition": "Resolve blocker and complete dependencies before execution",
       "retry_count": 0,
       "created_date": "2026-12-25",
-      "updated_date": "2026-12-27",
+      "updated_date": "2026-12-28",
       "completed_date": null,
       "git_commit_reference": null
     },

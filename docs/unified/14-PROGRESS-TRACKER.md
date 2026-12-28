@@ -2,6 +2,14 @@
 
 Updated 2026-12-27. This file is a checkpoint, not a worker queue or approval system.
 
+## 2026-12-28 — owner review-baseline decision
+
+Owner approved profile071b698 for independent review only. Decision recorded in
+existing08 contract/P01 register; not another implementation batch. Independent
+review, P00 acceptance and separate setup/runtime approvals remain pending.
+No implementation or runtime test; no package DONE. Do not repeat the baseline
+approval question or infer installation authorization.
+
 ## Batch060 — three contract findings addressed / PARTIAL
 
 Existing profile now explicitly requires token-purpose non-overlap evidence,
