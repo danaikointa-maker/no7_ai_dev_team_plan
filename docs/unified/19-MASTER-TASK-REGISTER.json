@@ -349,7 +349,7 @@
       ],
       "blocker": "Independent QA/security, Windows/noVNC live demo and real isolated IdP/target acceptance remain open; disposable PostgreSQL task concurrency/audit/rollback CI passed.",
       "deferred_reason": null,
-      "resume_condition": "Retain loopback synthetic preview; obtain separate reviews and approved isolated identity/PostgreSQL/live-demo resources before parent acceptance. Batch062 narrow-screen fix retained; Batch063 recovered current build/64Node/9API/extended filter-race/token-clear/main five-width Chromium PASS, same-session review only. See reports/batches/batch-063/summary.md. Client forwarding and parent acceptance remain unverified.",
+      "resume_condition": "Retain loopback synthetic preview; obtain separate reviews and approved isolated identity/PostgreSQL/live-demo resources before parent acceptance. Batch063 e6bc4f4 delivered CI52468600037SUCCESS; current build/64Node/9API/full633Python7skip/filter-race/token-clear/five-width Chromium PASS, same-session review only. See reports/batches/batch-063/summary.md. Existing visible-browser process ownership/isolation and client forwarding remain unverified; no parent acceptance.",
       "retry_count": 0,
       "created_date": "2026-12-25",
       "updated_date": "2026-12-29",

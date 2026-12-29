@@ -1,5 +1,11 @@
 # Progress tracker — resume checkpoint
 
+Batch063 delivered: e6bc4f4 pushed; exact-SHA CI52468600037 SUCCESS (dashboard
+and python). Current full Python633passed/7skipped29.05s EXIT0. Register recheck
+14remaining/0DONE/unblocked0/errors0. No new independent review/approved setup;
+gate stop, not batch-count stop. Existing visible-browser processes observed but
+ownership/isolation unknown; no connection/change. See Resume State and batch063.
+
 Batch063 recovery (2026-12-29): extended filter/response-order/token-clear
 Chromium regression PASS after current build;64Node/9API/main browser five widths
 PASS. Inspected390/1600 screenshots; same-session QA/security only. Git pager

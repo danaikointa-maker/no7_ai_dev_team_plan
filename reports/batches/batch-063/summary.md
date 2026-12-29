@@ -126,3 +126,23 @@ Next five dependency-gated actions: exact-SHA delivery CI; independent review of
 separate isolated BFF/IdP setup/rollback approval after review; actual Windows or
 approved visible-demo evidence. Do not implement blocked runtime or invent UI
 features to fill another batch. Register remains preliminary14packages0DONE.
+
+## Final delivery and dependency recheck
+
+- Six-file implementation commit e6bc4f4e2ac4034bdb11f572357952a9c66569a7
+  normal-pushed to checkpoint/team-baseline-20261227. Exact-SHA CI52468600037
+  completed SUCCESS; dashboard/python jobs success. No main merge.
+- Additional full Python run633passed/7skipped29.05s,FULL_EXIT0 in
+  /tmp/no7-b063-full-current.txt supersedes NOT_RUN above. Skips remain skips.
+- Post-delivery fetch0/0; register errors0/unblocked0,14remaining/0DONE. Current
+  PR159 reviews/comments refer to older commits; prior route/suspended-tenant
+  findings addressed, no new independent071b698 acceptance or ready work found.
+- Xvfb/x11vnc/websockify processes now present; historical absent-tool notes are
+  stale. Ownership/isolation/authentication/approved lifecycle unknown; no
+  connection, listener change or reuse attempted. Windows/noVNC pending.
+- Five local recovery tasks delivered with local checks and exact-SHA CI, not
+  parent acceptance. Independent review/scoped setup/target gates prevent further
+  meaningful implementation. No artificial Batch064 or background work created.
+- Next five: independent071b698 review; reconcile findings; P00 scoped service/
+  data ownership acceptance; separate BFF/IdP setup/rollback approval; approved
+  visible-demo target evidence. Resume when a real gate changes.

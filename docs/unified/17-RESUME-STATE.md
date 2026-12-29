@@ -13,6 +13,18 @@ Canonical plan is `01-MASTER-PLAN.md`; do not restart Phase 0 without reason.
 
 ## Current checkpoint
 
+**Batch063 delivered / gate stop (2026-12-29):** e6bc4f4 normal-pushed;
+exact-SHA CI52468600037 SUCCESS, dashboard/python jobs success. Current full
+Python633passed/7skipped29.05s EXIT0; skips are not acceptance. After fetch0/0,
+register14remaining/0DONE/errors0/unblocked0; mainb0f6bed unchanged. PR159 review
+data still refers to older commits, not independent071b698 acceptance. No new
+finding/approved runtime prerequisite. Stop for separate review/ownership/setup/
+visible-demo gates, not batch count. Xvfb/x11vnc/websockify now present, but their
+ownership/isolation/authentication unknown; no connect/change. Windows/noVNC
+LIVE_BROWSER_PENDING. PreviewPID85930 retained. Next five: independent071b698
+review; reconcile findings; P00 scoped ownership acceptance; distinct BFF/IdP
+setup/rollback approval; approved visible-demo evidence. No background work.
+
 **Batch063 recovered (2026-12-29):** current build/64Node/9focusedAPI PASS;
 post-build extended filter race and token-clear regression plus main Chromium
 five-width flow PASS, screenshots390/1600 inspected. No implementation edits on
