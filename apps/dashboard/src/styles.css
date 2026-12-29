@@ -9,6 +9,10 @@
 .readiness-checked{margin:0;color:#6f7d91;font-size:9px;letter-spacing:.3px}
 .registry-panel{padding:16px 17px;display:grid;gap:12px}
 .registry-form{display:grid;gap:8px;grid-template-columns:auto minmax(0,1fr);align-items:center}
+@media (max-width: 900px) {
+  .registry-form{grid-template-columns:minmax(0,1fr)}
+  .registry-form > *{min-width:0}
+}
 .registry-label{font:9px var(--mono);letter-spacing:.4px;color:#93a1b4}
 .registry-input{width:100%;padding:8px 10px;border:1px solid var(--line);border-radius:6px;background:#0d1621;color:#dce6f2;font:11px var(--mono)}
 .registry-input:focus{outline:1px solid rgba(88,219,208,.5);outline-offset:1px}

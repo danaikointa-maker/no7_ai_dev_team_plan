@@ -77,6 +77,9 @@ try {
     const box = await panel.boundingBox()
     widths.push({ width, panelWidth: Math.round(box.width) })
     assert(box.width <= width, `task panel overflow at ${width}`)
+    const tokenInput = await page.getByLabel('Bearer token', { exact: true }).boundingBox()
+    assert(tokenInput && tokenInput.width >= 120 && tokenInput.x >= 0 && tokenInput.x + tokenInput.width <= width,
+      `token input clipped at ${width}: ${JSON.stringify(tokenInput)}`)
     await page.screenshot({ path: `/tmp/no7-m0-${width}.png`, fullPage: true })
   }
   await page.reload()

@@ -4,6 +4,11 @@ Updated 2026-12-27. This file is a checkpoint, not a worker queue or approval sy
 
 ## 2026-12-28 — owner review-baseline decision
 
+Batch062 (2026-12-29): real synthetic Chromium flow rerun; narrow-screen Bearer
+field regression failed768px before responsive fix, then passed5widths.64Node,
+build,9focusedAPI pass. See reports/batches/batch-062/summary.md. Client tunnel,
+independent QA and parent acceptance still pending; no package DONE.
+
 Owner-requested review handoff prepared at
 `reports/reviews/bff-071b698-review-handoff.md`; NOT_REVIEWED, no reviewer identity
 or independent verdict supplied. Nine acceptance references retained; no gate or

@@ -13,6 +13,13 @@ Canonical plan is `01-MASTER-PLAN.md`; do not restart Phase 0 without reason.
 
 ## Current checkpoint
 
+**Batch062 (2026-12-29):** browser verified synthetic CRUD/conflict/paging/error
+recovery; visual inspection found token input clipped on narrow screens. Added
+red768px regression then responsive single-column form fix; green5viewports,
+Node64/build/9focusedAPI pass. See batch062 report for evidence and remaining
+full-suite/new-SHA CI checks. No backend restart; no client18765/tailnet proof,
+independent QA, IdP or setup acceptance. Token comes from /preview, never Git/chat.
+
 **Review handoff preparation (2026-12-28, not a new implementation batch):**
 Owner requested a local review document; prepared
 `reports/reviews/bff-071b698-review-handoff.md` with pinned baseline, nine acceptance
