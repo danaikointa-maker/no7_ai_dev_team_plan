@@ -13,6 +13,26 @@ Canonical plan is `01-MASTER-PLAN.md`; do not restart Phase 0 without reason.
 
 ## Current checkpoint
 
+**Batch063 recovered (2026-12-29):** current build/64Node/9focusedAPI PASS;
+post-build extended filter race and token-clear regression plus main Chromium
+five-width flow PASS, screenshots390/1600 inspected. No implementation edits on
+this recovery; reviewed and verified existing pending patch. Same-session
+QA/security only; independent review, Windows/noVNC, real IdP/target gates remain.
+Non-paged bounded commands avoid observed pager; direct existing workspace npm
+CLI avoids nested npm PATH failure127. Baselineae62f73CI52431396953SUCCESS.
+Commit/push/new-SHA CI to be recorded after delivery. PreviewPID85930HTTP200,
+no restart or production/data/network mutation. See batch063 recovery handoff.
+Next recheck exact-SHA CI/dependencies; no speculative batches to bypass gates.
+
+**Batch063 (2026-12-29), PARTIAL:** owner project filter bug reproduced with real
+Chromium: choosing active sent previous empty status (RED EXIT1). Projects200 and
+registry403 confirm expected non-admin RBAC, not demonstrated tunnel failure.
+Late green output recovered: Node64/build/original filter smoke/main browser
+five-width flow PASS. Extended response-order/token-clear regression added but
+NOT_VERIFIED; runner stalled again, race and final-check files absent. Inspect
+queued commands before rerunning. No commit/push/new-SHA CI claimed. See
+`reports/batches/batch-063/summary.md`. Parent gates unchanged.
+
 **Batch062 (2026-12-29):** browser verified synthetic CRUD/conflict/paging/error
 recovery; visual inspection found token input clipped on narrow screens. Added
 red768px regression then responsive single-column form fix; green5viewports,

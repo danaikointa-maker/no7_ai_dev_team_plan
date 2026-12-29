@@ -1,5 +1,21 @@
 # Progress tracker — resume checkpoint
 
+Batch063 recovery (2026-12-29): extended filter/response-order/token-clear
+Chromium regression PASS after current build;64Node/9API/main browser five widths
+PASS. Inspected390/1600 screenshots; same-session QA/security only. Git pager
+observed during inspection; non-paged bounded captures restore verification.
+Initial nested npm PATH127 resolved via existing direct workspace CLI, no install.
+Delivery exact-SHA CI follows in resume checkpoint. Parent gates remain open,
+14preliminary packages0DONE. See batch063 report recovery section; earlier terminal
+blocker below is historical, not the current verification state.
+
+Batch063 (2026-12-29), PARTIAL: late output recovered: Node64/build/filter-smoke
+and main browser five-width flow PASS after RED stale-filter reproduction.
+Selected option/identity-with-registry403 verified; RBAC unchanged. Extended
+late-response test and final checks BLOCKED by renewed terminal stalls; no
+race/final-check output file at last read. No commit/push or parent acceptance.
+See `reports/batches/batch-063/summary.md`.
+
 Updated 2026-12-27. This file is a checkpoint, not a worker queue or approval system.
 
 ## 2026-12-28 — owner review-baseline decision

@@ -142,6 +142,8 @@ export default function App() {
   // Each board click is a separate persisted HTTP observation. This sequence prevents a slow older
   // response from replacing the operator's newer project/page selection or a cleared token state.
   const controlBoardRequest = useRef(0)
+  const projectsRequest = useRef(0)
+  const registryRequest = useRef(0)
   const [tokenDraft, setTokenDraft] = useState('')
   const [session, setSession] = useState<OperatorSession>(null)
   const [tenants, setTenants] = useState<PlatformTenant[] | null>(null)
@@ -149,6 +151,7 @@ export default function App() {
   const [registryError, setRegistryError] = useState<string | null>(null)
   const [projects, setProjects] = useState<ProjectRow[] | null>(null)
   const [taskProject, setTaskProject] = useState<string | null>(null)
+  const [selectedTaskProject, setSelectedTaskProject] = useState<ProjectRow | null>(null)
   const [projectsError, setProjectsError] = useState<string | null>(null)
   const [controlBoardProject, setControlBoardProject] = useState<ProjectRow | null>(null)
   const [controlBoard, setControlBoard] = useState<LocalControlProjectBoard | null>(null)
@@ -306,6 +309,7 @@ export default function App() {
 
   const loadRegistry = useCallback(async (active: OperatorSession, offset: number = 0) => {
     if (!active) return
+    const request = ++registryRequest.current
     const page = Number.isFinite(offset) ? Math.max(0, Math.trunc(offset)) : 0
     setRegistryOffset(page)
     setRegistryState('loading')
@@ -319,6 +323,16 @@ export default function App() {
       return
     }
     try {
+      // Identity is independent of platform-admin access; a project member may receive registry403.
+      try {
+        const meResponse = await fetch('/api/v1/me', { headers })
+        const meText = await meResponse.text()
+        if (registryRequest.current !== request) return
+        setIdentity(meResponse.ok ? identityFrom(meText ? JSON.parse(meText) : null) : null)
+      } catch {
+        if (registryRequest.current !== request) return
+        setIdentity(null)
+      }
       const response = await fetch(
         `/api/v1/platform/tenants${registryQuery(statusFilter, { offset: page })}`,
         {
@@ -327,6 +341,7 @@ export default function App() {
       )
       const text = await response.text()
       const body: unknown = text ? JSON.parse(text) : null
+      if (registryRequest.current !== request) return
       if (!response.ok) {
         setTenants(null)
         setRegistryState('error')
@@ -337,15 +352,8 @@ export default function App() {
       }
       setTenants(registryRows(body))
       setRegistryState('ok')
-      // Which token is loaded matters when an operator swaps between two of them: ask the API, do not guess.
-      try {
-        const meResponse = await fetch('/api/v1/me', { headers })
-        const meText = await meResponse.text()
-        setIdentity(meResponse.ok ? identityFrom(meText ? JSON.parse(meText) : null) : null)
-      } catch {
-        setIdentity(null)
-      }
     } catch {
+      if (registryRequest.current !== request) return
       // A network failure or an unparseable body: report it, never render a guess.
       setTenants(null)
       setRegistryState('error')
@@ -354,8 +362,9 @@ export default function App() {
   }, [statusFilter])
 
   // Projects page independently of the registry: one panel's paging must not move the other's.
-  const loadProjects = useCallback(async (active: OperatorSession, offset: number = 0) => {
+  const loadProjects = useCallback(async (active: OperatorSession, offset: number = 0, status: string = projectStatus) => {
     if (!active) return
+    const request = ++projectsRequest.current
     const page = Number.isFinite(offset) ? Math.max(0, Math.trunc(offset)) : 0
     setProjectsOffset(page)
     const headers = bearerHeaders(active.token)
@@ -367,11 +376,12 @@ export default function App() {
     setProjectsError(null)
     try {
       const response = await fetch(
-        `/api/v1/projects${projectsQuery({ offset: page, status: projectStatus })}`,
+        `/api/v1/projects${projectsQuery({ offset: page, status })}`,
         { headers },
       )
       const text = await response.text()
       const body: unknown = text ? JSON.parse(text) : null
+      if (projectsRequest.current !== request) return
       if (!response.ok) {
         setProjects(null)
         setProjectsError(detailFrom(body, response.status))
@@ -379,6 +389,7 @@ export default function App() {
       }
       setProjects(projectRows(body))
     } catch {
+      if (projectsRequest.current !== request) return
       setProjects(null)
       setProjectsError('network_error')
     }
@@ -468,6 +479,10 @@ export default function App() {
     setTokenDraft('')
     setSession(next)
     setTaskProject(null)
+    setSelectedTaskProject(null)
+    setProjects(null)
+    setIdentity(null)
+    projectsRequest.current += 1
     // A new identity must not keep a previous token's project-scoped checkpoint rows on screen.
     controlBoardRequest.current += 1
     setControlBoardFilter(EMPTY_CONTROL_BOARD_FILTER)
@@ -480,12 +495,14 @@ export default function App() {
     // an empty table for a filter that has data on page one.
     setRegistryOffset(0)
     setProjectsOffset(0)
-    await loadRegistry(next, 0)
-    await loadProjects(next, 0)
-  }, [loadRegistry, tokenDraft])
+    await Promise.all([loadRegistry(next, 0), loadProjects(next, 0)])
+  }, [loadRegistry, loadProjects, tokenDraft])
 
   const clearToken = useCallback(() => {
+    projectsRequest.current += 1
+    registryRequest.current += 1
     setTaskProject(null)
+    setSelectedTaskProject(null)
     controlBoardRequest.current += 1
     setControlBoardFilter(EMPTY_CONTROL_BOARD_FILTER)
     setTokenDraft('')
@@ -751,7 +768,7 @@ export default function App() {
           {registryState === 'error' && (
             <p className="registry-error" role="alert">
               API ปฏิเสธคำขอนี้: <code>{registryError}</code>
-              {registryError === 'super_admin_required' && ' — token นี้ไม่ใช่ super admin'}
+              {registryError === 'super_admin_required' && ' — token นี้ไม่ใช่ super admin: ไม่มีสิทธิ์ดู tenant registry แต่ยังใช้ Projects และ Central tasks ตามสิทธิ์ได้'}
               {registryError === 'user_not_provisioned' && ' — บัญชีนี้ยังไม่ถูก provision หรือถูกปิดใช้งาน'}
               {registryError === 'identity_provider_not_configured' && ' — backend ยังไม่ได้ตั้ง OIDC จึงตรวจ token ไม่ได้'}
               {registryError === 'database_not_configured' && ' — backend ยังไม่ได้ตั้งค่าฐานข้อมูล จึงอ่าน registry ไม่ได้'}
@@ -823,10 +840,16 @@ export default function App() {
 
         {session && projects && <article className="panel registry-panel">
           <label htmlFor="task-project">Project สำหรับ Central tasks</label>
-          <select id="task-project" className="registry-input" value={taskProject ?? ''} onChange={e => setTaskProject(e.target.value || null)}>
+          <select id="task-project" className="registry-input" value={taskProject ?? ''} onChange={e => {
+            setTaskProject(e.target.value || null)
+            setSelectedTaskProject(projects.find(project => project.id === e.target.value) ?? null)
+          }}>
             <option value="">เลือก project</option>
+            {selectedTaskProject && !projects.some(project => project.id === selectedTaskProject.id) &&
+              <option value={selectedTaskProject.id}>{selectedTaskProject.name} (ที่เลือกไว้ · นอกหน้ารายการนี้)</option>}
             {projects.map(project => <option key={project.id} value={project.id}>{project.name}</option>)}
           </select>
+          <p className="registry-note">ตัวกรองสถานะด้านล่างกรองรายการเท่านั้น ไม่เปลี่ยนสถานะโปรเจกต์ และไม่ล้างโปรเจกต์ที่เลือกไว้</p>
           {taskProject && <Tasks key={taskProject} project={taskProject} token={session.token} />}
         </article>}
 
@@ -1035,8 +1058,9 @@ export default function App() {
                 value={projectStatus}
                 onChange={(event) => {
                   // A new filter starts at the first page: keeping an old offset can look empty.
-                  setProjectStatus(event.target.value)
-                  void loadProjects(session, 0)
+                  const status = event.target.value
+                  setProjectStatus(status)
+                  void loadProjects(session, 0, status)
                 }}
               >
                 <option value="">ทั้งหมด</option>
@@ -1050,7 +1074,7 @@ export default function App() {
             ) : projects === null ? (
               <div className="empty-state"><span className="empty-orbit">⌂</span><strong>ยังไม่ได้โหลดรายการโปรเจกต์</strong><p>ใส่ token ในแผง Operator registry ด้านบน<br />หน้านี้ไม่สร้างข้อมูลโปรเจกต์ขึ้นเอง</p><span className="phase-label">ต้องมี token</span></div>
             ) : projects.length === 0 ? (
-              <div className="empty-state"><span className="empty-orbit">⌂</span><strong>token นี้ยังไม่เห็นโปรเจกต์ใด</strong><p>API ตอบรายการว่างสำหรับบัญชีนี้<br />ไม่ได้หมายความว่าระบบยังไม่มีโปรเจกต์</p><span className="phase-label">EMPTY FROM API</span></div>
+              <div className="empty-state"><span className="empty-orbit">⌂</span><strong>{projectStatus ? 'ไม่พบโปรเจกต์ตามตัวกรองนี้' : 'token นี้ยังไม่เห็นโปรเจกต์ใด'}</strong><p>{projectStatus ? `API ตอบรายการว่างสำหรับ status=${projectStatus} — เลือก “ทั้งหมด” เพื่อดูสถานะอื่น` : 'API ตอบรายการว่างสำหรับบัญชีนี้ ไม่ได้หมายความว่าระบบยังไม่มีโปรเจกต์'}</p><span className="phase-label">EMPTY FROM API</span></div>
             ) : (
               <table className="registry-table">
                 <thead>
