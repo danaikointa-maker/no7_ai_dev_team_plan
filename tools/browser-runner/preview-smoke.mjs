@@ -2,9 +2,11 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs/promises'
 import { chromium } from 'playwright'
 import { expect } from '@playwright/test'
+import { previewOrigin, requireSyntheticPreview } from './preview-origin.mjs'
 
 // Fixed loopback target only. Credentials never written to artifacts or console.
-const origin = 'http://127.0.0.1:8765'
+const origin = previewOrigin(process.env.NO7_PREVIEW_PORT)
+await requireSyntheticPreview(origin)
 const browser = await chromium.launch()
 try {
   const context = await browser.newContext()

@@ -49,3 +49,30 @@ def test_preview_requires_test_token_and_persists_canonical_tasks(tmp_path):
                 assert (await c.get(target, headers=fresh)).json()["title"] == "Updated"
 
     asyncio.run(scenario())
+
+
+def test_unified_preview_serves_dashboard_deep_link_without_api_fallback(tmp_path):
+    spec = importlib.util.spec_from_file_location(
+        "preview", Path(__file__).resolve().parents[3] / "tools/preview/server.py"
+    )
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+
+    async def scenario():
+        dist = tmp_path / "dist"
+        (dist / "assets").mkdir(parents=True)
+        (dist / "index.html").write_text('<script src="/assets/dashboard.js"></script>')
+        (dist / "assets/dashboard.js").write_text("console.log('dashboard')")
+        app = module.create_preview(tmp_path / "data", dashboard_dist=dist)
+        async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as c:
+            for path in ("/", "/dashboard"):
+                assert (await c.get(path)).text == (dist / "index.html").read_text()
+            assert (await c.get("/assets/dashboard.js")).status_code == 200
+            assert 'href="/dashboard"' in (await c.get("/preview")).text
+            for path in ("/api/v1/unknown", "/ws/", "/events/", "/office", "/testing/live"):
+                assert (await c.get(path)).status_code == 404
+            assert (
+                await c.get("/dashboard", headers={"Host": "outside.invalid"})
+            ).status_code == 403
+
+    asyncio.run(scenario())

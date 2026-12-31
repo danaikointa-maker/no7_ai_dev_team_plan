@@ -1,5 +1,10 @@
 # Progress tracker — resume checkpoint
 
+**Batch 066 (2026-12-31), M0 PARTIAL:** No7 dashboard and existing synthetic
+API verified through one loopback gateway on 8082; original template and live
+browser integration are still open. Register counts unchanged (1 DONE / 13
+remaining); see `reports/batches/batch-066/summary.md`.
+
 **Batch 065 (2026-12-31), M0 PARTIAL:** P08-T001 `DONE` by verified internal
 self-review. Synthetic loopback preview serves the dashboard and synthetic task
 API with private SQLite; real IdP and Windows acceptance remain unverified.

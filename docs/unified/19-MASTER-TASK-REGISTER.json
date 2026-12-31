@@ -340,7 +340,8 @@
         "reports/batches/batch-057/summary.md",
         "reports/batches/batch-061/summary.md",
         "reports/batches/batch-062/summary.md",
-        "reports/batches/batch-063/summary.md"
+        "reports/batches/batch-063/summary.md",
+        "reports/batches/batch-066/summary.md"
       ],
       "changed_files": [
         "tools/preview/server.py",
@@ -352,7 +353,7 @@
       ],
       "blocker": "Windows/noVNC live demo and real isolated IdP/target acceptance remain open; disposable PostgreSQL task concurrency/audit/rollback CI passed.",
       "deferred_reason": null,
-      "resume_condition": "Retain loopback synthetic preview; obtain approved isolated identity/PostgreSQL/live-demo resources before parent acceptance. Batch063 e6bc4f4 delivered CI52468600037SUCCESS; current build/64Node/9API/full633Python7skip/filter-race/token-clear/five-width Chromium PASS, same-session review only. See reports/batches/batch-063/summary.md. Existing visible-browser process ownership/isolation and client forwarding remain unverified; no parent acceptance.",
+      "resume_condition": "Batch 066 verified the synthetic gateway on 8082. Resume browser verification on that single origin when Chromium is available; obtain Windows forwarding evidence and approved isolated identity/PostgreSQL resources for parent acceptance. Historical coverage remains in linked reports.",
       "retry_count": 0,
       "created_date": "2026-12-25",
       "updated_date": "2026-12-31",

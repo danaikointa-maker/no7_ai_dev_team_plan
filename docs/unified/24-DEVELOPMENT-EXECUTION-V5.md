@@ -128,8 +128,12 @@ Approval ที่ยังขาด, credentials และ production protectio
 - แต่ละ batch ตรวจ staged diff, untracked/conflicts/secrets/test evidence ก่อน
   scoped commit/push; ตรวจ CI ของ SHA จริง หากล้มเหลวแก้และทดสอบซ้ำ ระหว่างรอ
   ทำงานอิสระได้ ห้าม bypass required reviews และรายงาน TEAM_READY เฉพาะ main + CI จริง
-- Preferred loopback ports: frontend 3100, backend 8100, noVNC 6080, report 9323;
-  ตรวจพอร์ต/บริการเดิมก่อน ไม่ย้ายหรือเปิดซ้ำโดยไม่มีเหตุ เว็บเดิม 8765 ใช้ต่อได้
+- **Single URL / Single Port (owner, 2026-12-31):** ใช้ gateway loopback พอร์ต
+  8080 เป็นค่าแรก ถ้ามี listener ที่ไม่ยืนยันว่าเป็นของโปรเจกต์ ให้เลือกพอร์ตว่างหนึ่งพอร์ต
+  โดยไม่แตะ listener เดิม ให้ UI, assets, `/api/v1/` และเส้นทางบริการที่พร้อมใช้
+  อยู่ origin เดียว ใช้ SSH forward เพียงพอร์ตเดียว ห้ามให้ผู้ทดลองเข้าพอร์ต backend,
+  noVNC หรือ report โดยตรง; เส้นทางที่ยังไม่พร้อมต้องไม่ชี้ไป Production หรือหน้า mock
+  และการเปิด `/testing/live` กับ `/testing/report` ต้องมี authorization สำหรับ dev.
 - หลัง 3 batches ที่ไม่มี requirement/bugfix/acceptance/blocker คืบหน้า ให้ทบทวน
   root cause/dependency/scope และเปลี่ยนแนวทาง ห้ามวนเอกสารหรือใช้เครดิตไร้ผล
 - ประหยัดอ่านไฟล์/ใช้ diff, จำกัด process/browser/artifacts ไม่ใช้ AI service

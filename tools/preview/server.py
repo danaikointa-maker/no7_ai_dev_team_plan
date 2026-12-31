@@ -4,6 +4,7 @@ Run from repository root with PYTHONPATH=apps/api .venv-linux311/bin/python
 tools/preview/server.py. No environment settings, real DB or IdP are used.
 """
 
+import argparse
 import os
 import secrets
 import tempfile
@@ -14,7 +15,7 @@ from typing import Annotated
 
 import uvicorn
 from fastapi import Depends, FastAPI, HTTPException, Request
-from fastapi.responses import HTMLResponse
+from fastapi.responses import FileResponse, HTMLResponse
 from fastapi.security import HTTPAuthorizationCredentials
 from fastapi.staticfiles import StaticFiles
 from no7_api.auth import bearer_scheme, get_current_user
@@ -31,7 +32,7 @@ PROJECT_ID = uuid.UUID("11111111-1111-4111-8111-111111111111")
 ROOT = Path(__file__).resolve().parents[2]
 
 
-def create_preview(directory: Path) -> FastAPI:
+def create_preview(directory: Path, *, dashboard_dist: Path | None = None) -> FastAPI:
     """Create only a private, isolated preview; token exists in process memory."""
     directory.mkdir(parents=True, exist_ok=True, mode=0o700)
     engine = create_async_engine(f"sqlite+aiosqlite:///{directory / 'preview.sqlite'}")
@@ -156,17 +157,30 @@ def create_preview(directory: Path) -> FastAPI:
             "แล้วกด ใช้ token นี้ จากนั้นเลือก project สำหรับ Central tasks</p>"
             f'<textarea aria-label="Synthetic preview credential" readonly>{token}</textarea>'
             "<p>token เปลี่ยนเมื่อ restart; browser refresh ล้าง token ใน dashboard "
-            'ข้อมูล SQLite ยังคงอยู่ใน instance นี้</p><a href="/">เปิด Dashboard</a>'
+            'ข้อมูล SQLite ยังคงอยู่ใน instance นี้</p><a href="/dashboard">เปิด Dashboard</a>'
         )
 
-    dist = ROOT / "apps/dashboard/dist"
-    if dist.is_dir():
-        app.mount("/", StaticFiles(directory=dist, html=True), name="dashboard")
+    dist = dashboard_dist if dashboard_dist is not None else ROOT / "apps/dashboard/dist"
+    index = dist / "index.html"
+    if index.is_file():
+
+        @app.get("/", include_in_schema=False)
+        @app.get("/dashboard", include_in_schema=False)
+        async def dashboard():
+            return FileResponse(index, media_type="text/html")
+
+    if (dist / "assets").is_dir():
+        app.mount("/assets", StaticFiles(directory=dist / "assets"), name="dashboard_assets")
     return app
 
 
 if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--port", type=int, default=8080, help="Loopback gateway port")
+    args = parser.parse_args()
+    if not 1 <= args.port <= 65535:
+        parser.error("port must be between 1 and 65535")
     os.umask(0o077)
     directory = Path(tempfile.mkdtemp(prefix="no7-m0-preview-"))
     print(f"Private synthetic data directory: {directory}", flush=True)
-    uvicorn.run(create_preview(directory), host="127.0.0.1", port=8765, access_log=False)
+    uvicorn.run(create_preview(directory), host="127.0.0.1", port=args.port, access_log=False)

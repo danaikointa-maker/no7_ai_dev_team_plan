@@ -1,5 +1,12 @@
 # Resume state — No7 AI Officer Studio
 
+**Batch 066, M0 PARTIAL (2026-12-31):** Use the single loopback development
+gateway `http://localhost:8082/` and forward only port 8082. `/dashboard`,
+`/preview`, `/assets/` and `/api/v1/` are served by the existing synthetic
+runtime. 8080 and 8081 were occupied by unverified listeners and left alone.
+The previous preview is not the current gateway; preserve its synthetic data.
+See `reports/batches/batch-066/summary.md` for evidence and remaining gates.
+
 **Batch 065 (2026-12-31), M0 PARTIAL:** fast-forwarded to owner baseline
 `040483a`; P08-T001 `DONE` by internal self-review. Loopback synthetic preview
 verified at `http://127.0.0.1:8765/preview`; use SSH forwarding only. Recheck

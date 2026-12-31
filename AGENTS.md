@@ -15,6 +15,7 @@
 - Follow `docs/unified/24-DEVELOPMENT-EXECUTION-V5.md` for the owner-approved
   execution/reporting process and M0 First Working Preview. Inspect deferred work
   before scheduling, update register/resume every batch, and preserve safety gates.
+  Use its single-origin gateway rule for all development preview links.
 - Execution is CONTINUOUS per the owner's 2026-12-27 instruction: report/checkpoint
   after each batch, then select and execute the next ready work in the active
   session. Batch/phase completion is not a stop condition. Valid safety/access/
