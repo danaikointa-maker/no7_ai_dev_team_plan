@@ -13,6 +13,13 @@ Canonical plan is `01-MASTER-PLAN.md`; do not restart Phase 0 without reason.
 
 ## Current checkpoint
 
+**Batch064 (2026-12-31), PARTIAL:** P08-T001 v1 paused-task metadata fixed and
+locally tested (26 focused; 634 full passed/7 skipped); see batch064 report. Keep
+P08-T001 IMPLEMENTED pending independent QA; 14 remaining, 0 READY/DONE. Check
+exact delivery SHA and CI. Integration must go through a PR/review, not direct
+main push. Recheck P00 scoped inventory, P01 F-01 contract decision, isolated
+setup authorization and P08-T002 Windows proof before any target action.
+
 **Batch063 delivered / gate stop (2026-12-29):** e6bc4f4 normal-pushed;
 exact-SHA CI52468600037 SUCCESS, dashboard/python jobs success. Current full
 Python633passed/7skipped29.05s EXIT0; skips are not acceptance. After fetch0/0,

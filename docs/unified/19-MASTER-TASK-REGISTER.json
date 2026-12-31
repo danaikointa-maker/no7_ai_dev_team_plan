@@ -293,18 +293,20 @@
         "reports/batches/batch-052/summary.md",
         "reports/batches/batch-053/summary.md",
         "reports/batches/batch-054/summary.md",
-        "reports/batches/batch-055/summary.md"
+        "reports/batches/batch-055/summary.md",
+        "reports/batches/batch-064/summary.md"
       ],
       "changed_files": [
         "scripts/check_task_register.py",
-        "apps/api/tests/test_task_register_governance.py"
+        "apps/api/tests/test_task_register_governance.py",
+        "config/task-register.schema.json"
       ],
       "blocker": "Independent QA/security and verification of acceptance/evidence remain pending; v1 structural metadata/graph checks implemented.",
       "deferred_reason": null,
       "resume_condition": "Complete remaining checker acceptance and obtain independent QA.",
       "retry_count": 0,
       "created_date": "2026-12-25",
-      "updated_date": "2026-12-27",
+      "updated_date": "2026-12-31",
       "completed_date": null,
       "git_commit_reference": null
     },

@@ -293,3 +293,27 @@ def test_validation_scope_is_explicit(tmp_path):
         text=True,
     )
     assert json.loads(result.stdout)["validation_mode"] == "versioned_v1"
+
+
+def test_versioned_paused_tasks_require_handoff_metadata(tmp_path):
+    source = SCRIPT.parent.parent / "docs/unified/19-MASTER-TASK-REGISTER.json"
+    document = json.loads(source.read_text())
+    item = dict(document["tasks"][0])
+    document["tasks"] = [item]
+    target = tmp_path / "paused.json"
+    for status, reason_field in [("BLOCKED", "blocker"), ("DEFERRED", "deferred_reason")]:
+        item.update(status=status, blocker=None, deferred_reason=None)
+        item[reason_field] = "Awaiting scoped review"
+        item["resume_condition"] = "Review evidence recorded"
+        for missing_field in (None, reason_field, "resume_condition"):
+            case = {**item} if missing_field is None else {**item, missing_field: None}
+            target.write_text(json.dumps({**document, "tasks": [case]}), encoding="utf-8")
+            result = subprocess.run(
+                [sys.executable, str(SCRIPT), str(target)], capture_output=True, text=True
+            )
+            output = json.loads(result.stdout)
+            if missing_field is None:
+                assert result.returncode == 0 and output["errors"] == []
+            else:
+                assert result.returncode == 1, (status, missing_field)
+                assert any(missing_field in error for error in output["errors"])

@@ -1,5 +1,10 @@
 # Progress tracker — resume checkpoint
 
+Batch064 (2026-12-31): P08-T001 schema rejects `BLOCKED`/`DEFERRED` without
+the corresponding reason and resume condition. RED then 26 focused and 634 full
+passed / 7 skipped. Register 14 preliminary, 0 DONE or unblocked; independent QA
+still pending. See `reports/batches/batch-064/summary.md`.
+
 Batch063 delivered: e6bc4f4 pushed; exact-SHA CI52468600037 SUCCESS (dashboard
 and python). Current full Python633passed/7skipped29.05s EXIT0. Register recheck
 14remaining/0DONE/unblocked0/errors0. Separate security-review agent completed
