@@ -1,5 +1,20 @@
 # Resume state — No7 AI Officer Studio
 
+**Batch 067 (2026-12-31), M0 PARTIAL — Officer Tunnel investigation:**
+Development checkpoint `51fdefa`, branch `checkpoint/team-baseline-20261227`;
+register unchanged (1 DONE, 11 WAITING, 2 BLOCKED). Keep the existing isolated
+No7 preview at `127.0.0.1:8082`; `8080` serves NetBird, not No7. The active
+remotely managed cloudflared connector reported TLS handshake errors when the
+Officer origin used HTTPS on 8080. After the remote ingress update to HTTP on
+8080, Officer serves NetBird without an Access challenge, not the No7 preview.
+No route, DNS, service or runtime config was changed in this batch. Before an
+Officer cutover, configure hostname-wide Cloudflare Access for approved users
+and connector JWT validation; only then point the existing Officer route at
+the loopback No7 origin. Verify anonymous denial and authorized browser flows
+separately. SSH forwarding remains the supported preview path. Resume the
+existing M0 tasks without restarting Phase 0; Windows/Chromium, isolated IdP,
+and the Kanbo/Lamplark integrations are still open.
+
 **Batch 066, M0 PARTIAL (2026-12-31):** Use the single loopback development
 gateway `http://localhost:8082/` and forward only port 8082. `/dashboard`,
 `/preview`, `/assets/` and `/api/v1/` are served by the existing synthetic
