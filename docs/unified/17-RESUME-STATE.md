@@ -1,5 +1,15 @@
 # Resume state — No7 AI Officer Studio
 
+**Batch 069 (2026-12-31), M0 PARTIAL:** Both proposed gateway ports are
+occupied by Docker proxies. 8080 serves NetBird Dashboard; 8081 responds
+with a plain-text 404 and its container name/function could not be verified
+without Docker access. Preserve both. Keep the enabled No7 preview on 8082.
+Officer is the only requested No7 hostname; Agent DNS returned NXDOMAIN.
+Officer still redirects to Access anonymously and its observed ingress
+points at 8080. Cutover remains a remotely managed Officer-only change.
+CI on `cbd4185` exposed a stale README collection count; updated to 643.
+Register unchanged: 1 DONE / 13 open. No route or container changes.
+
 **Batch 068 (2026-12-31), M0 PARTIAL:** No7 synthetic preview on 8082 now
 runs under the enabled user systemd unit `no7-officer-preview.service`.
 SQLite snapshot checked after restart; prior test data retained. Cloudflare
