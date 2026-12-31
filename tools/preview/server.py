@@ -177,10 +177,11 @@ def create_preview(directory: Path, *, dashboard_dist: Path | None = None) -> Fa
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--port", type=int, default=8080, help="Loopback gateway port")
+    parser.add_argument("--state-dir", type=Path, help="Private directory for synthetic SQLite")
     args = parser.parse_args()
     if not 1 <= args.port <= 65535:
         parser.error("port must be between 1 and 65535")
     os.umask(0o077)
-    directory = Path(tempfile.mkdtemp(prefix="no7-m0-preview-"))
+    directory = args.state_dir or Path(tempfile.mkdtemp(prefix="no7-m0-preview-"))
     print(f"Private synthetic data directory: {directory}", flush=True)
     uvicorn.run(create_preview(directory), host="127.0.0.1", port=args.port, access_log=False)

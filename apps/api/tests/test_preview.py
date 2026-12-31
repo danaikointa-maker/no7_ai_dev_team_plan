@@ -1,8 +1,29 @@
 import asyncio
 import importlib.util
+import runpy
+import sys
 from pathlib import Path
 
 from httpx import ASGITransport, AsyncClient
+
+
+def test_preview_cli_uses_explicit_state_directory_on_loopback(tmp_path, monkeypatch):
+    script = Path(__file__).resolve().parents[3] / "tools/preview/server.py"
+    state = tmp_path / "managed-preview"
+    monkeypatch.setattr(sys, "argv", [str(script), "--port", "8082", "--state-dir", str(state)])
+
+    def run(app, *, host, port, access_log):
+        assert (host, port, access_log) == ("127.0.0.1", 8082, False)
+
+        async def initialize():
+            async with app.router.lifespan_context(app):
+                assert (state / "preview.sqlite").is_file()
+
+        asyncio.run(initialize())
+
+    monkeypatch.setattr("uvicorn.run", run)
+    monkeypatch.setattr("os.umask", lambda _: 0o077)
+    runpy.run_path(str(script), run_name="__main__")
 
 
 def test_preview_requires_test_token_and_persists_canonical_tasks(tmp_path):

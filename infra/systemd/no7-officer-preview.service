@@ -1,0 +1,21 @@
+[Unit]
+Description=No7 loopback-only synthetic preview (not production)
+StartLimitIntervalSec=60
+StartLimitBurst=5
+
+[Service]
+Type=exec
+WorkingDirectory=%h/no7_ai_dev_team_plan
+Environment=PYTHONPATH=apps/api
+StateDirectory=no7/preview
+StateDirectoryMode=0700
+UMask=0077
+ExecStart=%h/no7_ai_dev_team_plan/.venv-linux311/bin/python %h/no7_ai_dev_team_plan/tools/preview/server.py --port 8082 --state-dir %S/no7/preview
+ExecStartPost=/usr/bin/curl --noproxy * --silent --fail --retry 5 --retry-connrefused --retry-max-time 10 --max-time 2 --output /dev/null http://127.0.0.1:8082/health/live
+TimeoutStartSec=20
+Restart=on-failure
+RestartSec=2
+NoNewPrivileges=yes
+
+[Install]
+WantedBy=default.target

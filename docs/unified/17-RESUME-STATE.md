@@ -1,5 +1,14 @@
 # Resume state — No7 AI Officer Studio
 
+**Batch 068 (2026-12-31), M0 PARTIAL:** No7 synthetic preview on 8082 now
+runs under the enabled user systemd unit `no7-officer-preview.service`.
+SQLite snapshot checked after restart; prior test data retained. Cloudflare
+Access redirects anonymous Officer requests, but the last received Officer
+origin still points at NetBird on 8080. Do not reassign that port. Change only
+the Officer rule in the existing remotely managed tunnel after checking Access
+connector validation; then verify the authenticated browser. See
+`reports/batches/batch-068/summary.md`. Register unchanged: 1 DONE / 13 open.
+
 **Batch 067 (2026-12-31), M0 PARTIAL — Officer Tunnel investigation:**
 Development checkpoint `51fdefa`, branch `checkpoint/team-baseline-20261227`;
 register unchanged (1 DONE, 11 WAITING, 2 BLOCKED). Keep the existing isolated
