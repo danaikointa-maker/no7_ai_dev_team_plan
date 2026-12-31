@@ -1,0 +1,52 @@
+:root {
+  color-scheme: dark;
+  --n7-bg:#0c1220; --n7-surface:#141e30; --n7-raised:#1c2b40;
+  --n7-text:#f1f6fc; --n7-muted:#b0bfd4; --n7-stroke:#304058;
+  --n7-accent:#5fe1c3; --n7-ink:#062821; --n7-radius:16px;
+  --line:var(--n7-stroke); --cyan:var(--n7-accent); --panel:var(--n7-surface); --muted:var(--n7-muted);
+  font-family:Inter,"Noto Sans Thai","Leelawadee UI",system-ui,sans-serif;
+}
+body {background:var(--n7-bg);color:var(--n7-text)}
+.sidebar {background:#0f1828;padding-inline:16px;overflow:auto}
+.brand-mark,.registry-button:not(.ghost) {background:var(--n7-accent);color:var(--n7-ink);border:0;box-shadow:none}
+.brand-mark {border-radius:12px;letter-spacing:-1px}
+.workspace-switch,.profile {cursor:default}
+.nav-item {min-height:44px;font-size:14px;color:var(--n7-muted);border-radius:10px}
+.nav-item.active,.nav-item:enabled:hover {color:var(--n7-accent);background:#153738}
+.nav-item:disabled {cursor:default;color:#96a5bb}
+.nav-soon {color:var(--n7-muted);font-size:10px}
+.page-heading {padding:26px;border-radius:20px;background:radial-gradient(ellipse at 95% 10%,#174f52,transparent 60%),#152339;border:1px solid #305058}
+.page-heading h1 {font-size:clamp(26px,3vw,38px);letter-spacing:-.025em;line-height:1.4}
+.page-heading p,.section-heading p,.panel-heading p,.card-foot,.registry-note {color:var(--n7-muted);line-height:1.65}
+.status-card,.panel,.no7-panel {border:1px solid var(--line);background:var(--panel);border-radius:var(--n7-radius);box-shadow:none;min-width:0}
+.panel .panel {background:var(--n7-bg)}
+.registry-input,.registry-button,.no7-action {min-height:40px;border-radius:10px;font:inherit}
+.registry-input {background:#0e1726;border-color:var(--line);color:var(--n7-text)}
+.registry-button.ghost {background:var(--n7-raised);color:var(--n7-text)}
+button:enabled:hover {filter:brightness(1.1)}
+:focus-visible {outline:3px solid var(--n7-accent);outline-offset:3px}
+.no7-board {display:flex;gap:16px;overflow-x:auto;padding:12px 0}
+.no7-lane {flex:1 0 min(255px,100%);background:var(--n7-surface);border-radius:14px;padding:14px}
+.no7-lane h4 {margin:0;display:flex;justify-content:space-between;color:var(--n7-accent);overflow-wrap:anywhere}
+.no7-lane ul {list-style:none;padding:0;margin:0}
+.no7-lane li {display:flex;align-items:center;gap:8px;margin-top:12px;padding:8px 12px;background:var(--n7-raised);border-radius:10px}
+.no7-lane .registry-button.ghost {text-align:left;white-space:normal;overflow-wrap:anywhere;flex:1;border:none;padding:4px}
+.no7-lane small {color:var(--n7-muted)}
+.main-content [id] {scroll-margin-top:24px}
+@media(max-width:760px){
+  .sidebar {display:block;position:static;width:100%;height:auto;padding:12px}
+  .nav-list {display:flex;flex-direction:row;overflow-x:auto;gap:6px;margin:8px 0 0}
+  .nav-item {width:auto;flex:none;white-space:nowrap}
+  .page-heading {padding:18px}
+  .registry-input,.registry-button {max-width:100%;min-width:0}
+  .panel {overflow-wrap:anywhere}
+}
+.section-heading {margin-top:28px}
+@media(min-width:1101px){
+  .status-grid {grid-template-columns:repeat(auto-fit,minmax(218px,1fr))}
+  .status-grid:has(> :nth-child(3):last-child) {grid-template-columns:repeat(3,minmax(0,1fr))}
+}
+.no7-office {position:relative;isolation:isolate;min-width:0;background:var(--n7-bg)}
+.no7-office canvas {display:block;max-width:100%}
+.no7-office .no7-tools {position:absolute;inset:16px 16px auto auto;background:var(--n7-surface);border:1px solid var(--n7-stroke);border-radius:12px;padding:8px}
+.no7-action {background:var(--n7-accent);color:var(--n7-ink);padding:8px 16px;border:0}

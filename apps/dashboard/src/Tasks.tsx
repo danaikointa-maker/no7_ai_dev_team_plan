@@ -95,7 +95,10 @@ export default function Tasks({ project, token }: { project: string; token: stri
       }}>เปิด task ที่บันทึกแล้ว</button>
     </div>}
     {loaded && !rows.length && <p>ยังไม่มี task</p>}
-    <ul>{rows.map(task => <li key={task.id}>
+    <div className="no7-board">{Array.from(new Set(rows.map(row => row.status))).map(status =>
+      <section className="no7-lane" key={status}>
+        <h4>{status} <span>{rows.filter(row => row.status === status).length}</span></h4>
+        <ul>{rows.filter(row => row.status === status).map(task => <li key={task.id}>
       <button className="registry-button ghost" disabled={busy} onClick={async () => {
         setBusy(true); setError('')
         try {
@@ -105,8 +108,8 @@ export default function Tasks({ project, token }: { project: string; token: stri
         }
         catch (e) { setError(e instanceof Error ? e.message : 'network_error') }
         finally { setBusy(false) }
-      }}>{task.title}</button> · {task.status} · v{task.version}
-    </li>)}</ul>
+      }}>{task.title}</button> <small>v{task.version}</small>
+    </li>)}</ul></section>)}</div>
     {loaded && <div className="registry-actions">
       <span>หน้าที่ {Math.floor(offset / TASK_PAGE_SIZE) + 1} · {rows.length} รายการ</span>
       <button className="registry-button ghost" disabled={busy || pageStep(offset, rows.length, TASK_PAGE_SIZE, 'prev') === null}

@@ -126,14 +126,16 @@ async function readText(path: string): Promise<TextResult> {
 type MetricsState = 'idle' | 'ok' | 'disabled' | 'unavailable'
 
 const navigation = [
-  { icon: '◫', label: 'Overview', active: true },
-  { icon: '▤', label: 'Projects', active: false },
-  { icon: '⌘', label: 'Task board', active: false },
-  { icon: '◉', label: 'Virtual office', active: false },
-  { icon: '⌁', label: 'Activity & logs', active: false },
+  { icon: '◫', label: 'ภาพรวม', target: 'overview' },
+  { icon: '▤', label: 'โปรเจกต์', target: 'projects' },
+  { icon: '▥', label: 'กระดานงาน', target: 'tasks' },
+  { icon: '◉', label: 'สำนักงาน 3D', target: 'office' },
+  { icon: '⌁', label: 'สถานะบริการ', target: 'services' },
+  { icon: '◇', label: 'การเชื่อมต่อ', target: 'access' },
 ]
 
 export default function App() {
+  const [section, setSection] = useState('overview')
   const [connection, setConnection] = useState<Connection>('connecting')
   const [runtime, setRuntime] = useState<RuntimeStatus | null>(null)
   const [readiness, setReadiness] = useState<ReadinessSnapshot>(EMPTY_READINESS)
@@ -534,47 +536,51 @@ export default function App() {
   return (
     <div className="app-shell">
       <aside className="sidebar">
-        <a className="brand" href="#overview" aria-label="No7 home">
+        <a onClick={() => setSection("overview")} className="brand" href="#overview" aria-label="No7 home">
           <span className="brand-mark">N7</span>
-          <span className="brand-copy"><strong>NO7</strong><small>AI DEV TEAM</small></span>
+          <span className="brand-copy"><strong>NO7</strong><small>OFFICER TEAM</small></span>
         </a>
         <div className="workspace-label">WORKSPACE</div>
-        <button className="workspace-switch" type="button">
-          <span className="workspace-avatar">N</span>
-          <span><strong>Workspace preview</strong><small>Hybrid · Proxmox target</small></span>
-          <span className="chevron">⌄</span>
-        </button>
+        <div className="workspace-switch"><span className="workspace-avatar">N</span>
+          <span><strong>Officer Studio</strong><small>Workspace preview</small></span>
+        </div>
         <nav className="nav-list" aria-label="Main navigation">
           {navigation.map((item) => (
-            <button className={`nav-item ${item.active ? 'active' : ''}`} key={item.label} type="button" aria-current={item.active ? 'page' : undefined}>
+            <button className={`nav-item ${section === item.target ? 'active' : ''}`} key={item.target} type="button"
+              aria-current={section === item.target ? 'location' : undefined}
+              disabled={item.target === 'office'}
+              onClick={() => {
+                const node = document.getElementById(item.target) ?? document.getElementById('access')
+                if (node) { setSection(node.id); node.scrollIntoView({ block: 'start' }) }
+              }}>
               <span className="nav-icon" aria-hidden="true">{item.icon}</span>{item.label}
-              {item.label === 'Task board' && <span className="nav-soon">P5.1 READ</span>}
+              {item.target === 'office' && <small className="nav-soon">รอเชื่อม</small>}
             </button>
           ))}
         </nav>
         <div className="sidebar-bottom">
           <div className="sidebar-note"><span className="note-dot" />Execution is disabled by default</div>
-          <button className="profile" type="button">
-            <span className="profile-avatar">7</span><span><strong>Not signed in</strong><small>Phase 1 foundation</small></span><span className="more">···</span>
-          </button>
+          <div className="profile">
+            <span className="profile-avatar">7</span><span><strong>No7 Studio</strong><small>Operator workspace</small></span>
+          </div>
         </div>
       </aside>
 
       <main className="main-content" id="overview">
         <header className="topbar">
-          <div className="breadcrumbs"><span>Workspace</span><b>/</b><strong>Overview</strong></div>
+          <div className="breadcrumbs"><span>Workspace</span><b>/</b><strong>{navigation.find(item => item.target === section)?.label}</strong></div>
           <div className="topbar-actions">
             <span className={`connection ${connection}`}><i />{connection === 'connected' ? 'API connected' : connection === 'connecting' ? 'Connecting…' : 'API unavailable'}</span>
             <button className="icon-button" type="button" onClick={() => void refresh()} aria-label="Refresh status" title="Refresh status">↻</button>
-            <button className="avatar-button" type="button" aria-label="Operator profile">7</button>
+            
           </div>
         </header>
 
         <section className="page-heading">
           <div>
-            <div className="eyebrow"><span className="eyebrow-line" /> OPERATIONS CONSOLE</div>
-            <h1>Command center<span className="period">.</span></h1>
-            <p>ภาพรวมสถานะจากระบบจริงของ No7 AI Dev Team</p>
+            <div className="eyebrow"><span className="eyebrow-line" /> NO7  /  WORKSPACE</div>
+            <h1>ภาพรวมระบบ<span className="period">.</span></h1>
+            <p>ตรวจสอบบริการ เลือกโปรเจกต์ และติดตามงานจากพื้นที่เดียว</p>
           </div>
           <div className="environment-pill"><span className="pulse" /> HYBRID / PROXMOX</div>
         </section>
@@ -612,7 +618,7 @@ export default function App() {
           </article>
         </div>
 
-        <section className="section-heading"><div><h2>Readiness</h2><p>ผลจาก /health/live และ /health/ready ของ backend ปัจจุบัน</p></div><span className="section-tag">LIVE SOURCE</span></section>
+        <section id="services" className="section-heading"><div><h2>Readiness</h2><p>ผลจาก /health/live และ /health/ready ของ backend ปัจจุบัน</p></div><span className="section-tag">LIVE SOURCE</span></section>
         <article className="panel readiness-panel">
           <div className="readiness-row">
             <span className={`dep-chip liveness-${readiness.liveness}`}>LIVENESS · {readiness.liveness === 'alive' ? 'ALIVE' : 'UNKNOWN'}</span>
@@ -696,7 +702,7 @@ export default function App() {
           )}
         </article>
 
-        <section className="section-heading"><div><h2>Operator registry</h2><p>GET /api/v1/platform/tenants · ต้องเป็น super admin</p></div><span className="section-tag">TOKEN IN MEMORY</span></section>
+        <section id="access" className="section-heading"><div><h2>Operator registry</h2><p>GET /api/v1/platform/tenants · ต้องเป็น super admin</p></div><span className="section-tag">TOKEN IN MEMORY</span></section>
         <article className="panel registry-panel">
           <form
             className="registry-form"
@@ -838,7 +844,7 @@ export default function App() {
           )}
         </article>
 
-        {session && projects && <article className="panel registry-panel">
+        {session && projects && <article id="tasks" className="panel registry-panel">
           <label htmlFor="task-project">Project สำหรับ Central tasks</label>
           <select id="task-project" className="registry-input" value={taskProject ?? ''} onChange={e => {
             setTaskProject(e.target.value || null)
@@ -1047,7 +1053,7 @@ export default function App() {
           </>
         )}
 
-        <section className="lower-grid">
+        <section id="projects" className="lower-grid">
           <article className="panel project-panel">
             <div className="panel-heading"><div><h2>Projects</h2><p>GET /api/v1/projects · เฉพาะที่ token นี้มองเห็น</p></div><span className="count-pill">{projects ? projects.length : '—'}</span></div>
             <div className="registry-actions">
