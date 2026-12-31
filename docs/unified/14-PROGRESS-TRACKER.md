@@ -1,5 +1,11 @@
 # Progress tracker — resume checkpoint
 
+**Batch 065 (2026-12-31), M0 PARTIAL:** P08-T001 `DONE` by verified internal
+self-review. Synthetic loopback preview serves the dashboard and synthetic task
+API with private SQLite; real IdP and Windows acceptance remain unverified.
+See `reports/batches/batch-065/summary.md`. Register: 1 DONE / 13 remaining
+(preliminary, not whole-project progress).
+
 **2026-12-31 — Current development rule (AGENTS.md).** Earlier independent QA and Draft PR waits are historical. Resume P08-T001 by verifying remaining criteria locally, fix and retest, then continue isolated M0 work. Send verified test links, steps and expected results in Thai as soon as available. Do not wait for feedback or merge to continue development. Keep deployment and merge controls intact.
 
 Batch064 (2026-12-31): P08-T001 schema rejects `BLOCKED`/`DEFERRED` without

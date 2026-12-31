@@ -1,5 +1,13 @@
 # Resume state — No7 AI Officer Studio
 
+**Batch 065 (2026-12-31), M0 PARTIAL:** fast-forwarded to owner baseline
+`040483a`; P08-T001 `DONE` by internal self-review. Loopback synthetic preview
+verified at `http://127.0.0.1:8765/preview`; use SSH forwarding only. Recheck
+listener ownership and HTTP on resume; Windows browser evidence is not recorded.
+Do not restart or reuse another service. Continue with P08-T002 browser tooling
+and P00 service/data scope; real IdP setup protections stay in effect.
+See `reports/batches/batch-065/summary.md`.
+
 **2026-12-31 — Current development rule (AGENTS.md).** Earlier independent QA and Draft PR waits are historical. Resume P08-T001 by verifying remaining criteria locally, fix and retest, then continue isolated M0 work. Send verified test links, steps and expected results in Thai as soon as available. Do not wait for feedback or merge to continue development. Keep deployment and merge controls intact.
 
 Updated 2026-12-27. Check `git status -sb`, `git log -1` and remote `main` again;

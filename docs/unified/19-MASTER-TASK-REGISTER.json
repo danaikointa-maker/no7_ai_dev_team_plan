@@ -278,12 +278,12 @@
       "priority": "high",
       "execution_order": 9,
       "dependencies": [],
-      "status": "IMPLEMENTED",
+      "status": "DONE",
       "acceptance_criteria": [
         "Relevant contract, security and integration gates have recorded evidence and self-review against the requirement; external review is optional for development"
       ],
       "test_method": "See master plan and task-specific acceptance; identify commands before execution",
-      "actual_result": "Nine focused tests pass; malformed status diagnostics retain other validation errors. Checker remains incomplete and independent QA pending. Batch051 parent graph/leaf counts implemented;12focused,618full/7skips; full schema/evidence independence pending. Batch052 dependency/acceptance deadlock guards;16focused,622full/7skips; full schema/independent QA pending. Batch053 deep graph crash fixed;19focused,625full/7skips; current schema/evidence review still limited. Batch054v1metadata schema21focused627full/7skip; independent evidence review remains open. Batch055safe diagnostics/version/date checks25focused631full/7skip; external review pending. Batch064 paused-task metadata tested. External review wait superseded 2026-12-31. Recheck remaining acceptance evidence locally.",
+      "actual_result": "Batch 065 internal self-review: v1 schema, dependency and parent graph, counts, diagnostic redaction and structural evidence checks verified. Historical evidence paths inspected; focused and full Python suites passed (7 full-suite skips). The checker does not attest evidence or approvals, and its dependency hints do not grant readiness.",
       "evidence": [
         "reports/batches/batch-042/summary.md",
         "reports/batches/batch-043/summary.md",
@@ -294,7 +294,8 @@
         "reports/batches/batch-053/summary.md",
         "reports/batches/batch-054/summary.md",
         "reports/batches/batch-055/summary.md",
-        "reports/batches/batch-064/summary.md"
+        "reports/batches/batch-064/summary.md",
+        "reports/batches/batch-065/summary.md"
       ],
       "changed_files": [
         "scripts/check_task_register.py",
@@ -303,12 +304,12 @@
       ],
       "blocker": null,
       "deferred_reason": null,
-      "resume_condition": "Recheck v1 schema, dependency and evidence handling with focused tests and self-review. Fix failures and rerun. Close on verified criteria without PR or external reviewer.",
+      "resume_condition": null,
       "retry_count": 0,
       "created_date": "2026-12-25",
       "updated_date": "2026-12-31",
-      "completed_date": null,
-      "git_commit_reference": null
+      "completed_date": "2026-12-31",
+      "git_commit_reference": "040483a0520a1941d48ca20cc1de067516c700d5"
     },
     {
       "id": "P08-T002",
