@@ -17,13 +17,21 @@ Canonical plan is `01-MASTER-PLAN.md`; do not restart Phase 0 without reason.
 exact-SHA CI52468600037 SUCCESS, dashboard/python jobs success. Current full
 Python633passed/7skipped29.05s EXIT0; skips are not acceptance. After fetch0/0,
 register14remaining/0DONE/errors0/unblocked0; mainb0f6bed unchanged. PR159 review
-data still refers to older commits, not independent071b698 acceptance. No new
-finding/approved runtime prerequisite. Stop for separate review/ownership/setup/
-visible-demo gates, not batch count. Xvfb/x11vnc/websockify now present, but their
-ownership/isolation/authentication unknown; no connect/change. Windows/noVNC
-LIVE_BROWSER_PENDING. PreviewPID85930 retained. Next five: independent071b698
-review; reconcile findings; P00 scoped ownership acceptance; distinct BFF/IdP
-setup/rollback approval; approved visible-demo evidence. No background work.
+data still refers to older commits. A separate security-review agent completed
+read-only static review of pinned `071b698f7ce9bd9b886f0752947668d2fb55d25d`;
+F-01 HIGH token-purpose gap and F-02 MEDIUM issuer/subject residual are recorded
+with all BFF-DEV-01–09 results in
+`reports/reviews/bff-071b698-review-handoff.md`. Agent identity is a separate
+session but not a project-approved QA attestation; runtime gates remain open.
+User supplied `ดนัย/dev/read-only`, setup text `rollback owner / 29/12/2026 /
+ดนัย`, and `http://127.0.0.1:8765/preview`; exact target/service/data scope,
+setup action/isolation/rollback owner, and Windows operator/forward proof remain
+unknown. Do not inspect live services or connect to the URL from these incomplete
+details. Xvfb/x11vnc/websockify ownership/isolation/authentication also unknown;
+no connection/change. Windows/noVNC LIVE_BROWSER_PENDING. Next: select bounded
+F-01 remediation and resubmit for review; obtain exact P00 scope; obtain separate
+action-specific setup/rollback approval; verify actual Windows operator/target/
+forward evidence. No background work.
 
 **Batch063 recovered (2026-12-29):** current build/64Node/9focusedAPI PASS;
 post-build extended filter race and token-clear regression plus main Chromium
@@ -55,12 +63,12 @@ independent QA, IdP or setup acceptance. Token comes from /preview, never Git/ch
 **Review handoff preparation (2026-12-28, not a new implementation batch):**
 Owner requested a local review document; prepared
 `reports/reviews/bff-071b698-review-handoff.md` with pinned baseline, nine acceptance
-references and reviewer/evidence intake. Status NOT_REVIEWED; reviewer identity
-unknown. This is not submitted independent evidence and closes no gate. Batch061
-commit4ed87b7 exact-SHA CI52320013411 was verified SUCCESS in the prior session.
-Register statuses remain unchanged. Next: actual separate reviewer completes the
-handoff; reconcile findings, P00 ownership/acceptance and separate setup approval.
-No runtime/build/browser/DB acceptance added; no background work.
+references and reviewer/evidence intake. At preparation it was NOT_REVIEWED;
+review results and updated gate inputs were later appended on 2026-12-29 as
+described in the current checkpoint. This documentation does not close runtime
+gates. Batch061 commit4ed87b7 exact-SHA CI52320013411 was verified SUCCESS in the
+prior session. Register statuses remain unchanged. No runtime/build/browser/DB
+acceptance added; no background work.
 
 **Batch061 (2026-12-28):** found actual GitHub PR159 review comment5067245250;
 reproduced super-admin suspended-tenant task writes (POST201/PATCH200), fixed

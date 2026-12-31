@@ -2,9 +2,27 @@
 
 Batch063 delivered: e6bc4f4 pushed; exact-SHA CI52468600037 SUCCESS (dashboard
 and python). Current full Python633passed/7skipped29.05s EXIT0. Register recheck
-14remaining/0DONE/unblocked0/errors0. No new independent review/approved setup;
-gate stop, not batch-count stop. Existing visible-browser processes observed but
-ownership/isolation unknown; no connection/change. See Resume State and batch063.
+14remaining/0DONE/unblocked0/errors0. Separate security-review agent completed
+static review of pinned BFF baseline; F-01 token-purpose HIGH. Runtime acceptance,
+P00, setup authorization and Windows demo remain open. Existing visible-browser
+process ownership/isolation unknown; no connection/change. See handoff and Resume State.
+
+## 2026-12-29 — BFF baseline review follow-up
+
+Separate `security-review` agent reviewed commit
+`071b698f7ce9bd9b886f0752947668d2fb55d25d` read-only and recorded F-01 HIGH
+(token-purpose separation absent) and F-02 MEDIUM residual (issuer/subject namespace).
+BFF-DEV-01–09 results and evidence are in
+`reports/reviews/bff-071b698-review-handoff.md`. Static review is not runtime
+acceptance or project-approved QA attestation; no package was closed.
+
+User-provided P00/setup/Windows details are recorded in the handoff but remain
+insufficient to confirm target/service/data isolation, grant setup/rollback approval,
+or prove the supplied localhost URL is a Windows-forwarded isolated service.
+Next: owner clarifies exact P00 target and scope; bounded remediation for F-01 is
+selected and reviewed; obtain explicit setup/rollback authorization separately;
+verify Windows operator/target/forward. Do not start services or connect to the
+supplied URL from this checkpoint.
 
 Batch063 recovery (2026-12-29): extended filter/response-order/token-clear
 Chromium regression PASS after current build;64Node/9API/main browser five widths
@@ -32,10 +50,11 @@ build,9focusedAPI pass. See reports/batches/batch-062/summary.md. Client tunnel,
 independent QA and parent acceptance still pending; no package DONE.
 
 Owner-requested review handoff prepared at
-`reports/reviews/bff-071b698-review-handoff.md`; NOT_REVIEWED, no reviewer identity
-or independent verdict supplied. Nine acceptance references retained; no gate or
-register status changed. Documentation delivery only, not a new implementation
-batch. Batch061 exact-SHA CI52320013411 SUCCESS was verified in the prior session.
+`reports/reviews/bff-071b698-review-handoff.md`; at preparation it was NOT_REVIEWED.
+The 2026-12-29 separate-agent static review and gate results are recorded in the
+follow-up above and the handoff. No runtime gate or register status changed.
+Documentation delivery only, not a new implementation batch. Batch061
+exact-SHA CI52320013411 SUCCESS was verified in the prior session.
 
 Batch061 follow-on: GitHub PR159 finding5067245250 reproduced and remediated for
 central-task suspended-tenant writes. Two red/green regressions,44focused and final
