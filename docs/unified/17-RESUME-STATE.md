@@ -1,5 +1,14 @@
 # Resume state — No7 AI Officer Studio
 
+**Batch 070 (2026-12-31), M0 PARTIAL:** The existing No7 preview on 8082
+now uses `NO7_PREVIEW_PORT` for both startup and the systemd health check.
+Installed the updated unit after backup and verified restart. Keep NetBird
+TCP 8080/8081 and UDP 3478 untouched. Officer's latest observed origin is
+already 8082, but a loopback Host override and connector-side Access validation
+were not present in the observed Officer rule. Keep the Host guard; public
+authenticated rendering is unverified. Register unchanged: 1 DONE / 13 open.
+See `reports/batches/batch-070/summary.md`.
+
 **Batch 069 (2026-12-31), M0 PARTIAL:** Both proposed gateway ports are
 occupied by Docker proxies. 8080 serves NetBird Dashboard; 8081 responds
 with a plain-text 404 and its container name/function could not be verified

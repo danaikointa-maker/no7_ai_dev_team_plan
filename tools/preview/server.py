@@ -176,7 +176,12 @@ def create_preview(directory: Path, *, dashboard_dist: Path | None = None) -> Fa
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--port", type=int, default=8080, help="Loopback gateway port")
+    parser.add_argument(
+        "--port",
+        type=int,
+        default=os.environ.get("NO7_PREVIEW_PORT", "8082"),
+        help="Loopback gateway port (default: NO7_PREVIEW_PORT or 8082)",
+    )
     parser.add_argument("--state-dir", type=Path, help="Private directory for synthetic SQLite")
     args = parser.parse_args()
     if not 1 <= args.port <= 65535:

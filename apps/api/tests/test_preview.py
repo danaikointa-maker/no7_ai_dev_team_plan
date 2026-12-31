@@ -10,10 +10,11 @@ from httpx import ASGITransport, AsyncClient
 def test_preview_cli_uses_explicit_state_directory_on_loopback(tmp_path, monkeypatch):
     script = Path(__file__).resolve().parents[3] / "tools/preview/server.py"
     state = tmp_path / "managed-preview"
-    monkeypatch.setattr(sys, "argv", [str(script), "--port", "8082", "--state-dir", str(state)])
+    monkeypatch.setenv("NO7_PREVIEW_PORT", "18082")
+    monkeypatch.setattr(sys, "argv", [str(script), "--state-dir", str(state)])
 
     def run(app, *, host, port, access_log):
-        assert (host, port, access_log) == ("127.0.0.1", 8082, False)
+        assert (host, port, access_log) == ("127.0.0.1", 18082, False)
 
         async def initialize():
             async with app.router.lifespan_context(app):
