@@ -1,5 +1,13 @@
 # Development Execution V5.0
 
+## Owner instruction 2026-12-31 — continuous development
+
+This supersedes earlier independent-review, Draft PR and handoff waits for development in all plans, reports and checkpoints. Self-review plus recorded passing checks against functional, security and integration criteria suffice for development DONE. Never claim external review. PR creation, GitHub authentication, merge reviews and owner feedback on a preview do not block local work. Keep actual repository merge requirements, release approvals, data isolation and production protections separate and intact.
+
+After a failure reproduce, fix, rerun the failing check and relevant regression tests, then resume the interrupted task immediately. Revisit newly unblocked work before new tasks. When READY is empty, inspect IMPLEMENTED, FAILED and partial tasks for testable steps, including isolated M0 preview work. Report each batch in Thai and immediately continue. Stop only on completion, owner request or exhaustion of safe actionable work.
+
+As soon as a preview is testable, send the owner a clickable verified URL in chat, prerequisites or SSH forwarding using actual ports, numbered actions, expected results and known limitations. Distinguish VM verification from Windows access and synthetic data from real flows. Keep the isolated preview available and continue without waiting for feedback. Never expose secrets or publish internal ports.
+
 ข้อกำหนดกระบวนการพัฒนาใหม่ของเจ้าของโปรเจกต์ วันที่ 2026-12-27
 อัปเดตโดยเจ้าของเป็น **CONTINUOUS** วันที่ 2026-12-27: แทนเงื่อนไขหยุดหลัง batch
 ใช้ร่วมกับ [Master Plan](01-MASTER-PLAN.md), [Task Register](19-MASTER-TASK-REGISTER.json),
@@ -43,7 +51,7 @@ defaults; ใช้ร่วมกับ safety/approval gates ด้านล�
 session timeout หรือ budget และไม่สร้าง daemon, scheduled task, background agent
 หรือ auto-resume หลัง session สิ้นสุด หาก IDE/SSH/API/session หยุด ไม่รับประกัน
 การทำงานต่อข้ามคืน ต้อง resume จาก checkpoint ผ่าน session ที่ทำงานได้จริง
-Approval ที่ยังขาด, credentials, independent review และ production protections
+Approval ที่ยังขาด, credentials และ production protections
 ยังมีผลครบ; owner baseline approval สำหรับ independent review ไม่ใช่ setup approval
 ไม่อ้างว่าทดสอบ/เปิดบริการสำเร็จเพียงเพราะตารางระบุว่าเปิด
 

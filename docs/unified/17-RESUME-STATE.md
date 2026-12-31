@@ -1,5 +1,7 @@
 # Resume state — No7 AI Officer Studio
 
+**2026-12-31 — Current development rule (AGENTS.md).** Earlier independent QA and Draft PR waits are historical. Resume P08-T001 by verifying remaining criteria locally, fix and retest, then continue isolated M0 work. Send verified test links, steps and expected results in Thai as soon as available. Do not wait for feedback or merge to continue development. Keep deployment and merge controls intact.
+
 Updated 2026-12-27. Check `git status -sb`, `git log -1` and remote `main` again;
 this checkpoint is not a live runtime, queue, approval, or proof of deployment.
 

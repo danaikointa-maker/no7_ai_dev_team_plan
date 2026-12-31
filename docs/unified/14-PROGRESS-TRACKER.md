@@ -1,5 +1,7 @@
 # Progress tracker — resume checkpoint
 
+**2026-12-31 — Current development rule (AGENTS.md).** Earlier independent QA and Draft PR waits are historical. Resume P08-T001 by verifying remaining criteria locally, fix and retest, then continue isolated M0 work. Send verified test links, steps and expected results in Thai as soon as available. Do not wait for feedback or merge to continue development. Keep deployment and merge controls intact.
+
 Batch064 (2026-12-31): P08-T001 schema rejects `BLOCKED`/`DEFERRED` without
 the corresponding reason and resume condition. RED then 26 focused and 634 full
 passed / 7 skipped. Register 14 preliminary, 0 DONE or unblocked; independent QA

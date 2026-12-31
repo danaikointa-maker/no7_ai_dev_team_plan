@@ -18,7 +18,7 @@
       "dependencies": [],
       "status": "BLOCKED",
       "acceptance_criteria": [
-        "Relevant contract, security and integration gates have recorded evidence and independent review where required"
+        "Relevant contract, security and integration gates have recorded evidence and self-review against the requirement; external review is optional for development"
       ],
       "test_method": "See master plan and task-specific acceptance; identify commands before execution",
       "actual_result": "Batch058 reconciliation: Owner confirms VM100 and canonical sources; scoped service/data ownership and independent inventory acceptance still pending.",
@@ -26,12 +26,12 @@
         "reports/batches/batch-058/summary.md"
       ],
       "changed_files": [],
-      "blocker": "Owner confirms VM100 and canonical sources; scoped service/data ownership and independent inventory acceptance still pending.",
+      "blocker": "Owner confirms VM100 and canonical sources; scoped service/data ownership and verified inventory evidence still pending.",
       "deferred_reason": null,
       "resume_condition": "Resolve blocker and complete dependencies before execution",
       "retry_count": 0,
       "created_date": "2026-12-25",
-      "updated_date": "2026-12-27",
+      "updated_date": "2026-12-31",
       "completed_date": null,
       "git_commit_reference": null
     },
@@ -52,7 +52,7 @@
       ],
       "status": "WAITING",
       "acceptance_criteria": [
-        "Relevant contract, security and integration gates have recorded evidence and independent review where required"
+        "Relevant contract, security and integration gates have recorded evidence and self-review against the requirement; external review is optional for development"
       ],
       "test_method": "See master plan and task-specific acceptance; identify commands before execution",
       "actual_result": "Batch059 profile and Batch060 three corrections retained. On 2026-12-28 owner approved profile at 071b698 as baseline for independent review only. No implementation/setup approval or independent acceptance granted. Historical 29 auth regressions passed; actual provider interoperability and separately authorized setup remain pending.",
@@ -68,7 +68,7 @@
       "resume_condition": "Resolve blocker and complete dependencies before execution",
       "retry_count": 0,
       "created_date": "2026-12-25",
-      "updated_date": "2026-12-28",
+      "updated_date": "2026-12-31",
       "completed_date": null,
       "git_commit_reference": null
     },
@@ -89,7 +89,7 @@
       ],
       "status": "WAITING",
       "acceptance_criteria": [
-        "Relevant contract, security and integration gates have recorded evidence and independent review where required"
+        "Relevant contract, security and integration gates have recorded evidence and self-review against the requirement; external review is optional for development"
       ],
       "test_method": "See master plan and task-specific acceptance; identify commands before execution",
       "actual_result": "Not accepted; see referenced checkpoint",
@@ -100,7 +100,7 @@
       "resume_condition": "Resolve blocker and complete dependencies before execution",
       "retry_count": 0,
       "created_date": "2026-12-25",
-      "updated_date": "2026-12-25",
+      "updated_date": "2026-12-31",
       "completed_date": null,
       "git_commit_reference": null
     },
@@ -121,7 +121,7 @@
       ],
       "status": "WAITING",
       "acceptance_criteria": [
-        "Relevant contract, security and integration gates have recorded evidence and independent review where required"
+        "Relevant contract, security and integration gates have recorded evidence and self-review against the requirement; external review is optional for development"
       ],
       "test_method": "See master plan and task-specific acceptance; identify commands before execution",
       "actual_result": "Not accepted; see referenced checkpoint",
@@ -132,7 +132,7 @@
       "resume_condition": "Resolve blocker and complete dependencies before execution",
       "retry_count": 0,
       "created_date": "2026-12-25",
-      "updated_date": "2026-12-25",
+      "updated_date": "2026-12-31",
       "completed_date": null,
       "git_commit_reference": null
     },
@@ -153,7 +153,7 @@
       ],
       "status": "WAITING",
       "acceptance_criteria": [
-        "Relevant contract, security and integration gates have recorded evidence and independent review where required"
+        "Relevant contract, security and integration gates have recorded evidence and self-review against the requirement; external review is optional for development"
       ],
       "test_method": "See master plan and task-specific acceptance; identify commands before execution",
       "actual_result": "Not accepted; see referenced checkpoint",
@@ -164,7 +164,7 @@
       "resume_condition": "Resolve blocker and complete dependencies before execution",
       "retry_count": 0,
       "created_date": "2026-12-25",
-      "updated_date": "2026-12-25",
+      "updated_date": "2026-12-31",
       "completed_date": null,
       "git_commit_reference": null
     },
@@ -185,7 +185,7 @@
       ],
       "status": "WAITING",
       "acceptance_criteria": [
-        "Relevant contract, security and integration gates have recorded evidence and independent review where required"
+        "Relevant contract, security and integration gates have recorded evidence and self-review against the requirement; external review is optional for development"
       ],
       "test_method": "See master plan and task-specific acceptance; identify commands before execution",
       "actual_result": "Not accepted; see referenced checkpoint",
@@ -196,7 +196,7 @@
       "resume_condition": "Resolve blocker and complete dependencies before execution",
       "retry_count": 0,
       "created_date": "2026-12-25",
-      "updated_date": "2026-12-25",
+      "updated_date": "2026-12-31",
       "completed_date": null,
       "git_commit_reference": null
     },
@@ -218,7 +218,7 @@
       ],
       "status": "WAITING",
       "acceptance_criteria": [
-        "Relevant contract, security and integration gates have recorded evidence and independent review where required"
+        "Relevant contract, security and integration gates have recorded evidence and self-review against the requirement; external review is optional for development"
       ],
       "test_method": "See master plan and task-specific acceptance; identify commands before execution",
       "actual_result": "Not accepted; see referenced checkpoint",
@@ -229,7 +229,7 @@
       "resume_condition": "Resolve blocker and complete dependencies before execution",
       "retry_count": 0,
       "created_date": "2026-12-25",
-      "updated_date": "2026-12-25",
+      "updated_date": "2026-12-31",
       "completed_date": null,
       "git_commit_reference": null
     },
@@ -250,7 +250,7 @@
       ],
       "status": "WAITING",
       "acceptance_criteria": [
-        "Relevant contract, security and integration gates have recorded evidence and independent review where required"
+        "Relevant contract, security and integration gates have recorded evidence and self-review against the requirement; external review is optional for development"
       ],
       "test_method": "See master plan and task-specific acceptance; identify commands before execution",
       "actual_result": "Not accepted; see referenced checkpoint",
@@ -261,7 +261,7 @@
       "resume_condition": "Resolve blocker and complete dependencies before execution",
       "retry_count": 0,
       "created_date": "2026-12-25",
-      "updated_date": "2026-12-25",
+      "updated_date": "2026-12-31",
       "completed_date": null,
       "git_commit_reference": null
     },
@@ -280,10 +280,10 @@
       "dependencies": [],
       "status": "IMPLEMENTED",
       "acceptance_criteria": [
-        "Relevant contract, security and integration gates have recorded evidence and independent review where required"
+        "Relevant contract, security and integration gates have recorded evidence and self-review against the requirement; external review is optional for development"
       ],
       "test_method": "See master plan and task-specific acceptance; identify commands before execution",
-      "actual_result": "Nine focused tests pass; malformed status diagnostics retain other validation errors. Checker remains incomplete and independent QA pending. Batch051 parent graph/leaf counts implemented;12focused,618full/7skips; full schema/evidence independence pending. Batch052 dependency/acceptance deadlock guards;16focused,622full/7skips; full schema/independent QA pending. Batch053 deep graph crash fixed;19focused,625full/7skips; current schema/evidence review still limited. Batch054v1metadata schema21focused627full/7skip; independent evidence review remains open. Batch055safe diagnostics/version/date checks25focused631full/7skip; external review pending.",
+      "actual_result": "Nine focused tests pass; malformed status diagnostics retain other validation errors. Checker remains incomplete and independent QA pending. Batch051 parent graph/leaf counts implemented;12focused,618full/7skips; full schema/evidence independence pending. Batch052 dependency/acceptance deadlock guards;16focused,622full/7skips; full schema/independent QA pending. Batch053 deep graph crash fixed;19focused,625full/7skips; current schema/evidence review still limited. Batch054v1metadata schema21focused627full/7skip; independent evidence review remains open. Batch055safe diagnostics/version/date checks25focused631full/7skip; external review pending. Batch064 paused-task metadata tested. External review wait superseded 2026-12-31. Recheck remaining acceptance evidence locally.",
       "evidence": [
         "reports/batches/batch-042/summary.md",
         "reports/batches/batch-043/summary.md",
@@ -301,9 +301,9 @@
         "apps/api/tests/test_task_register_governance.py",
         "config/task-register.schema.json"
       ],
-      "blocker": "Independent QA/security and verification of acceptance/evidence remain pending; v1 structural metadata/graph checks implemented.",
+      "blocker": null,
       "deferred_reason": null,
-      "resume_condition": "Complete remaining checker acceptance and obtain independent QA.",
+      "resume_condition": "Recheck v1 schema, dependency and evidence handling with focused tests and self-review. Fix failures and rerun. Close on verified criteria without PR or external reviewer.",
       "retry_count": 0,
       "created_date": "2026-12-25",
       "updated_date": "2026-12-31",
@@ -325,7 +325,7 @@
       "dependencies": [],
       "status": "BLOCKED",
       "acceptance_criteria": [
-        "Relevant contract, security and integration gates have recorded evidence and independent review where required"
+        "Relevant contract, security and integration gates have recorded evidence and self-review against the requirement; external review is optional for development"
       ],
       "test_method": "See master plan and task-specific acceptance; identify commands before execution",
       "actual_result": "Batch 046: five M0 synthetic loopback preview subtasks implemented and locally verified; parent acceptance remains blocked. 615 Python passed/7 skipped; 62 dashboard passed; build and Chromium five-viewport flow passed. Batch 047 extends existing PostgreSQL migration concurrency/scope/audit regression; local 28 passed/1 skipped, new CI pending. Batch048 task pagination locally verified (63 Node,615 Python/7 skips,Chromium51-row); d02c5a0 fixes PostgreSQL identity fixture; CI pending. Batch049 malformed task response recovery verified (64 Node,615 Python/7 skips,Chromium); CI52162521862 and52162704816 success confirm PostgreSQL coverage. 5f0c1c7 CI52163260837 SUCCESS verifies PG audit-failure rollback and predecessor M0 changes. Batch056M0 save feedback beyond50rows/reload failure verified;64Node631Python/7skip,ChromiumPASS. Batch057lost-response uncertain-write warning/one real persisted row/recovery verified,64Node631Python/7skip. Batch061 PR159 suspended-tenant super-admin task writes fixed; two red/green cases,44focused,633full/7skip640collected; independent acceptance pending.",
@@ -349,12 +349,12 @@
         "apps/api/tests/test_preview.py",
         "tools/browser-runner/preview-smoke.mjs"
       ],
-      "blocker": "Independent QA/security, Windows/noVNC live demo and real isolated IdP/target acceptance remain open; disposable PostgreSQL task concurrency/audit/rollback CI passed.",
+      "blocker": "Windows/noVNC live demo and real isolated IdP/target acceptance remain open; disposable PostgreSQL task concurrency/audit/rollback CI passed.",
       "deferred_reason": null,
-      "resume_condition": "Retain loopback synthetic preview; obtain separate reviews and approved isolated identity/PostgreSQL/live-demo resources before parent acceptance. Batch063 e6bc4f4 delivered CI52468600037SUCCESS; current build/64Node/9API/full633Python7skip/filter-race/token-clear/five-width Chromium PASS, same-session review only. See reports/batches/batch-063/summary.md. Existing visible-browser process ownership/isolation and client forwarding remain unverified; no parent acceptance.",
+      "resume_condition": "Retain loopback synthetic preview; obtain approved isolated identity/PostgreSQL/live-demo resources before parent acceptance. Batch063 e6bc4f4 delivered CI52468600037SUCCESS; current build/64Node/9API/full633Python7skip/filter-race/token-clear/five-width Chromium PASS, same-session review only. See reports/batches/batch-063/summary.md. Existing visible-browser process ownership/isolation and client forwarding remain unverified; no parent acceptance.",
       "retry_count": 0,
       "created_date": "2026-12-25",
-      "updated_date": "2026-12-29",
+      "updated_date": "2026-12-31",
       "completed_date": null,
       "git_commit_reference": null
     },
@@ -375,7 +375,7 @@
       ],
       "status": "WAITING",
       "acceptance_criteria": [
-        "Relevant contract, security and integration gates have recorded evidence and independent review where required"
+        "Relevant contract, security and integration gates have recorded evidence and self-review against the requirement; external review is optional for development"
       ],
       "test_method": "See master plan and task-specific acceptance; identify commands before execution",
       "actual_result": "Not accepted; see referenced checkpoint",
@@ -386,7 +386,7 @@
       "resume_condition": "Resolve blocker and complete dependencies before execution",
       "retry_count": 0,
       "created_date": "2026-12-25",
-      "updated_date": "2026-12-25",
+      "updated_date": "2026-12-31",
       "completed_date": null,
       "git_commit_reference": null
     },
@@ -407,7 +407,7 @@
       ],
       "status": "WAITING",
       "acceptance_criteria": [
-        "Relevant contract, security and integration gates have recorded evidence and independent review where required"
+        "Relevant contract, security and integration gates have recorded evidence and self-review against the requirement; external review is optional for development"
       ],
       "test_method": "See master plan and task-specific acceptance; identify commands before execution",
       "actual_result": "Batch058 reconciliation: Synthetic preview and disposable CI services exist; real-service ownership/monitoring scope and P08-T002 independent target acceptance pending.",
@@ -420,7 +420,7 @@
       "resume_condition": "Resolve blocker and complete dependencies before execution",
       "retry_count": 0,
       "created_date": "2026-12-25",
-      "updated_date": "2026-12-27",
+      "updated_date": "2026-12-31",
       "completed_date": null,
       "git_commit_reference": null
     },
@@ -444,7 +444,7 @@
       ],
       "status": "WAITING",
       "acceptance_criteria": [
-        "Relevant contract, security and integration gates have recorded evidence and independent review where required"
+        "Relevant contract, security and integration gates have recorded evidence and self-review against the requirement; external review is optional for development"
       ],
       "test_method": "See master plan and task-specific acceptance; identify commands before execution",
       "actual_result": "Not accepted; see referenced checkpoint",
@@ -455,7 +455,7 @@
       "resume_condition": "Resolve blocker and complete dependencies before execution",
       "retry_count": 0,
       "created_date": "2026-12-25",
-      "updated_date": "2026-12-25",
+      "updated_date": "2026-12-31",
       "completed_date": null,
       "git_commit_reference": null
     },
@@ -476,18 +476,18 @@
       ],
       "status": "WAITING",
       "acceptance_criteria": [
-        "Relevant contract, security and integration gates have recorded evidence and independent review where required"
+        "Relevant contract, security and integration gates have recorded evidence and self-review against the requirement; external review is optional for development"
       ],
       "test_method": "See master plan and task-specific acceptance; identify commands before execution",
       "actual_result": "Not accepted; see referenced checkpoint",
       "evidence": [],
       "changed_files": [],
-      "blocker": "Integration and independent acceptance required",
+      "blocker": "Integration and end-to-end acceptance evidence required.",
       "deferred_reason": null,
       "resume_condition": "Resolve blocker and complete dependencies before execution",
       "retry_count": 0,
       "created_date": "2026-12-25",
-      "updated_date": "2026-12-25",
+      "updated_date": "2026-12-31",
       "completed_date": null,
       "git_commit_reference": null
     }

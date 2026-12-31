@@ -35,3 +35,11 @@
   credentials, private payloads, or database contents. No destructive Git operations.
 - Report in Thai. Tests not run are not passes; QA/security review in one session is
   self-review, not an independent agent. Do not claim background work after stopping.
+
+## Owner instruction 2026-12-31 — continuous development
+
+This supersedes earlier independent-review, Draft PR and handoff waits for development in all plans, reports and checkpoints. Self-review plus recorded passing checks against functional, security and integration criteria suffice for development DONE. Never claim external review. PR creation, GitHub authentication, merge reviews and owner feedback on a preview do not block local work. Keep actual repository merge requirements, release approvals, data isolation and production protections separate and intact.
+
+After a failure reproduce, fix, rerun the failing check and relevant regression tests, then resume the interrupted task immediately. Revisit newly unblocked work before new tasks. When READY is empty, inspect IMPLEMENTED, FAILED and partial tasks for testable steps, including isolated M0 preview work. Report each batch in Thai and immediately continue. Stop only on completion, owner request or exhaustion of safe actionable work.
+
+As soon as a preview is testable, send the owner a clickable verified URL in chat, prerequisites or SSH forwarding using actual ports, numbered actions, expected results and known limitations. Distinguish VM verification from Windows access and synthetic data from real flows. Keep the isolated preview available and continue without waiting for feedback. Never expose secrets or publish internal ports.
