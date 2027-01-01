@@ -28,6 +28,22 @@ try {
   await page.getByRole('button', { name: 'ใช้ token นี้', exact: true }).click()
   const selector = page.getByLabel('Project สำหรับ Central tasks')
   await selector.selectOption(project.id)
+  const tasks = page.getByRole('article', { name: 'Central tasks', exact: true })
+  const reloadTasks = tasks.getByRole('button', { name: 'โหลด task ใหม่', exact: true })
+  await expect(reloadTasks).toBeEnabled()
+  const taskList = url => url.origin === origin && url.pathname === `/api/v1/projects/${project.id}/tasks`
+  const fixture = 'SYNTHETIC wrong-project response'
+  await page.route(taskList, route => {
+    assert.equal(route.request().method(), 'GET')
+    return route.fulfill({ json: [{ id: project.id, project_id: project.id.replace(/^./, project.id[0] === 'a' ? 'b' : 'a'), title: fixture, status: 'backlog', version: 1 }] })
+  })
+  await reloadTasks.click()
+  await expect(tasks.getByRole('alert')).toContainText('invalid_task_response')
+  await expect(tasks.getByText(fixture, { exact: true })).toHaveCount(0)
+  await page.unroute(taskList)
+  await reloadTasks.click()
+  await expect(tasks.getByText(/หน้าที่ 1/)).toBeVisible()
+  await expect(tasks.getByRole('alert')).toHaveCount(0)
   const filter = page.getByLabel('สถานะโปรเจกต์', { exact: true })
   for (const status of ['active', 'archived', 'registered', '']) {
     const requested = page.waitForResponse(r => {
@@ -111,6 +127,7 @@ try {
   await expect(page.getByText('ยังไม่ได้ส่ง token — ไม่มีการแสดงข้อมูล tenant สมมุติ')).toBeVisible()
   assert.equal(await page.evaluate(() => localStorage.length + sessionStorage.length), 0)
   assert.deepEqual(errors, [])
+  console.log('PASS: wrong-project task response rejected; real synthetic task list recovered')
   console.log('PASS: real API RBAC403/projects200; filter requests/selection; late responses ignored after newer filter/clear token')
 } finally {
   await browser.close()

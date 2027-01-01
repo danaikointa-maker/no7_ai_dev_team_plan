@@ -1,5 +1,10 @@
 # Resume state — No7 AI Officer Studio
 
+**Batch 079 (2027-01-01), M0 PARTIAL:** Added read-only browser coverage for
+wrong-project task data and recovery. Next use the validated parser in the
+isolated Kanbo adapter. No register or deployment changes.
+See `reports/batches/batch-079/summary.md`.
+
 **Batch 078 (2027-01-01), M0 PARTIAL:** Project-scoped task parser is now
 served by the existing gateway. Reuse it for the local Kanbo UI adapter;
 continue Lamplark checks in isolation before mounting. No register change.

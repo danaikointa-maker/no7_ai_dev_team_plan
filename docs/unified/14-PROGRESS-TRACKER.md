@@ -1,5 +1,10 @@
 # Progress tracker — resume checkpoint
 
+**Batch 079 (2027-01-01), M0 PARTIAL:** Chromium confirmed the task board
+rejects a synthetic wrong-project response and recovers on reload from the
+No7 preview API. No writes or deployment changes. Register: 1 DONE / 13 remaining.
+See `reports/batches/batch-079/summary.md`.
+
 **Batch 078 (2027-01-01), M0 PARTIAL:** Dashboard rejects task responses for
 the wrong or missing project. Updated preview and verified shell and project
 filter in Chromium. No register change. See `reports/batches/batch-078/summary.md`.
