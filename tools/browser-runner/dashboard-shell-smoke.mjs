@@ -43,6 +43,18 @@ try {
       await page.waitForURL('**/dashboard#access')
       await expect(nav.getByRole('link', { name: 'การเชื่อมต่อ' })).toHaveAttribute('aria-current', 'location')
       assert(await nav.getByRole('button', { name: /สำนักงาน 3D/ }).isDisabled())
+      const motion = page.getByRole('combobox', { name: 'Motion preference' })
+      await motion.selectOption('balanced')
+      await expect(page.locator('html')).toHaveAttribute('data-n7-motion', 'balanced')
+      for (const [mode, duration] of [['full', '220ms'], ['balanced', '140ms'], ['reduced', '60ms'], ['off', '0ms']]) {
+        await motion.selectOption(mode)
+        await expect(page.locator('html')).toHaveAttribute('data-n7-motion', mode)
+        await expect.poll(() => page.locator('html').evaluate(root => getComputedStyle(root).getPropertyValue('--n7-motion-duration').trim()))
+          .toBe(duration)
+      }
+      await page.reload({ waitUntil: 'networkidle' })
+      await expect(page.getByRole('combobox', { name: 'Motion preference' })).toHaveValue('off')
+      assert.deepEqual(errors, [], 'motion preference must not throw during reload')
       await page.goto(`${origin}/dashboard#tasks`, { waitUntil: 'networkidle' })
       await page.getByRole('link', { name: 'ไปที่การเชื่อมต่อ' }).waitFor()
       assert.equal(await nav.getByRole('link', { name: 'กระดานงาน' }).getAttribute('aria-current'), 'location')
@@ -51,6 +63,25 @@ try {
     assert.deepEqual(errors, [])
     await context.close()
   }
+  const reducedContext = await browser.newContext({ viewport: { width: 1366, height: 768 }, reducedMotion: 'reduce' })
+  try {
+    const page = await reducedContext.newPage()
+    await page.route('**/*', route => {
+      const url = new URL(route.request().url())
+      return url.origin === origin && route.request().method() === 'GET' ? route.continue() : route.abort()
+    })
+    await page.goto(`${origin}/dashboard`, { waitUntil: 'networkidle' })
+    await expect(page.getByRole('status').getByText('Reduced motion from system accessibility settings is active.')).toBeVisible()
+    const motion = page.getByRole('combobox', { name: 'Motion preference' })
+    await expect(motion).toHaveValue('balanced')
+    await expect(page.locator('html')).toHaveAttribute('data-n7-motion', 'reduced')
+    await expect.poll(() => page.locator('html').evaluate(root => getComputedStyle(root).getPropertyValue('--n7-motion-duration').trim())).toBe('0ms')
+    await expect.poll(() => motion.evaluate(element => getComputedStyle(element).transitionDuration)).toBe('1e-05s')
+    await motion.selectOption('off')
+    await expect(page.getByRole('status').getByText('Motion is off; system reduced-motion is active.')).toBeVisible()
+    await expect(page.locator('html')).toHaveAttribute('data-n7-motion', 'off')
+    await expect.poll(() => page.locator('html').evaluate(root => getComputedStyle(root).getPropertyValue('--n7-motion-duration').trim())).toBe('0ms')
+  } finally { await reducedContext.close() }
   console.log(`${baseline ? 'Baseline captured' : 'Shell smoke passed'}: ${artifacts}`)
 } finally {
   await browser.close()

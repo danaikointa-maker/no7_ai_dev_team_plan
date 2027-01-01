@@ -1,6 +1,6 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { bearerHeaders } from './operator.ts'
-import { taskPath, taskTitle, taskQuery, taskFrom, taskRows, TASK_PAGE_SIZE, type Task } from './tasks.ts'
+import { taskPath, taskTitle, taskQuery, taskFrom, taskRows, taskDetailFrom, TASK_PAGE_SIZE, type Task, type TaskDetail } from './tasks.ts'
 import { pageStep } from './paging.ts'
 
 // Changing the project or applying/clearing a session unmounts this panel.
@@ -13,6 +13,10 @@ export default function Tasks({ project, token }: { project: string; token: stri
   const [loaded, setLoaded] = useState(false)
   const [offset, setOffset] = useState(0)
   const [saved, setSaved] = useState<Task | null>(null)
+  const [detail, setDetail] = useState<TaskDetail | null>(null)
+  const [detailState, setDetailState] = useState<'idle' | 'loading' | 'error'>('idle')
+  const [detailError, setDetailError] = useState('')
+  const detailRequest = useRef(0)
   const path = taskPath(project)
 
   async function request(url: string, method = 'GET', body?: object, signal?: AbortSignal) {
@@ -20,7 +24,7 @@ export default function Tasks({ project, token }: { project: string; token: stri
     const uncertainWrite = () => new Error('ยืนยันผลบันทึกไม่ได้ — อาจบันทึกแล้ว กรุณาโหลดใหม่และตรวจรายการก่อนบันทึกซ้ำ')
     try { response = await fetch(url, {
       method, signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(15_000)]) : AbortSignal.timeout(15_000),
-      headers: { ...bearerHeaders(token), 'Content-Type': 'application/json' },
+      headers: { ...bearerHeaders(token), ...(body ? { 'Content-Type': 'application/json' } : {}) },
       body: body ? JSON.stringify(body) : undefined,
     }) } catch (e) {
       if (method !== 'GET') throw uncertainWrite()
@@ -56,6 +60,10 @@ export default function Tasks({ project, token }: { project: string; token: stri
 
   async function refresh(page = offset) {
     if (!path) return
+    detailRequest.current += 1
+    setDetail(null)
+    setDetailState('idle')
+    setDetailError('')
     setBusy(true); setError(''); setSelected(null); setTitle(''); setRows([]); setLoaded(false)
     try { setRows(await readRows(undefined, page)); setOffset(page); setLoaded(true) }
     catch (e) { setError(e instanceof Error ? e.message : 'network_error') }
@@ -75,6 +83,31 @@ export default function Tasks({ project, token }: { project: string; token: stri
       await refresh(selected ? offset : 0)
     } catch (e) { setError(e instanceof Error ? e.message : 'network_error') }
     finally { setBusy(false) }
+  }
+  async function openDetail(taskId: string) {
+    const requestId = ++detailRequest.current
+    const selectedPath = taskPath(project, taskId)
+    if (!selectedPath) return
+    setDetail(null)
+    setDetailState('loading')
+    setDetailError('')
+    try {
+      const result = taskDetailFrom(await request(selectedPath), project, taskId)
+      if (detailRequest.current !== requestId) return
+      if (!result) throw new Error('invalid_task_detail_response')
+      setDetail(result)
+      setDetailState('idle')
+    } catch (e) {
+      if (detailRequest.current !== requestId) return
+      setDetailState('error')
+      setDetailError(e instanceof Error ? e.message : 'network_error')
+    }
+  }
+  function closeDetail() {
+    detailRequest.current += 1
+    setDetail(null)
+    setDetailState('idle')
+    setDetailError('')
   }
   return <article className="panel registry-panel" aria-label="Central tasks">
     <h3>Central tasks · No7 authority</h3>
@@ -99,6 +132,7 @@ export default function Tasks({ project, token }: { project: string; token: stri
       <section className="no7-lane" key={status}>
         <h4>{status} <span>{rows.filter(row => row.status === status).length}</span></h4>
         <ul>{rows.filter(row => row.status === status).map(task => <li key={task.id}>
+      <button className="registry-button ghost" disabled={busy} onClick={() => void openDetail(task.id)} aria-label={`รายละเอียด ${task.title}`}>รายละเอียด</button>
       <button className="registry-button ghost" disabled={busy} onClick={async () => {
         setBusy(true); setError('')
         try {
@@ -110,6 +144,17 @@ export default function Tasks({ project, token }: { project: string; token: stri
         finally { setBusy(false) }
       }}>{task.title}</button> <small>v{task.version}</small>
     </li>)}</ul></section>)}</div>
+    {detailState === 'loading' && <p role="status">กำลังโหลดรายละเอียด task…</p>}
+    {detailState === 'error' && <p role="alert">โหลดรายละเอียด task ไม่ได้: {detailError}</p>}
+    {detail && <section className="panel registry-panel" aria-label="รายละเอียด task" aria-live="polite">
+      <div className="registry-actions"><h4>{detail.title}</h4><button type="button" className="registry-button ghost" onClick={closeDetail}>ปิดรายละเอียด</button></div>
+      <dl className="registry-note">
+        <dt>สถานะ</dt><dd>{detail.status}</dd>
+        <dt>รุ่นข้อมูล</dt><dd>v{detail.version}</dd>
+        <dt>สร้างเมื่อ</dt><dd>{new Date(detail.created_at).toLocaleString('th-TH')}</dd>
+        <dt>สร้างโดย</dt><dd>{detail.created_by}</dd>
+      </dl>
+    </section>}
     {loaded && <div className="registry-actions">
       <span>หน้าที่ {Math.floor(offset / TASK_PAGE_SIZE) + 1} · {rows.length} รายการ</span>
       <button className="registry-button ghost" disabled={busy || pageStep(offset, rows.length, TASK_PAGE_SIZE, 'prev') === null}

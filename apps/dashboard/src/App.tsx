@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 
 import { pageStep } from './paging.ts'
 import Tasks from './Tasks.tsx'
+import { effectiveMotionMode, motionDuration, motionStatus, readMotionMode, type MotionMode } from './motion.ts'
 import {
   bearerHeaders,
   createdDay,
@@ -124,6 +125,7 @@ async function readText(path: string): Promise<TextResult> {
 }
 
 type MetricsState = 'idle' | 'ok' | 'disabled' | 'unavailable'
+const MOTION_STORAGE_KEY = 'no7-dashboard-motion'
 
 const navigation = [
   { icon: '◫', label: 'ภาพรวม', target: 'overview' },
@@ -141,6 +143,28 @@ function currentSection() {
 
 export default function App() {
   const [section, setSection] = useState(currentSection)
+  const [motionMode, setMotionMode] = useState<MotionMode>(() => {
+    try { return readMotionMode(window.localStorage.getItem(MOTION_STORAGE_KEY)) }
+    catch { return 'balanced' }
+  })
+  const [systemReducedMotion, setSystemReducedMotion] = useState(() =>
+    window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false,
+  )
+  const activeMotionMode = effectiveMotionMode(motionMode, systemReducedMotion)
+  useEffect(() => {
+    const query = window.matchMedia('(prefers-reduced-motion: reduce)')
+    const sync = () => {
+      setSystemReducedMotion(query.matches)
+    }
+    query.addEventListener('change', sync)
+    return () => query.removeEventListener('change', sync)
+  }, [])
+  useEffect(() => {
+    const duration = motionDuration(motionMode, systemReducedMotion)
+    document.documentElement.style.setProperty('--n7-motion-duration', `${duration}ms`)
+    document.documentElement.dataset.n7Motion = activeMotionMode
+    try { window.localStorage.setItem(MOTION_STORAGE_KEY, motionMode) } catch { /* Preference is optional. */ }
+  }, [motionMode, systemReducedMotion, activeMotionMode])
   useEffect(() => {
     const sync = () => setSection(currentSection())
     window.addEventListener('hashchange', sync)
@@ -580,10 +604,23 @@ export default function App() {
           <div className="breadcrumbs"><span>Workspace</span><b>/</b><strong>{navigation.find(item => item.target === section)?.label}</strong></div>
           <div className="topbar-actions">
             <span className={`connection ${connection}`}><i />{connection === 'connected' ? 'API connected' : connection === 'connecting' ? 'Connecting…' : 'API unavailable'}</span>
+            <label className="motion-setting">Motion
+              <select aria-label="Motion preference" value={motionMode} onChange={event => setMotionMode(readMotionMode(event.target.value))}>
+                <option value="full">Full</option>
+                <option value="balanced">Balanced</option>
+                <option value="reduced">Reduced</option>
+                <option value="off">Off</option>
+              </select>
+            </label>
             <button className="icon-button" type="button" onClick={() => void refresh()} aria-label="Refresh status" title="Refresh status">↻</button>
             
           </div>
         </header>
+        {motionStatus(motionMode, systemReducedMotion) && (
+          <p className="motion-note" role="status">{motionStatus(motionMode, systemReducedMotion) === 'saved-off'
+            ? 'Motion is off; system reduced-motion is active.'
+            : 'Reduced motion from system accessibility settings is active.'}</p>
+        )}
 
         <section className="page-heading">
           <div>

@@ -1,5 +1,23 @@
 # Resume state — No7 AI Officer Studio
 
+**Batch 081 (2027-01-01), M0 PARTIAL:** No7 project-scoped task detail parser,
+read-only panel and isolated Chromium regression are implemented. Final build:
+`/tmp/no7-batch081-final2`; gateway artifact remains unchanged. Original Kanbo
+Board component depends on its own data/session and mutable planner/actions, so
+integration is still gated and was not run. Continue with independent M0 task
+work only; preserve the unrelated dirty preview Access diagnostics and do not
+publish artifacts while Domain/network work is paused. Register unchanged:
+1 DONE / 13 remaining. See `reports/batches/batch-081/summary.md`.
+
+**Batch 080 (2027-01-01), M0 PARTIAL:** Dashboard Motion preference source,
+regression and isolated build are verified; `/tmp/no7-motion-final-build` is not
+the live gateway artifact. Do not publish it to the Cloudflare-backed 8082
+gateway in the paused network scope. Preserve the unrelated dirty preview Access
+diagnostics. Next: inspect existing isolated Kanbo UI adapter/dependencies and
+continue only code/test work that does not require the blocked shared identity,
+old data or deployment. Register unchanged: 1 DONE / 13 remaining. See
+`reports/batches/batch-080/summary.md`.
+
 **Batch 079 (2027-01-01), M0 PARTIAL:** Added read-only browser coverage for
 wrong-project task data and recovery. Next use the validated parser in the
 isolated Kanbo adapter. No register or deployment changes.

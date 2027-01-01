@@ -1,5 +1,22 @@
 # Progress tracker — resume checkpoint
 
+**Batch 081 (2027-01-01), M0 PARTIAL:** Added project/task-validated read-only
+detail to No7 Central Tasks; GET-only, wrong-project rejection and pending-read
+invalidation passed in isolated Chromium. Dashboard 70 tests, TypeScript, Vite,
+and 26 Python API/preview/runtime tests passed. Artifact remains in `/tmp`; no
+gateway, template or network changes. Kanbo original UI integration NOT_RUN;
+register remains 1 DONE / 13 remaining. Only Dashboard/checkpoint/report paths
+are authorized for commit; unrelated dirty Access diagnostics stay unstaged.
+See `reports/batches/batch-081/summary.md`.
+
+**Batch 080 (2027-01-01), M0 PARTIAL:** Added persisted Dashboard motion
+preference with truthful system reduced-motion status. Node 69, TypeScript,
+Vite build, 16 Python preview/runtime tests and isolated Chromium reduced-motion
+checks passed. New artifact remains only in `/tmp`; gateway 8082 still serves the
+older build. No service/network change or commit; unrelated Access diagnostics
+remain untouched in the dirty tree. Register remains 1 DONE / 13 remaining.
+See `reports/batches/batch-080/summary.md`.
+
 **Batch 079 (2027-01-01), M0 PARTIAL:** Chromium confirmed the task board
 rejects a synthetic wrong-project response and recovers on reload from the
 No7 preview API. No writes or deployment changes. Register: 1 DONE / 13 remaining.

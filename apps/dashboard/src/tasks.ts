@@ -1,4 +1,5 @@
 export type Task = { id: string; title: string; version: number; status: string }
+export type TaskDetail = Task & { created_at: string; created_by: string }
 export const TASK_PAGE_SIZE = 50
 export function taskQuery(offset = 0): string {
   const safe = Number.isFinite(offset) ? Math.max(0, Math.trunc(offset)) : 0
@@ -24,6 +25,15 @@ export function taskFrom(body: unknown, project: string): Task | null {
     || typeof task.status !== 'string' || !task.status
     || typeof task.version !== 'number' || !Number.isSafeInteger(task.version) || task.version < 1) return null
   return { id: task.id, title: task.title, status: task.status, version: task.version }
+}
+
+export function taskDetailFrom(body: unknown, project: string, expectedTaskId: string): TaskDetail | null {
+  const task = taskFrom(body, project)
+  if (!task || task.id.toLowerCase() !== expectedTaskId.toLowerCase() || !body || typeof body !== 'object') return null
+  const detail = body as Record<string, unknown>
+  if (typeof detail.created_at !== 'string' || !Number.isFinite(Date.parse(detail.created_at))
+    || typeof detail.created_by !== 'string' || !taskPath(detail.created_by)) return null
+  return { ...task, created_at: detail.created_at, created_by: detail.created_by }
 }
 
 export function taskRows(body: unknown, project: string): Task[] | null {
