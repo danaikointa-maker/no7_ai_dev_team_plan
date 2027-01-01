@@ -11,13 +11,18 @@ body {background:var(--n7-bg);color:var(--n7-text)}
 .brand-mark,.registry-button:not(.ghost) {background:var(--n7-accent);color:var(--n7-ink);border:0;box-shadow:none}
 .brand-mark {border-radius:12px;letter-spacing:-1px}
 .workspace-switch,.profile {cursor:default}
-.nav-item {min-height:44px;font-size:14px;color:var(--n7-muted);border-radius:10px}
+.nav-item {min-height:44px;font-size:14px;color:var(--n7-muted);border-radius:10px;text-decoration:none}
+.nav-item:any-link:hover {color:var(--n7-accent);background:#153738}
+.inline-action {color:var(--n7-accent);justify-self:start;text-underline-offset:.22em}
 .nav-item.active,.nav-item:enabled:hover {color:var(--n7-accent);background:#153738}
 .nav-item:disabled {cursor:default;color:#96a5bb}
 .nav-soon {color:var(--n7-muted);font-size:10px}
 .page-heading {padding:26px;border-radius:20px;background:radial-gradient(ellipse at 95% 10%,#174f52,transparent 60%),#152339;border:1px solid #305058}
 .page-heading h1 {font-size:clamp(26px,3vw,38px);letter-spacing:-.025em;line-height:1.4}
 .page-heading p,.section-heading p,.panel-heading p,.card-foot,.registry-note {color:var(--n7-muted);line-height:1.65}
+.registry-label,.registry-empty,.registry-table th,.readiness-checked,.readiness-note {color:var(--n7-muted);font-size:.8125rem}
+.registry-form,.registry-note,.registry-error,.registry-table {font-size:.875rem}
+.registry-table td,.registry-table th {overflow-wrap:anywhere}
 .status-card,.panel,.no7-panel {border:1px solid var(--line);background:var(--panel);border-radius:var(--n7-radius);box-shadow:none;min-width:0}
 .panel .panel {background:var(--n7-bg)}
 .registry-input,.registry-button,.no7-action {min-height:40px;border-radius:10px;font:inherit}
@@ -36,6 +41,7 @@ button:enabled:hover {filter:brightness(1.1)}
 @media(max-width:760px){
   .sidebar {display:block;position:static;width:100%;height:auto;padding:12px}
   .nav-list {display:flex;flex-direction:row;overflow-x:auto;gap:6px;margin:8px 0 0}
+  .nav-list {padding:4px}
   .nav-item {width:auto;flex:none;white-space:nowrap}
   .page-heading {padding:18px}
   .registry-input,.registry-button {max-width:100%;min-width:0}

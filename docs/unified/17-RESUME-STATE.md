@@ -1,5 +1,16 @@
 # Resume state — No7 AI Officer Studio
 
+**Batch 072 (2027-01-01), M0 PARTIAL:** Owner confirmed that
+`https://officer.youridea168.com` opens after Cloudflare Access OTP. Use
+`http://127.0.0.1:8082` as the permanent single internal gateway. Do not change
+the working Cloudflare setup, gateway port, or NetBird. This supersedes the
+previous connectivity blocker; it does not establish the active origin JWT
+mode or accept any module other than the owner's reported site access.
+The updated Dashboard is served through the same gateway; the preferred test
+link is `/dashboard#tasks`. Continue with local template integration inventory
+and isolated builds. Do not commit template source/assets or connect real data
+until isolation and rollback are established. See `reports/batches/batch-072/summary.md`.
+
 **Batch 071 (2027-01-01), M0 PARTIAL:** Opt-in Officer Host mode now validates
 Cloudflare Access JWT at the preview origin; loopback remains available.
 Activation needs the verified Access issuer and Officer application AUD and

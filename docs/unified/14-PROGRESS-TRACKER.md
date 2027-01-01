@@ -1,5 +1,14 @@
 # Progress tracker — resume checkpoint
 
+**Batch 072 (2027-01-01), M0 PARTIAL:** The owner confirmed successful access
+to `https://officer.youridea168.com` after Cloudflare Access OTP. The permanent
+internal No7 gateway is `http://127.0.0.1:8082`. Preserve the working Cloudflare
+configuration, gateway port and NetBird. This is owner acceptance of connectivity,
+not acceptance of new Dashboard changes, database or worker integration.
+The updated No7 Dashboard shell was served on the existing preview service
+and smoke-tested at five Chromium viewports. Register: 1 DONE / 13 remaining.
+See `reports/batches/batch-072/summary.md`.
+
 **Batch 071 (2027-01-01), M0 PARTIAL:** Officer origin Access checks verified
 with signed fixtures; VM100 loopback and anonymous public redirect checked.
 Live Access issuer/AUD, preserving Officer Host and authorized browser acceptance

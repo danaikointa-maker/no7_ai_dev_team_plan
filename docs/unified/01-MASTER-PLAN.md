@@ -4,11 +4,11 @@ Owner-requested target: native Ubuntu VM100, one login/operating plane, No7 as
 authoritative core, Kanbo management view, Lamplark 3D view. This is a plan,
 not a declaration that any component is deployed or integrated.
 
-VM100 M0 preview: `https://officer.youridea168.com` is the sole intended
-public hostname. Its internal No7 gateway is `http://127.0.0.1:8082`
+VM100 M0 preview: `https://officer.youridea168.com` is the sole public
+hostname. Its permanent internal No7 gateway is `http://127.0.0.1:8082`
 (`NO7_PREVIEW_PORT=8082`); keep NetBird's TCP 8080/8081 and UDP 3478
-untouched. Retain Cloudflare Access and verify the authenticated flow before
-claiming a public preview. This does not change production runtime profiles.
+untouched. The owner confirmed the site opens after Cloudflare Access OTP.
+Preserve the working configuration. This does not change production runtime profiles.
 
 ## Invariants
 

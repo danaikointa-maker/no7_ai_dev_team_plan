@@ -134,8 +134,18 @@ const navigation = [
   { icon: '◇', label: 'การเชื่อมต่อ', target: 'access' },
 ]
 
+function currentSection() {
+  const target = window.location.hash.slice(1)
+  return navigation.some(item => item.target === target && target !== 'office') ? target : 'overview'
+}
+
 export default function App() {
-  const [section, setSection] = useState('overview')
+  const [section, setSection] = useState(currentSection)
+  useEffect(() => {
+    const sync = () => setSection(currentSection())
+    window.addEventListener('hashchange', sync)
+    return () => window.removeEventListener('hashchange', sync)
+  }, [])
   const [connection, setConnection] = useState<Connection>('connecting')
   const [runtime, setRuntime] = useState<RuntimeStatus | null>(null)
   const [readiness, setReadiness] = useState<ReadinessSnapshot>(EMPTY_READINESS)
@@ -536,7 +546,7 @@ export default function App() {
   return (
     <div className="app-shell">
       <aside className="sidebar">
-        <a onClick={() => setSection("overview")} className="brand" href="#overview" aria-label="No7 home">
+        <a className="brand" href="#overview" aria-label="No7 home">
           <span className="brand-mark">N7</span>
           <span className="brand-copy"><strong>NO7</strong><small>OFFICER TEAM</small></span>
         </a>
@@ -545,17 +555,16 @@ export default function App() {
           <span><strong>Officer Studio</strong><small>Workspace preview</small></span>
         </div>
         <nav className="nav-list" aria-label="Main navigation">
-          {navigation.map((item) => (
-            <button className={`nav-item ${section === item.target ? 'active' : ''}`} key={item.target} type="button"
-              aria-current={section === item.target ? 'location' : undefined}
-              disabled={item.target === 'office'}
-              onClick={() => {
-                const node = document.getElementById(item.target) ?? document.getElementById('access')
-                if (node) { setSection(node.id); node.scrollIntoView({ block: 'start' }) }
-              }}>
+          {navigation.map((item) => item.target === 'office' ? (
+            <button className="nav-item" key={item.target} type="button" disabled>
               <span className="nav-icon" aria-hidden="true">{item.icon}</span>{item.label}
-              {item.target === 'office' && <small className="nav-soon">รอเชื่อม</small>}
+              <small className="nav-soon">รอเชื่อม</small>
             </button>
+          ) : (
+            <a className={`nav-item ${section === item.target ? 'active' : ''}`} key={item.target}
+              aria-current={section === item.target ? 'location' : undefined} href={`#${item.target}`}>
+              <span className="nav-icon" aria-hidden="true">{item.icon}</span>{item.label}
+            </a>
           ))}
         </nav>
         <div className="sidebar-bottom">
@@ -582,7 +591,7 @@ export default function App() {
             <h1>ภาพรวมระบบ<span className="period">.</span></h1>
             <p>ตรวจสอบบริการ เลือกโปรเจกต์ และติดตามงานจากพื้นที่เดียว</p>
           </div>
-          <div className="environment-pill"><span className="pulse" /> HYBRID / PROXMOX</div>
+          {runtime && <div className="environment-pill"><span className="pulse" />{runtime.environment === 'synthetic-preview' ? 'เดโม · ฐานข้อมูลทดสอบ' : runtime.environment}</div>}
         </section>
 
         {connection === 'disconnected' && (
@@ -844,7 +853,18 @@ export default function App() {
           )}
         </article>
 
-        {session && projects && <article id="tasks" className="panel registry-panel">
+        <section id="tasks" className="section-heading" tabIndex={-1}>
+          <div><h2>กระดานงาน</h2><p>ดูและแก้ไขงานจาก Task API กลางของ No7</p></div>
+        </section>
+        {!session && <article className="panel registry-panel">
+          <p className="registry-note">เชื่อมต่อ API ด้วย bearer เพื่อเลือกโปรเจกต์และดูงาน</p>
+          <a className="inline-action" href="#access">ไปที่การเชื่อมต่อ</a>
+        </article>}
+        {session && !projects && <article className="panel registry-panel">
+          {projectsError ? <><p className="registry-error">โหลดโปรเจกต์ไม่ได้: {projectsError}</p>
+            <a className="inline-action" href="#access">ไปที่การเชื่อมต่อ</a></> : <p role="status">กำลังโหลดโปรเจกต์…</p>}
+        </article>}
+        {session && projects && <article className="panel registry-panel">
           <label htmlFor="task-project">Project สำหรับ Central tasks</label>
           <select id="task-project" className="registry-input" value={taskProject ?? ''} onChange={e => {
             setTaskProject(e.target.value || null)

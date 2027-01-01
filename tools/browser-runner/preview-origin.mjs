@@ -1,4 +1,4 @@
-export function previewOrigin(port = '8080') {
+export function previewOrigin(port = '8082') {
   if (!/^[1-9][0-9]{0,4}$/.test(port) || Number(port) > 65535) {
     throw new Error('NO7_PREVIEW_PORT must be a loopback gateway port from 1 to 65535')
   }
