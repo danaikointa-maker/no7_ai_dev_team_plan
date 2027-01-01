@@ -43,3 +43,24 @@ do not infer that a route is active or that other task/worker write paths are ab
 
 Acceptance remains the [integration matrix](03-INTEGRATION-MATRIX.md); every
 target/browser/real-identity/worker check is NOT_RUN until evidenced separately.
+
+## Batch 077 — First Kanbo adapter slice (proposed)
+
+Render the original Kanbo Board and Task Detail as UI-only components beneath
+the existing No7 shell. Inject project selection, read state and mutation
+callbacks. Do not mount Kanbo setup/login, its mutable API, or its worker.
+Reuse the existing No7 client contract instead of a separate task service:
+
+| UI action | No7 contract | Scope |
+| --- | --- | --- |
+| Open board | `GET /api/v1/projects/{project_id}/tasks?limit=50&offset=…` | Server order; show pagination, not a complete-board total. |
+| Open task | `GET /api/v1/projects/{project_id}/tasks/{task_id}` | Match the returned project/task IDs; ignore a late result after project change or token clear. |
+| Create | `POST` to the collection with `{title}` | Use the response and reload the first page; do not invent IDs or retry an uncertain write automatically. |
+| Rename | `PATCH` to the detail route with `{title, version}` | Use the returned version; on conflict, reload before retrying. Keep RBAC and audit in No7. |
+| Move, reorder, delete, assign, show Timeline | No supported mutation/metadata in this slice | Keep controls unavailable; do not maintain a parallel browser/DB state. The current central-task model permits `backlog` only. |
+
+Preview tests should cover project switch and token clear while a read is in
+flight, read-only roles, wrong-project denial, stale version, failed-save
+recovery and persisted reload. Existing API regressions are not evidence that
+the original Kanbo UI is integrated. Keep the current No7 Dashboard available
+as rollback; this slice needs no schema changes or real-data migration.

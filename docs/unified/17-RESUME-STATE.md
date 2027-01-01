@@ -1,5 +1,10 @@
 # Resume state — No7 AI Officer Studio
 
+**Batch 077 (2027-01-01), M0 PARTIAL:** The Kanbo presentation contract is in
+`06-INTEGRATION-SEAM-INVENTORY.md`. Next: integrate list/detail and versioned
+writes in a local, non-distributed copy; keep unsupported controls inactive.
+No deployment change. See `reports/batches/batch-077/summary.md`.
+
 **Batch 076 (2027-01-01), M0 PARTIAL:** Same-bundler phone fog comparison
 confirmed improved visibility. Keep the desktop scene unchanged in any
 viewport-specific patch; verify camera/meetings before mounting. Public

@@ -1,5 +1,10 @@
 # Progress tracker — resume checkpoint
 
+**Batch 077 (2027-01-01), M0 PARTIAL:** Scoped the Kanbo adapter to No7's
+existing reads, create and versioned rename. 22 API/preview tests passed;
+no original Kanbo UI mounted. Register unchanged: 1 DONE / 13 remaining.
+See `reports/batches/batch-077/summary.md`.
+
 **Batch 076 (2027-01-01), M0 PARTIAL:** Same-bundler isolated Chromium
 comparison reproduced the Lamplark phone fog issue and confirmed improved
 visibility in the variant. No public Office release. See
