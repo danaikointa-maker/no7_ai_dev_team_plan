@@ -1,5 +1,10 @@
 # Resume state — No7 AI Officer Studio
 
+**Batch 074 (2027-01-01), M0 PARTIAL:** Lamplark mobile software-WebGL scene
+captured but visual quality not accepted. Check lighting and camera/meeting
+interactions in isolation before mounting. Batch 073 CI passed. No service
+or register changes. See `reports/batches/batch-074/summary.md`.
+
 **Batch 073 (2027-01-01), M0 PARTIAL:** `ea3596c` CI `53075936111` passed.
 Next work is isolated Lamplark mobile render verification and a Kanbo UI
 adapter to the authoritative No7 API. Neither template is mounted; do not

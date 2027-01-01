@@ -1,5 +1,10 @@
 # Progress tracker — resume checkpoint
 
+**Batch 074 (2027-01-01), M0 PARTIAL:** Isolated Lamplark mobile Chromium
+capture shows scene and agent tags after renderer readiness, but the scene
+is too dark for visual acceptance. Gateway unchanged, `/office` still 404.
+See `reports/batches/batch-074/summary.md`.
+
 **Batch 073 (2027-01-01), M0 PARTIAL:** Dashboard exact-SHA CI passed.
 Kanbo boundary mapped; Lamplark isolated build and desktop scene verified,
 mobile scene not verified. No module or database was enabled on the gateway.
