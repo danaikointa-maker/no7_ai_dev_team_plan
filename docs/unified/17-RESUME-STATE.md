@@ -1,5 +1,11 @@
 # Resume state — No7 AI Officer Studio
 
+**Batch 076 (2027-01-01), M0 PARTIAL:** Same-bundler phone fog comparison
+confirmed improved visibility. Keep the desktop scene unchanged in any
+viewport-specific patch; verify camera/meetings before mounting. Public
+Dashboard remains available, register unchanged. See
+`reports/batches/batch-076/summary.md`.
+
 **Batch 075 (2027-01-01), M0 PARTIAL:** Isolated mobile capture improved with
 longer fog distance; same-bundler regression and Office controls still open.
 No runtime change. See `reports/batches/batch-075/summary.md`.

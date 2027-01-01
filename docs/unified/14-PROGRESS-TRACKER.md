@@ -1,5 +1,10 @@
 # Progress tracker — resume checkpoint
 
+**Batch 076 (2027-01-01), M0 PARTIAL:** Same-bundler isolated Chromium
+comparison reproduced the Lamplark phone fog issue and confirmed improved
+visibility in the variant. No public Office release. See
+`reports/batches/batch-076/summary.md`.
+
 **Batch 075 (2027-01-01), M0 PARTIAL:** Lamplark phone visibility improved in
 an isolated fog experiment; no public Office release or register change.
 See `reports/batches/batch-075/summary.md`.
