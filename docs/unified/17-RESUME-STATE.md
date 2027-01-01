@@ -1,5 +1,11 @@
 # Resume state — No7 AI Officer Studio
 
+**Batch 073 (2027-01-01), M0 PARTIAL:** `ea3596c` CI `53075936111` passed.
+Next work is isolated Lamplark mobile render verification and a Kanbo UI
+adapter to the authoritative No7 API. Neither template is mounted; do not
+change the working Gateway/Cloudflare configuration. See
+`reports/batches/batch-073/summary.md`. Register unchanged.
+
 **Batch 072 (2027-01-01), M0 PARTIAL:** Owner confirmed that
 `https://officer.youridea168.com` opens after Cloudflare Access OTP. Use
 `http://127.0.0.1:8082` as the permanent single internal gateway. Do not change

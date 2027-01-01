@@ -1,5 +1,10 @@
 # Progress tracker — resume checkpoint
 
+**Batch 073 (2027-01-01), M0 PARTIAL:** Dashboard exact-SHA CI passed.
+Kanbo boundary mapped; Lamplark isolated build and desktop scene verified,
+mobile scene not verified. No module or database was enabled on the gateway.
+See `reports/batches/batch-073/summary.md`.
+
 **Batch 072 (2027-01-01), M0 PARTIAL:** The owner confirmed successful access
 to `https://officer.youridea168.com` after Cloudflare Access OTP. The permanent
 internal No7 gateway is `http://127.0.0.1:8082`. Preserve the working Cloudflare
