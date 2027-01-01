@@ -14,21 +14,23 @@ export function taskTitle(value: string): string | null {
   return title && [...title].length <= 300 ? title : null
 }
 
-export function taskFrom(body: unknown): Task | null {
+export function taskFrom(body: unknown, project: string): Task | null {
   if (!body || typeof body !== 'object') return null
   const task = body as Record<string, unknown>
-  if (typeof task.id !== 'string' || !taskPath(task.id)
+  if (!taskPath(project) || typeof task.project_id !== 'string'
+    || task.project_id.toLowerCase() !== project.toLowerCase()
+    || typeof task.id !== 'string' || !taskPath(task.id)
     || typeof task.title !== 'string' || !taskTitle(task.title)
     || typeof task.status !== 'string' || !task.status
     || typeof task.version !== 'number' || !Number.isSafeInteger(task.version) || task.version < 1) return null
   return { id: task.id, title: task.title, status: task.status, version: task.version }
 }
 
-export function taskRows(body: unknown): Task[] | null {
-  if (!Array.isArray(body)) return null
+export function taskRows(body: unknown, project: string): Task[] | null {
+  if (!taskPath(project) || !Array.isArray(body)) return null
   const rows: Task[] = []
   for (const item of body) {
-    const row = taskFrom(item)
+    const row = taskFrom(item, project)
     if (!row) return null
     rows.push(row)
   }

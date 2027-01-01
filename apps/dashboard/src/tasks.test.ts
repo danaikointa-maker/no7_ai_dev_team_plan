@@ -25,12 +25,24 @@ test('task pagination uses bounded API offset without invalid numeric input', ()
 
 test('task response validation rejects malformed success instead of empty success', () => {
   const task = { id: '11111111-1111-4111-8111-111111111111', title: 'Task', version: 1, status: 'backlog' }
-  assert.deepEqual(taskFrom(task), task)
-  assert.deepEqual(taskRows([task]), [task])
-  assert.deepEqual(taskRows([]), [])
-  for (const body of [null, '<html>', {}, [{ ...task, version: 0 }], [{ ...task, id: '../x' }]]) {
-    assert.equal(taskRows(body), null)
+  const raw = { ...task, project_id: task.id }
+  assert.deepEqual(taskFrom(raw, task.id), task)
+  assert.deepEqual(taskRows([raw], task.id), [task])
+  assert.deepEqual(taskRows([], task.id), [])
+  for (const body of [null, '<html>', {}, [{ ...raw, version: 0 }], [{ ...raw, id: '../x' }]]) {
+    assert.equal(taskRows(body, task.id), null)
   }
-  assert.equal(taskFrom({ ...task, version: 1.5 }), null)
-  assert.equal(taskFrom({ ...task, title: 3 }), null)
+  assert.equal(taskFrom({ ...raw, version: 1.5 }, task.id), null)
+  assert.equal(taskFrom({ ...raw, title: 3 }, task.id), null)
+})
+
+test('rejects task data for a different or missing project before displaying it', () => {
+  const project = '22222222-2222-4222-8222-222222222222'
+  const task = { id: '11111111-1111-4111-8111-111111111111', title: 'Task', version: 1, status: 'backlog' }
+  const valid = { ...task, project_id: project }
+  assert.deepEqual(taskFrom(valid, project), task)
+  assert.equal(taskFrom(task, project), null)
+  assert.equal(taskFrom({ ...valid, project_id: task.id }, project), null)
+  assert.equal(taskRows([valid, { ...valid, project_id: task.id }], project), null)
+  assert.deepEqual(taskRows([valid], project), [task])
 })

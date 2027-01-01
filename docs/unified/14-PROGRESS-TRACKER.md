@@ -1,5 +1,9 @@
 # Progress tracker — resume checkpoint
 
+**Batch 078 (2027-01-01), M0 PARTIAL:** Dashboard rejects task responses for
+the wrong or missing project. Updated preview and verified shell and project
+filter in Chromium. No register change. See `reports/batches/batch-078/summary.md`.
+
 **Batch 077 (2027-01-01), M0 PARTIAL:** Scoped the Kanbo adapter to No7's
 existing reads, create and versioned rename. 22 API/preview tests passed;
 no original Kanbo UI mounted. Register unchanged: 1 DONE / 13 remaining.

@@ -1,5 +1,10 @@
 # Resume state — No7 AI Officer Studio
 
+**Batch 078 (2027-01-01), M0 PARTIAL:** Project-scoped task parser is now
+served by the existing gateway. Reuse it for the local Kanbo UI adapter;
+continue Lamplark checks in isolation before mounting. No register change.
+See `reports/batches/batch-078/summary.md`.
+
 **Batch 077 (2027-01-01), M0 PARTIAL:** The Kanbo presentation contract is in
 `06-INTEGRATION-SEAM-INVENTORY.md`. Next: integrate list/detail and versioned
 writes in a local, non-distributed copy; keep unsupported controls inactive.

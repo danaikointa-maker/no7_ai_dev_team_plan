@@ -37,7 +37,7 @@ export default function Tasks({ project, token }: { project: string; token: stri
     }
   }
   async function readRows(signal?: AbortSignal, page = 0): Promise<Task[]> {
-    const data = taskRows(await request(`${path}${taskQuery(page)}`, 'GET', undefined, signal))
+    const data = taskRows(await request(`${path}${taskQuery(page)}`, 'GET', undefined, signal), project)
     if (!data) throw new Error('invalid_task_response — โหลดใหม่หรือตรวจ API')
     return data
   }
@@ -67,7 +67,7 @@ export default function Tasks({ project, token }: { project: string; token: stri
     setBusy(true); setError(''); setSaved(null)
     try {
       const result = taskFrom(await request(selected ? `${path}/${selected.id}` : path, selected ? 'PATCH' : 'POST',
-        selected ? { title: clean, version: selected.version } : { title: clean }))
+        selected ? { title: clean, version: selected.version } : { title: clean }), project)
       if (!result || (selected && result.id !== selected.id)) {
         throw new Error('ยืนยันผลบันทึกไม่ได้ — โหลดใหม่เพื่อตรวจข้อมูลก่อนลองบันทึกซ้ำ')
       }
@@ -87,7 +87,7 @@ export default function Tasks({ project, token }: { project: string; token: stri
       <button className="registry-button ghost" disabled={busy} onClick={async () => {
         setBusy(true); setError('')
         try {
-          const detail = taskFrom(await request(`${path}/${saved.id}`))
+          const detail = taskFrom(await request(`${path}/${saved.id}`), project)
           if (!detail || detail.id !== saved.id) throw new Error('invalid_task_response')
           setSelected(detail); setTitle(detail.title)
         } catch (e) { setError(e instanceof Error ? e.message : 'network_error') }
@@ -102,7 +102,7 @@ export default function Tasks({ project, token }: { project: string; token: stri
       <button className="registry-button ghost" disabled={busy} onClick={async () => {
         setBusy(true); setError('')
         try {
-          const detail = taskFrom(await request(`${path}/${task.id}`))
+          const detail = taskFrom(await request(`${path}/${task.id}`), project)
           if (!detail || detail.id !== task.id) throw new Error('invalid_task_response — โหลดใหม่หรือตรวจ API')
           setSelected(detail); setTitle(detail.title)
         }
