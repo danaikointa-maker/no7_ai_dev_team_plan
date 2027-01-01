@@ -1,5 +1,9 @@
 # Resume state — No7 AI Officer Studio
 
+**Batch 075 (2027-01-01), M0 PARTIAL:** Isolated mobile capture improved with
+longer fog distance; same-bundler regression and Office controls still open.
+No runtime change. See `reports/batches/batch-075/summary.md`.
+
 **Batch 074 (2027-01-01), M0 PARTIAL:** Lamplark mobile software-WebGL scene
 captured but visual quality not accepted. Check lighting and camera/meeting
 interactions in isolation before mounting. Batch 073 CI passed. No service

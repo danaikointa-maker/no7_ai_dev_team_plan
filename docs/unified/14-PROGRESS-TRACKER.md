@@ -1,5 +1,9 @@
 # Progress tracker — resume checkpoint
 
+**Batch 075 (2027-01-01), M0 PARTIAL:** Lamplark phone visibility improved in
+an isolated fog experiment; no public Office release or register change.
+See `reports/batches/batch-075/summary.md`.
+
 **Batch 074 (2027-01-01), M0 PARTIAL:** Isolated Lamplark mobile Chromium
 capture shows scene and agent tags after renderer readiness, but the scene
 is too dark for visual acceptance. Gateway unchanged, `/office` still 404.
