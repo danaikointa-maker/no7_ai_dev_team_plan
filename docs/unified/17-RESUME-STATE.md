@@ -1,5 +1,13 @@
 # Resume state — No7 AI Officer Studio
 
+**Batch 071 (2027-01-01), M0 PARTIAL:** Opt-in Officer Host mode now validates
+Cloudflare Access JWT at the preview origin; loopback remains available.
+Activation needs the verified Access issuer and Officer application AUD and
+the original Host preserved by Tunnel. Python 637 passed / 7 skipped; Dashboard
+64 passed and build passed. VM100 loopback HTTP 200; anonymous public HTTP 302
+is not post-login acceptance. No public browser acceptance yet.
+See `reports/batches/batch-071/summary.md`. Register unchanged.
+
 **Batch 070 (2026-12-31), M0 PARTIAL:** The existing No7 preview on 8082
 now uses `NO7_PREVIEW_PORT` for both startup and the systemd health check.
 Installed the updated unit after backup and verified restart. Keep NetBird

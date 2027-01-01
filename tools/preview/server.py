@@ -1,11 +1,12 @@
 """Explicit synthetic rehearsal, never imported by the production application.
 
 Run from repository root with PYTHONPATH=apps/api .venv-linux311/bin/python
-tools/preview/server.py. No environment settings, real DB or IdP are used.
+tools/preview/server.py. No production settings or database are used.
 """
 
 import argparse
 import os
+import re
 import secrets
 import tempfile
 import uuid
@@ -13,6 +14,7 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Annotated
 
+import jwt
 import uvicorn
 from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, HTMLResponse
@@ -27,12 +29,56 @@ from no7_api.projects import router as project_router
 from no7_api.request_context import RequestContextMiddleware
 from sqlalchemy import event
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
+from starlette.concurrency import run_in_threadpool
 
 PROJECT_ID = uuid.UUID("11111111-1111-4111-8111-111111111111")
 ROOT = Path(__file__).resolve().parents[2]
+OFFICER_HOST = "officer.youridea168.com"
+ACCESS_HEADER = "cf-access-jwt-assertion"
 
 
-def create_preview(directory: Path, *, dashboard_dist: Path | None = None) -> FastAPI:
+class PreviewAccess:
+    def __init__(self, issuer: str, audience: str):
+        if not re.fullmatch(
+            r"https://[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.cloudflareaccess\.com", issuer
+        ):
+            raise ValueError(
+                "NO7_PREVIEW_ACCESS_ISSUER must be the HTTPS Cloudflare Access team origin"
+            )
+        if not re.fullmatch(r"[a-f0-9]{64}", audience):
+            raise ValueError("NO7_PREVIEW_ACCESS_AUDIENCE must be the Access application AUD tag")
+        self.issuer = issuer
+        self.audience = audience
+        self.keys = jwt.PyJWKClient(f"{issuer}/cdn-cgi/access/certs", timeout=4)
+
+    def verify(self, token: str) -> bool:
+        if len(token) > 16384:
+            return False
+        try:
+            header = jwt.get_unverified_header(token)
+            kid = header.get("kid")
+            if header.get("alg") != "RS256" or not isinstance(kid, str) or not 1 <= len(kid) <= 128:
+                return False
+            key = self.keys.get_signing_key(kid)
+            claims = jwt.decode(
+                token,
+                key.key,
+                algorithms=["RS256"],
+                issuer=self.issuer,
+                audience=self.audience,
+                options={"require": ["iss", "aud", "exp"]},
+            )
+            return type(claims["exp"]) is int
+        except (jwt.PyJWTError, TypeError, ValueError, OverflowError):
+            return False
+
+
+def create_preview(
+    directory: Path,
+    *,
+    dashboard_dist: Path | None = None,
+    access: PreviewAccess | None = None,
+) -> FastAPI:
     """Create only a private, isolated preview; token exists in process memory."""
     directory.mkdir(parents=True, exist_ok=True, mode=0o700)
     engine = create_async_engine(f"sqlite+aiosqlite:///{directory / 'preview.sqlite'}")
@@ -92,9 +138,27 @@ def create_preview(directory: Path, *, dashboard_dist: Path | None = None) -> Fa
     app.add_middleware(RequestContextMiddleware)
 
     @app.middleware("http")
-    async def local_only(request: Request, call_next):
-        # Host check also prevents DNS-rebinding against this synthetic credential endpoint.
-        if request.url.hostname not in {"127.0.0.1", "localhost", "test"}:
+    async def preview_boundary(request: Request, call_next):
+        hosts = request.headers.getlist("host")
+        host = hosts[0].lower() if len(hosts) == 1 else ""
+        peer = request.client
+        if peer is None or peer.host != "127.0.0.1":
+            return HTMLResponse("Loopback preview only", status_code=403)
+        if access is not None and host in {OFFICER_HOST, f"{OFFICER_HOST}:443"}:
+            assertions = request.headers.getlist(ACCESS_HEADER)
+            origins = request.headers.getlist("origin")
+            if (
+                (origins and origins != [f"https://{OFFICER_HOST}"])
+                or len(assertions) != 1
+                or not await run_in_threadpool(access.verify, assertions[0])
+            ):
+                return HTMLResponse("Access verification required", status_code=403)
+            # The verified public origin is HTTPS; never take this from X-Forwarded-Proto.
+            request.scope["scheme"] = "https"
+        elif not re.fullmatch(r"(?:127\.0\.0\.1|localhost|test)(?::[0-9]{1,5})?", host) or any(
+            name in request.headers
+            for name in (ACCESS_HEADER, "cf-ray", "cf-connecting-ip", "x-forwarded-host")
+        ):
             return HTMLResponse("Loopback preview only", status_code=403)
         response = await call_next(request)
         response.headers["Cache-Control"] = "no-store"
@@ -186,7 +250,21 @@ if __name__ == "__main__":
     args = parser.parse_args()
     if not 1 <= args.port <= 65535:
         parser.error("port must be between 1 and 65535")
+    issuer = os.environ.get("NO7_PREVIEW_ACCESS_ISSUER")
+    audience = os.environ.get("NO7_PREVIEW_ACCESS_AUDIENCE")
+    access = None
+    if issuer is not None or audience is not None:
+        try:
+            access = PreviewAccess(issuer or "", audience or "")
+        except ValueError as exc:
+            parser.error(str(exc))
     os.umask(0o077)
     directory = args.state_dir or Path(tempfile.mkdtemp(prefix="no7-m0-preview-"))
     print(f"Private synthetic data directory: {directory}", flush=True)
-    uvicorn.run(create_preview(directory), host="127.0.0.1", port=args.port, access_log=False)
+    uvicorn.run(
+        create_preview(directory, access=access),
+        host="127.0.0.1",
+        port=args.port,
+        access_log=False,
+        proxy_headers=False,
+    )

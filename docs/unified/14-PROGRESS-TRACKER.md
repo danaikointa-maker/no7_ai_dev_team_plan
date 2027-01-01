@@ -1,5 +1,11 @@
 # Progress tracker — resume checkpoint
 
+**Batch 071 (2027-01-01), M0 PARTIAL:** Officer origin Access checks verified
+with signed fixtures; VM100 loopback and anonymous public redirect checked.
+Live Access issuer/AUD, preserving Officer Host and authorized browser acceptance
+remain open. Register unchanged: 1 DONE / 13 remaining. See
+`reports/batches/batch-071/summary.md`.
+
 **Batch 066 (2026-12-31), M0 PARTIAL:** No7 dashboard and existing synthetic
 API verified through one loopback gateway on 8082; original template and live
 browser integration are still open. Register counts unchanged (1 DONE / 13

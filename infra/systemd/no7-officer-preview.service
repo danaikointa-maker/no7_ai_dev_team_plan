@@ -1,5 +1,5 @@
 [Unit]
-Description=No7 loopback-only synthetic preview (not production)
+Description=No7 loopback-bound synthetic preview (not production)
 StartLimitIntervalSec=60
 StartLimitBurst=5
 
@@ -8,6 +8,7 @@ Type=exec
 WorkingDirectory=%h/no7_ai_dev_team_plan
 Environment=PYTHONPATH=apps/api
 Environment=NO7_PREVIEW_PORT=8082
+EnvironmentFile=-%h/.config/no7/preview-access.env
 StateDirectory=no7/preview
 StateDirectoryMode=0700
 UMask=0077
