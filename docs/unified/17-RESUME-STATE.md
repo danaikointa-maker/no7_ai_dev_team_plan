@@ -1,5 +1,21 @@
 # Resume state — No7 AI Officer Studio
 
+**Batch 097 (2027-01-02), M0 PARTIAL:** Existing Node v24.22.1 was found under
+VS Code Server and invoked directly, without dependency installation. Dashboard
+Node tests **70/70 PASS**; TypeScript and Vite build **PASS** to
+`/tmp/no7-batch097-build`; isolated synthetic task-detail Chromium smoke **PASS**
+at five configured viewports. Initial browser attempt omitted
+`NO7_DASHBOARD_DIST`, so the runner read stale `/tmp/no7-batch081-build` and failed
+focus restoration; explicit fresh-artifact rerun passed. This was a test-artifact
+selection issue, not a reproduced application defect. No application or runner
+source was changed. API/integration NOT_RUN; Windows live demo remains
+`LIVE_BROWSER_PENDING`. Exact-SHA CI for pushed Batch 096 commit `576b36e` run
+`53290628527` remained in progress at last check. Register remains 1 DONE / 11
+WAITING / 2 BLOCKED / 0 READY. Keep diagnostics/backups untouched and suspended
+Network/domain work deferred. Next: poll exact-SHA CI, then inspect the next
+dependency-safe local acceptance slice without repeating already-passing checks.
+See `reports/batches/batch-097/summary.md`.
+
 **Batch 096 (2027-01-02), M0 PARTIAL / resume checkpoint:** Exact-SHA CI for
 checkpoint `787fcfec66a33efc88fb9097f34d81e3e3864082` completed **SUCCESS** in
 run `53289437969` (`updated_at=2027-01-02T11:15:09Z`). Current HEAD and upstream

@@ -1,5 +1,20 @@
 # Progress tracker — resume checkpoint
 
+**Batch 097 (2027-01-02), M0 PARTIAL:** Resolved the local Node PATH issue by
+using the existing VS Code Server Node runtime by absolute path (no install).
+Dashboard Node tests **70/70 PASS**; direct TypeScript project build and Vite
+production build **PASS** to `/tmp/no7-batch097-build`. Isolated synthetic
+task-detail Chromium smoke **PASS** at 1920×1080, 1600×900, 1366×768, 768×1024
+and 390×844. The first smoke invocation omitted `NO7_DASHBOARD_DIST` and used the
+runner's stale `/tmp/no7-batch081-build` default, failing focus restoration; the
+same runner against the fresh exact artifact passed all five viewports. No app
+source defect/change was established. API/integration were **NOT_RUN**. Batch 096
+commit `576b36e425b6c76214ed117543d406b82d024fc0` is pushed; exact-SHA CI run
+`53290628527` was still **in_progress** at last check. Register unchanged: 14
+provisional, 1 DONE / 11 WAITING / 2 BLOCKED / 0 READY. Gateway and owner-suspended
+Network/domain configuration untouched; preserve preview diagnostics/backups.
+See `reports/batches/batch-097/summary.md`.
+
 **Batch 096 (2027-01-02), M0 PARTIAL / environment-limited:** Rechecked checkpoint
 CI run `53289437969`: exact SHA `787fcfec66a33efc88fb9097f34d81e3e3864082`,
 conclusion **SUCCESS** (updated `2027-01-02T11:15:09Z`). Register checker PASS:
