@@ -1,5 +1,90 @@
 # Progress tracker — resume checkpoint
 
+**Batch 092 (2027-01-01), M0 PARTIAL:** Rebuilt exact current Dashboard source to
+`/tmp/no7-batch092-build`; TypeScript/Vite PASS, unit 70/70 PASS, task-detail
+Chromium PASS at five viewports, and read-only Gateway 8082 baseline PASS at five
+viewports. Gateway artifact remains older; latest-feature gateway flow is blocked
+on artifact scope. npm executable unavailable; npm scripts NOT_RUN. Diagnostics
+and backups excluded. See `reports/batches/batch-092/summary.md`.
+
+**Batch 091 (2027-01-01), M0 PARTIAL:** Re-ran current synthetic task-detail
+suite after shell-runner correction. Five viewport browser tests PASS against
+`/tmp/no7-batch087-final2`; direct TypeScript build, Vite build to
+`/tmp/no7-batch091-build`, and Node unit tests 70/70 PASS. npm executable missing,
+so npm scripts NOT_RUN. No runtime/Git publication. See
+`reports/batches/batch-091/summary.md`.
+
+**Batch 090 (2027-01-01), M0 PARTIAL:** Gateway 8082 is synthetic-preview but
+serves older asset fingerprints. Corrected `--baseline` runner to skip checks for
+newer Motion controls; read-only five-viewport baseline capture PASS at
+`/tmp/no7-dashboard-shell-BrdMUA`. Current-feature smoke remains blocked by old
+artifact; no install/restart. See `reports/batches/batch-090/summary.md`.
+
+**Batch 089 (2027-01-01), M0 PARTIAL:** Cancel-loading keyboard regression now
+confirms focus returns to the invoking detail button. `node --check` and
+five-viewport isolated Chromium smoke passed on `/tmp/no7-batch087-final2`.
+Build/TS/70 unit results are Batch 087 evidence and were not rerun. Read-only
+gateway status is synthetic-preview and assets return 200, but fingerprints differ
+from the local build; no live flow against the older artifact or publication was
+performed. Register remains 1 DONE / 13 remaining, 0 READY. See
+`reports/batches/batch-089/summary.md`.
+
+**Batch 088 (2027-01-01), M0 PARTIAL:** Added synthetic browser regressions for
+changing project and clearing token while a detail GET is pending. After each
+transition, releasing the old response does not surface detail in the new/cleared
+context. Final smoke and `node --check` passed across five viewports; the
+`/tmp/no7-batch087-final2` build and 70/70 unit results are unchanged from Batch
+087 (not rerun in this regression-only slice). Register 1 DONE / 13 remaining,
+0 READY. Windows live remains pending; no CI, Git publication or gateway change.
+See `reports/batches/batch-088/summary.md`.
+
+**Batch 087 (2027-01-01), M0 PARTIAL:** Added cancel control during task-detail
+GET using existing request invalidation; the late synthetic response completes
+but does not reopen the panel. TDD RED confirmed missing control first. Fresh
+build `/tmp/no7-batch087-final2`, TypeScript, Node 70/70, and five-viewport
+isolated Chromium smoke passed. No gateway/service/network/data change; artifact
+not published. Register remains 1 DONE / 13 remaining, 0 READY. Windows live
+demo `LIVE_BROWSER_PENDING`; no CI or Git publication. See
+`reports/batches/batch-087/summary.md`.
+
+**Batch 086 (2027-01-01), M0 PARTIAL:** Pending-detail close test attempt was
+blocked by no close control during loading; an abort-route experiment did not
+produce an HTTP response. Experiments were reverted; no cancellation UX or product
+change retained. Fresh build `/tmp/no7-batch086-final5`, TypeScript, Node 70/70,
+and established five-viewport smoke passed. Pending-close acceptance remains
+NOT_RUN. No gateway/network or Git publication. See
+`reports/batches/batch-086/summary.md`.
+
+**Batch 085 (2027-01-01), M0 PARTIAL:** Closed Batch 084 verification gap with
+fresh build `/tmp/no7-batch085-final-build`. TypeScript, Node 70/70, and isolated
+five-viewport Chromium smoke passed, including stale success after newer 503.
+Predecessor SHA `e480b6a` CI passed; current Batch 082–085 changes remain local
+and uncommitted. Register remains 1 DONE / 13 remaining. No gateway/network
+changes; see `reports/batches/batch-085/summary.md`.
+
+**Batch 084 (2027-01-01), M0 PARTIAL:** Added isolated task-detail race/recovery
+coverage: later task response wins over stale earlier response, stale success
+cannot clear a newer 503, and retry succeeds. Node 70/70, TypeScript, Vite build to
+`/tmp/no7-batch084-final-build` and five viewport Chromium smoke passed. No
+product code, gateway or network change in this batch. Register 1 DONE / 13
+remaining; changes unstaged and no CI. See `reports/batches/batch-084/summary.md`.
+
+**Batch 083 (2027-01-01), M0 PARTIAL:** Task-detail close now restores keyboard
+focus to its invoking button. The new browser assertion failed before the fix
+and passed after; TypeScript, 70 Dashboard tests, and isolated five-viewport
+Chromium smoke passed. Build: `/tmp/no7-batch084-build`. Predecessor commit
+`e480b6a` CI run 53146422090 passed. Batch 083 remains unstaged/uncommitted; no
+gateway or network changes. Register remains 1 DONE / 13 remaining. See
+`reports/batches/batch-083/summary.md`.
+
+**Batch 082 (2027-01-01), M0 PARTIAL:** Extended the isolated task-detail
+browser smoke to five viewport sizes, keyboard open/close and overflow checks.
+Dashboard 70 tests, TypeScript, Vite build to `/tmp/no7-batch082-build`, and
+isolated Chromium checks passed. No gateway, network or Kanbo changes. Register
+still 1 DONE / 13 remaining; Windows live demo pending. Batch 082 smoke change is
+unstaged and not included in the prior commit authorization. See
+`reports/batches/batch-082/summary.md`.
+
 **Batch 081 (2027-01-01), M0 PARTIAL:** Added project/task-validated read-only
 detail to No7 Central Tasks; GET-only, wrong-project rejection and pending-read
 invalidation passed in isolated Chromium. Dashboard 70 tests, TypeScript, Vite,

@@ -17,6 +17,7 @@ export default function Tasks({ project, token }: { project: string; token: stri
   const [detailState, setDetailState] = useState<'idle' | 'loading' | 'error'>('idle')
   const [detailError, setDetailError] = useState('')
   const detailRequest = useRef(0)
+  const detailTrigger = useRef<HTMLButtonElement | null>(null)
   const path = taskPath(project)
 
   async function request(url: string, method = 'GET', body?: object, signal?: AbortSignal) {
@@ -105,6 +106,7 @@ export default function Tasks({ project, token }: { project: string; token: stri
   }
   function closeDetail() {
     detailRequest.current += 1
+    detailTrigger.current?.focus()
     setDetail(null)
     setDetailState('idle')
     setDetailError('')
@@ -132,7 +134,7 @@ export default function Tasks({ project, token }: { project: string; token: stri
       <section className="no7-lane" key={status}>
         <h4>{status} <span>{rows.filter(row => row.status === status).length}</span></h4>
         <ul>{rows.filter(row => row.status === status).map(task => <li key={task.id}>
-      <button className="registry-button ghost" disabled={busy} onClick={() => void openDetail(task.id)} aria-label={`รายละเอียด ${task.title}`}>รายละเอียด</button>
+      <button className="registry-button ghost" disabled={busy} onClick={event => { detailTrigger.current = event.currentTarget; void openDetail(task.id) }} aria-label={`รายละเอียด ${task.title}`}>รายละเอียด</button>
       <button className="registry-button ghost" disabled={busy} onClick={async () => {
         setBusy(true); setError('')
         try {
@@ -144,7 +146,7 @@ export default function Tasks({ project, token }: { project: string; token: stri
         finally { setBusy(false) }
       }}>{task.title}</button> <small>v{task.version}</small>
     </li>)}</ul></section>)}</div>
-    {detailState === 'loading' && <p role="status">กำลังโหลดรายละเอียด task…</p>}
+    {detailState === 'loading' && <div className="registry-actions"><p role="status">กำลังโหลดรายละเอียด task…</p><button type="button" className="registry-button ghost" onClick={closeDetail}>ยกเลิกการโหลดรายละเอียด</button></div>}
     {detailState === 'error' && <p role="alert">โหลดรายละเอียด task ไม่ได้: {detailError}</p>}
     {detail && <section className="panel registry-panel" aria-label="รายละเอียด task" aria-live="polite">
       <div className="registry-actions"><h4>{detail.title}</h4><button type="button" className="registry-button ghost" onClick={closeDetail}>ปิดรายละเอียด</button></div>

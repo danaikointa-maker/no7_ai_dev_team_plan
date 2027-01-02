@@ -1,5 +1,100 @@
 # Resume state — No7 AI Officer Studio
 
+**Batch 092 (2027-01-01), M0 PARTIAL:** Five bounded checks completed. Exact
+Dashboard build `/tmp/no7-batch092-build`, TypeScript, Vite, 70/70 unit tests,
+five-viewport task-detail smoke and five-viewport read-only gateway baseline
+PASS. Gateway still serves older artifact; latest-feature flow not published.
+npm scripts NOT_RUN (npm executable absent); no service/network/DB mutation.
+Register 1 DONE / 13 remaining, 0 READY. Scoped code/test/checkpoint changes are
+reviewed separately from preview diagnostics/backups. See
+`reports/batches/batch-092/summary.md`.
+
+**Batch 091 (2027-01-01), M0 PARTIAL:** Task-detail suite revalidated after the
+gateway smoke runner change. Local five-viewport smoke, direct TypeScript build,
+Vite build `/tmp/no7-batch091-build`, and Node unit tests 70/70 PASS. npm scripts
+NOT_RUN because npm executable is missing. Gateway still serves older build; no
+publication. Register 1 DONE / 13 remaining, 0 READY. See
+`reports/batches/batch-091/summary.md`.
+
+**Batch 090 (2027-01-01), M0 PARTIAL:** Read-only Gateway 8082 identified as
+synthetic-preview with older asset fingerprints than the current local build.
+Full shell smoke correctly found missing Motion control; baseline mode was fixed
+to skip feature-only reduced-motion assertions. Baseline capture PASS at
+`/tmp/no7-dashboard-shell-BrdMUA`; current-feature gateway acceptance remains
+BLOCKED on artifact publication approval/scope. No service/network mutation. See
+`reports/batches/batch-090/summary.md`.
+
+**Batch 089 (2027-01-01), M0 PARTIAL:** Cancel during pending detail GET now has
+browser evidence that focus returns to its invoking button. Syntax and isolated
+five-viewport smoke PASS against `/tmp/no7-batch087-final2`. Build/TS/unit not
+rerun in this test-only slice (Batch 087: 70/70). Register remains 1 DONE / 13
+remaining, 0 READY. No product/gateway/Git publication; keep diagnostics/backups
+untouched. Read-only gateway status is synthetic-preview and assets return 200,
+but its fingerprints differ from this local build; no live flow against the older
+artifact or deployment was done. See `reports/batches/batch-089/summary.md`.
+
+**Batch 088 (2027-01-01), M0 PARTIAL:** Synthetic browser tests now release
+pending detail responses after project switch and token clear and confirm stale
+detail never surfaces. `node --check` and five-viewport smoke PASS against
+`/tmp/no7-batch087-final2`; build/TS/unit were not rerun (unchanged regression-only
+slice; Batch 087 had 70/70). Register still 1 DONE / 13 remaining, 0 READY.
+No gateway/service/DB or Git publication. Preserve diagnostics/backups. Continue
+bounded local M0 work; Kanbo shared identity/data and Windows live demo remain
+gated. See `reports/batches/batch-088/summary.md`.
+
+**Batch 087 (2027-01-01), M0 PARTIAL:** Cancel pending task-detail GET is now
+available; invalidation ignores the late result without aborting the request.
+TDD RED then fresh artifact `/tmp/no7-batch087-final2`: TypeScript, Node 70/70,
+syntax and five viewport Chromium smoke PASS. Register 1 DONE / 13 remaining,
+0 READY. Keep the gateway and unrelated preview diagnostics/backups untouched;
+do not publish the local artifact. No stage/commit/push or CI. Windows live
+browser `LIVE_BROWSER_PENDING`. Continue only with bounded, dependency-safe local
+M0 work; Kanbo identity/mutable data integration remains gated. See
+`reports/batches/batch-087/summary.md`.
+
+**Batch 086 (2027-01-01), M0 PARTIAL:** Pending-detail close remains NOT_RUN.
+The initial browser attempt targeted a control unavailable during loading; an
+abort experiment did not yield an HTTP response and was reverted. No product
+cancellation behavior was added. Fresh build `/tmp/no7-batch086-final5`, TS,
+Node 70/70 and established five-viewport smoke pass. Nothing staged/committed;
+keep preview diagnostics/backups untouched. Register remains 1 DONE / 13
+remaining. See `reports/batches/batch-086/summary.md`.
+
+**Batch 085 (2027-01-01), M0 PARTIAL:** Rebuilt current local Dashboard source
+to `/tmp/no7-batch085-final-build`; TypeScript, 70 Node tests and all five
+isolated browser viewports passed. Confirms latest-task precedence, stale success
+after 503, retry and focus restoration. Batch 082–085 remains uncommitted, no CI
+for these local changes. Prior `e480b6a` CI passed. Keep diagnostics/backups,
+gateway/network untouched. Register 1 DONE / 13 remaining; see
+`reports/batches/batch-085/summary.md`.
+
+**Batch 084 (2027-01-01), M0 PARTIAL:** Synthetic browser regression confirms a
+newer task-detail request wins over delayed old response, an old success cannot
+clear a newer 503, and retry succeeds. Node 70/70, TypeScript, build
+`/tmp/no7-batch084-final-build`, five viewport smoke pass. No product, gateway or
+network change in this batch. Browser/checkpoint changes remain uncommitted with
+no CI result. Register 1 DONE / 13 remaining; preserve earlier uncommitted Batch
+082/083 work and preview diagnostics/backups. See
+`reports/batches/batch-084/summary.md`.
+
+**Batch 083 (2027-01-01), M0 PARTIAL:** Keyboard close of the read-only task
+detail restores focus to its invoking trigger. TDD browser regression observed
+the missing-focus failure before the fix and passed afterward. TypeScript, 70
+Dashboard tests and five isolated Chromium viewports pass; artifact:
+`/tmp/no7-batch084-build`. Batch 083 remains uncommitted/unstaged. Prior exact-SHA
+CI for `e480b6a` passed; this change has no CI result. Keep diagnostics/backups,
+gateway and network untouched. Register remains 1 DONE / 13 remaining; see
+`reports/batches/batch-083/summary.md`.
+
+**Batch 082 (2027-01-01), M0 PARTIAL:** Responsive isolated regression for
+project-scoped task detail now passes at five viewports, including keyboard
+controls, overflow, GET-only, wrong-project and reload-race checks. Tests: 70/70;
+TypeScript and `/tmp/no7-batch082-build` pass. No gateway changes. The Batch 082
+smoke/checkpoint changes are unstaged and outside prior commit authorization;
+preserve them and request/confirm scope before any later commit. Keep preview
+diagnostics/backups untouched. Register remains 1 DONE / 13 remaining; see
+`reports/batches/batch-082/summary.md`.
+
 **Batch 081 (2027-01-01), M0 PARTIAL:** No7 project-scoped task detail parser,
 read-only panel and isolated Chromium regression are implemented. Final build:
 `/tmp/no7-batch081-final2`; gateway artifact remains unchanged. Original Kanbo

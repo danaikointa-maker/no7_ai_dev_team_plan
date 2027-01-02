@@ -1,0 +1,9 @@
+# Batch 088 — Project-switch and token-clear stale detail regression
+
+2027-01-01 · M0 PARTIAL · regression-only continuation from Batch 087.
+
+- Extended the isolated Playwright fixture with a second synthetic project. While a project-A task-detail GET is delayed, selecting project B unmounts the task panel; after releasing the old response, no detail panel appears. Repeated the same delayed-response assertion while clearing the bearer token; the old detail remains absent after the request completes.
+- No product/API/backend code changed; this tests the existing project-keyed panel unmount and token-clear behavior. The original No7 API authority remains the only data source; all traffic is intercepted synthetic fixture data.
+- `node --check tools/browser-runner/task-detail-smoke.mjs` **PASS**. Final isolated Chromium smoke against `/tmp/no7-batch087-final2` **PASS** at 1920x1080, 1600x900, 1366x768, 768x1024 and 390x844. Each viewport covers cancel-pending detail, switch-project pending detail, clear-token pending detail, plus existing wrong-project, stale-request, retry/error, keyboard/focus, GET-only and overflow checks. Runner exit 0; zero uncaught page errors.
+- Dashboard artifact and 70/70 Node test result are unchanged from Batch 087 and were not rebuilt/rerun in this regression-only slice. Windows headed/live demo **LIVE_BROWSER_PENDING**. Register checker: 14 provisional tasks, 1 DONE, 11 WAITING, 2 BLOCKED, 0 READY, no errors.
+- No preview service/listener, gateway, network, Cloudflare, database, Kanbo/Lamplark source or artifact touched. No stage/commit/push or CI. Existing dirty diagnostics/backups preserved.

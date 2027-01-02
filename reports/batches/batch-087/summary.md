@@ -1,0 +1,11 @@
+# Batch 087 — Cancel pending task-detail read
+
+2027-01-01 · M0 PARTIAL · continued from Batch 086; no commit reference.
+
+- Revisited the Batch 086 partial M0 gap. Added an accessible “ยกเลิกการโหลดรายละเอียด” control while a task-detail GET is pending. It uses the existing request-generation invalidation via `closeDetail()`; it intentionally does not abort the HTTP request. A late successful response is ignored and cannot reopen the panel.
+- TDD evidence: the new browser assertion first failed because the loading state had no cancel button. After the UI change, the fixture released the pending synthetic GET after cancel and verified the request completed while the panel remained closed.
+- Fresh artifact `/tmp/no7-batch087-final2`: TypeScript **PASS**, Vite build **PASS**, browser runner `node --check` **PASS**, Node Dashboard tests **70 passed / 0 failed**, isolated Chromium smoke **PASS** at 1920x1080, 1600x900, 1366x768, 768x1024 and 390x844. Smoke also retained wrong-project rejection, focus restoration, refresh invalidation, stale-task precedence, stale success after newer 503, error/retry, GET-only, no horizontal overflow, and zero page errors.
+- App/Dashboard/API contracts, schemas, Kanbo/Lamplark source, services, database, gateway, Cloudflare, network and preview artifacts were not changed. Existing listener on 127.0.0.1:8082 was observed but not identified or contacted. Preview diagnostics and two backups preserved.
+- Register remains preliminary: 14 tasks, 1 DONE, 11 WAITING, 2 BLOCKED, 0 READY, no checker errors. No parent acceptance promoted. Windows headed/live demo **LIVE_BROWSER_PENDING**; preview artifact is local `/tmp` only and was not published.
+- No staging, commit or push. Working tree includes earlier local Batch 082–086 work and unrelated `tools/preview/server.py` diagnostics/backups; all preserved. No CI run for local changes.
+- Next: continue with another bounded local M0 testable task only; inspect isolated Kanbo adapter dependencies but do not mount its mutable/session-coupled UI without authority and identity gates. Revisit shared identity, real Kanbo data, Windows demo and target preview only when their documented dependencies/approvals are evidenced ready.
