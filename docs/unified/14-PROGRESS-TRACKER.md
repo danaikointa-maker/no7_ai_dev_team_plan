@@ -1,5 +1,13 @@
 # Progress tracker — resume checkpoint
 
+**Batch 093 (2027-01-01), M0 PARTIAL:** Redis auth limiter now handles refused
+`EXPIRE` by cleaning up and remaining on its bounded local fallback; regression
+was observed RED first. Fixed root README's stale collected-test count (645).
+Focused auth/Redis tests 11 PASS; full API suite 638 PASS / 7 SKIP; scoped Ruff,
+format and diff checks PASS. No Redis/service/network/DB/browser access. Register
+unchanged at 1 DONE / 11 WAITING / 2 BLOCKED / 0 READY. Commit/CI pending; details
+in `reports/batches/batch-093/summary.md`.
+
 **Batch 092 (2027-01-01), M0 PARTIAL:** Rebuilt exact current Dashboard source to
 `/tmp/no7-batch092-build`; TypeScript/Vite PASS, unit 70/70 PASS, task-detail
 Chromium PASS at five viewports, and read-only Gateway 8082 baseline PASS at five

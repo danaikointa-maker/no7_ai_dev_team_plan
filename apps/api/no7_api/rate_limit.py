@@ -132,6 +132,7 @@ class RedisFailureLimiter:
         )
         self._logger = logger
         self._last_fallback_log = float("-inf")
+        self._expiry_refused = False
 
     @staticmethod
     def redis_key(key: str) -> str:
@@ -139,6 +140,8 @@ class RedisFailureLimiter:
         return f"{REDIS_KEY_PREFIX}{digest}"
 
     def retry_after(self, key: str) -> float | None:
+        if self._expiry_refused:
+            return self._fallback.retry_after(key)
         cache_key = self.redis_key(key)
         try:
             count = int(self._client.get(cache_key) or 0)
@@ -154,17 +157,29 @@ class RedisFailureLimiter:
             return self._fallback.retry_after(key)
 
     def record_failure(self, key: str) -> None:
+        if self._expiry_refused:
+            self._fallback.record_failure(key)
+            return
         cache_key = self.redis_key(key)
         try:
             count = int(self._client.incr(cache_key))
             if count == 1:
                 # Set the expiry once, with the first failure of the window.
-                self._client.expire(cache_key, max(1, math.ceil(self.window_seconds)))
+                if not self._client.expire(cache_key, max(1, math.ceil(self.window_seconds))):
+                    # An unbounded counter is unsafe: clean it up and preserve throttling locally.
+                    try:
+                        self._client.delete(cache_key)
+                    finally:
+                        self._expiry_refused = True
+                    raise RuntimeError("Redis refused failure-counter expiry")
         except Exception as error:  # noqa: BLE001
             self._degrade(error)
             self._fallback.record_failure(key)
 
     def record_success(self, key: str) -> None:
+        if self._expiry_refused:
+            self._fallback.record_success(key)
+            return
         cache_key = self.redis_key(key)
         try:
             self._client.delete(cache_key)

@@ -1,5 +1,14 @@
 # Resume state — No7 AI Officer Studio
 
+**Batch 093 (2027-01-01), M0 PARTIAL:** Continue from current branch and preserve
+unrelated dirty preview diagnostics/backups. Scoped auth limiter patch plus README
+count correction verified: focused 11 PASS; API suite 638 PASS / 7 SKIP; Ruff,
+format, diff checks PASS. No live Redis/DB/browser; no gateway mutation. Register
+remains 1 DONE / 11 WAITING / 2 BLOCKED / 0 READY; no parent acceptance. Next:
+review scoped Git diff, checkpoint only authorized files, inspect exact-SHA CI, then
+resume next testable local work while keeping BFF/IdP and suspended Network gates.
+Evidence: `reports/batches/batch-093/summary.md`.
+
 **Batch 092 (2027-01-01), M0 PARTIAL:** Five bounded checks completed. Exact
 Dashboard build `/tmp/no7-batch092-build`, TypeScript, Vite, 70/70 unit tests,
 five-viewport task-detail smoke and five-viewport read-only gateway baseline

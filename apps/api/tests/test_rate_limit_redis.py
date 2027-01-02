@@ -72,6 +72,14 @@ class BrokenRedis:
     get = incr = expire = ttl = delete = _fail
 
 
+class RefusedExpiryRedis(FakeRedis):
+    """Redis can execute INCR but refuses EXPIRE without raising an error."""
+
+    def expire(self, key: str, seconds: int) -> bool:
+        self.calls.append(("expire", key))
+        return False
+
+
 def build(client, clock, **kwargs) -> RedisFailureLimiter:
     return RedisFailureLimiter(
         client,
@@ -111,6 +119,20 @@ def test_the_window_expires_and_the_expiry_is_set_only_once() -> None:
     client.values.clear()
     client.expires.clear()
     assert limiter.retry_after("10.0.0.3") is None
+
+
+def test_a_refused_expiry_falls_back_and_does_not_keep_a_persistent_counter() -> None:
+    clock = FakeClock()
+    client = RefusedExpiryRedis()
+    limiter = build(client, clock)
+    key = limiter.redis_key("10.0.0.3")
+
+    limiter.record_failure("10.0.0.3")
+    limiter.record_failure("10.0.0.3")
+
+    assert limiter.retry_after("10.0.0.3") is not None
+    assert key not in client.values
+    assert client.deleted == [key]
 
 
 def test_success_clears_the_counter() -> None:
