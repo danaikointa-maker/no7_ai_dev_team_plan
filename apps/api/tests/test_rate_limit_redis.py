@@ -49,7 +49,9 @@ class FakeRedis:
 
     def ttl(self, key: str) -> int:
         self.calls.append(("ttl", key))
-        return int(self.expires.get(key, -2))
+        if key not in self.values:
+            return -2
+        return int(self.expires.get(key, -1))
 
     def delete(self, key: str) -> int:
         self.calls.append(("delete", key))
@@ -78,6 +80,14 @@ class RefusedExpiryRedis(FakeRedis):
     def expire(self, key: str, seconds: int) -> bool:
         self.calls.append(("expire", key))
         return False
+
+
+class UnremovablePersistentCounterRedis(RefusedExpiryRedis):
+    """A persistent counter remains readable even when Redis refuses cleanup."""
+
+    def delete(self, key: str) -> int:
+        self.calls.append(("delete", key))
+        raise ConnectionError("redis cleanup is unavailable")
 
 
 def build(client, clock, **kwargs) -> RedisFailureLimiter:
@@ -133,6 +143,17 @@ def test_a_refused_expiry_falls_back_and_does_not_keep_a_persistent_counter() ->
     assert limiter.retry_after("10.0.0.3") is not None
     assert key not in client.values
     assert client.deleted == [key]
+
+
+def test_a_threshold_counter_without_ttl_fails_closed_when_cleanup_fails() -> None:
+    clock = FakeClock()
+    client = UnremovablePersistentCounterRedis()
+    limiter = build(client, clock)
+    key = limiter.redis_key("10.0.0.3")
+    client.values[key] = 2
+
+    assert limiter.retry_after("10.0.0.3") is not None
+    assert limiter._expiry_refused is True
 
 
 def test_success_clears_the_counter() -> None:

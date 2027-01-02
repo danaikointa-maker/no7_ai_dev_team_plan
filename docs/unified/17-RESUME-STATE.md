@@ -1,5 +1,16 @@
 # Resume state — No7 AI Officer Studio
 
+**Batch 094 (2027-01-01), M0 PARTIAL:** Local Redis limiter hardening now detects
+threshold counters without TTL (`TTL=-1`), attempts deletion, and moves to a
+bounded local fallback that blocks even if cleanup fails. Added deterministic
+fake-client RED/GREEN regression; preserved ordinary outage retry/log throttling.
+Focused 12 PASS; full API 639 PASS / 7 SKIP; Ruff/format/diff PASS; README says
+646 collected. No real Redis/DB/service/worker/network/browser access. Register
+still 1 DONE / 11 WAITING / 2 BLOCKED / 0 READY. Batch 093 CI SUCCESS for
+`55ec0a5`; this batch has no commit or CI yet. Preserve unrelated dirty preview
+diagnostics/backups; next review scoped diff, checkpoint/push, verify exact-SHA CI,
+then continue safe local work. Evidence: `reports/batches/batch-094/summary.md`.
+
 **Batch 093 (2027-01-01), M0 PARTIAL:** Continue from current branch and preserve
 unrelated dirty preview diagnostics/backups. Scoped auth limiter patch plus README
 count correction verified: focused 11 PASS; API suite 638 PASS / 7 SKIP; Ruff,

@@ -1,5 +1,13 @@
 # Progress tracker — resume checkpoint
 
+**Batch 094 (2027-01-01), M0 PARTIAL:** Redis threshold counters with `TTL=-1`
+now fail closed and use the bounded local fallback even if cleanup fails; new
+fake-client regression observed RED first. Focused Redis/auth 12 PASS; full API
+suite 639 PASS / 7 SKIP; scoped Ruff/format/diff PASS. README updated to 646
+collected tests. No live Redis/DB/service/browser access; parent register unchanged.
+Batch 093 exact-SHA CI SUCCESS; Batch 094 commit/CI pending. See
+`reports/batches/batch-094/summary.md`.
+
 **Batch 093 (2027-01-01), M0 PARTIAL:** Redis auth limiter now handles refused
 `EXPIRE` by cleaning up and remaining on its bounded local fallback; regression
 was observed RED first. Fixed root README's stale collected-test count (645).
