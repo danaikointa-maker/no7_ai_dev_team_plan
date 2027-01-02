@@ -160,7 +160,8 @@ class RedisFailureLimiter:
                 except Exception as error:  # noqa: BLE001 - fallback remains authoritative
                     self._degrade(error)
                 self._fallback_only = True
-                self._fallback.record_failure(key)
+                for _ in range(self.max_failures):
+                    self._fallback.record_failure(key)
                 return max(
                     self._fallback.retry_after(key) or 0.0,
                     self.window_seconds,

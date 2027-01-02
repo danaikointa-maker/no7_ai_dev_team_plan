@@ -153,6 +153,7 @@ def test_a_threshold_counter_without_ttl_fails_closed_when_cleanup_fails() -> No
     client.values[key] = 2
 
     assert limiter.retry_after("10.0.0.3") is not None
+    assert limiter.retry_after("10.0.0.3") is not None
     assert limiter._expiry_refused is True
 
 
