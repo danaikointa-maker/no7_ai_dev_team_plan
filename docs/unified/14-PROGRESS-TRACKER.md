@@ -1,13 +1,25 @@
 # Progress tracker — resume checkpoint
 
+**Batch 095 (2027-01-02), M0 PARTIAL:** Resumed from forward-only recovery SHA
+`3cb5b650824de4952997b54168b09e2f10f5d0ed` (branch tracks origin 0/0). API
+639 PASS / 7 SKIP; Dashboard 70/70; TypeScript/Vite fresh build PASS;
+isolated synthetic task-detail Chromium smoke PASS at five viewports. Initial
+smoke used stale Batch 081 artifact and failed its focus assertion; fresh build
+passed. Read-only Kanbo inspection confirmed shared identity/authority gates;
+no speculative source change. Register unchanged: 14 provisional, 1 DONE,
+11 WAITING, 2 BLOCKED, 0 READY. Exact-SHA CI for recovery `3cb5b650` SUCCESS
+(run `53277720588`). Gateway 8082 read-only HTTP 200, no publication. Preserve
+preview diagnostics/backups and owner-suspended network work. See
+`reports/batches/batch-095/summary.md`.
+
 **Batch 094 (2027-01-01), M0 PARTIAL:** Redis threshold counters with `TTL=-1`
 now fail closed and seed bounded local fallback to threshold even if cleanup fails;
 repeated-request regression observed RED first. Focused Redis/auth 12 PASS; full
 API suite 639 PASS / 7 SKIP; dashboard 70/70, TypeScript/Vite build and task-detail
 Chromium five-viewports PASS; scoped Ruff/format/diff PASS. README says 646
 collected tests. No live Redis/DB/service/gateway mutation; parent register unchanged.
-Commit `45fd4d9` CI SUCCESS was checked before the final seed correction; current
-correction needs a new exact-SHA CI check. See
+Commit `45fd4d9` CI SUCCESS predates the final repeated-request seed correction;
+forward-only recovery is `3cb5b650` and exact-SHA CI remains unverified. See
 `reports/batches/batch-094/summary.md`.
 
 **Batch 093 (2027-01-01), M0 PARTIAL:** Redis auth limiter now handles refused

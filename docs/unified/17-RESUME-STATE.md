@@ -1,5 +1,21 @@
 # Resume state — No7 AI Officer Studio
 
+**Batch 095 (2027-01-02), M0 PARTIAL:** Continued on recovery branch at
+`3cb5b650824de4952997b54168b09e2f10f5d0ed`, aligned with origin. Fresh Dashboard
+TypeScript/Vite build `/tmp/no7-batch095-build`, unit 70/70, isolated synthetic
+task-detail Chromium five-viewports and API 639/7 passed. First browser failure
+was from stale Batch 081 artifact; fresh artifact passed. Root-level Vite command
+initially missed workspace `index.html`; rerun from `apps/dashboard` passed.
+Read-only Kanbo source remains coupled to Kanbo auth/mutable APIs; no template or
+app edits. Register unchanged: 1 DONE / 11 WAITING / 2 BLOCKED / 0 READY.
+Recovery exact-SHA CI run `53277720588` SUCCESS for `3cb5b650`; this predates the
+checkpoint-only commit below. Loopback
+gateway returned read-only HTTP 200; no preview publication. Preserve unrelated
+dirty preview diagnostics/backups and keep all owner-suspended network/domain
+tasks deferred. Next: recheck CI through an available supported interface and
+continue only with a concrete safe, dependency-unblocked local task. Details:
+`reports/batches/batch-095/summary.md`.
+
 **Batch 094 (2027-01-01), M0 PARTIAL:** Local Redis limiter detects threshold
 counters without TTL (`TTL=-1`), attempts deletion and seeds the bounded local
 fallback to threshold so repeated requests remain blocked even if cleanup fails.
@@ -8,10 +24,9 @@ request behavior; ordinary Redis outage retry/log throttling preserved. Focused 
 PASS; full API 639 PASS / 7 SKIP; Dashboard 70/70, TypeScript/Vite build and
 task-detail Chromium five viewports PASS; Ruff/format/diff PASS; README says 646
 collected. No real Redis/DB/service/worker/network access or gateway mutation.
-Register remains 1 DONE / 11 WAITING / 2 BLOCKED / 0 READY. Commit `45fd4d9` CI
-SUCCESS was verified before final seed correction; correction needs new exact-SHA
-CI. Preserve unrelated preview diagnostics/backups; next stage scoped correction,
-push normally, verify CI and continue local work. Evidence:
+Register remained 1 DONE / 11 WAITING / 2 BLOCKED / 0 READY. Recovery commit
+`3cb5b650` carries the correction forward without rewriting `45fd4d9`; exact-SHA
+CI remains unverified. Preserve unrelated preview diagnostics/backups. Evidence:
 `reports/batches/batch-094/summary.md`.
 
 **Batch 093 (2027-01-01), M0 PARTIAL:** Continue from current branch and preserve
