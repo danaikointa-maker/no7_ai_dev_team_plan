@@ -3,11 +3,29 @@ import fs from 'node:fs/promises'
 import path from 'node:path'
 import { chromium } from 'playwright'
 
-const dist = process.env.NO7_DASHBOARD_DIST ?? '/tmp/no7-batch081-build'
-const html = await fs.readFile(path.join(dist, 'index.html'), 'utf8')
+const dist = process.env.NO7_DASHBOARD_DIST
+if (!dist) {
+  throw new Error('NO7_DASHBOARD_DIST must point to the exact Dashboard build under test')
+}
+const htmlPath = path.join(dist, 'index.html')
+let html
+try {
+  html = await fs.readFile(htmlPath, 'utf8')
+} catch (error) {
+  throw new Error(`Dashboard build is unavailable at ${htmlPath}; build it first and set NO7_DASHBOARD_DIST`, { cause: error })
+}
 const assets = new Map()
-for (const [, asset] of html.matchAll(/(?:src|href)="(\/assets\/[\w.-]+\.(?:js|css))"/g)) {
-  assets.set(asset, await fs.readFile(path.join(dist, asset.slice(1))))
+const assetPaths = [...html.matchAll(/(?:src|href)="(\/assets\/[\w.-]+\.(?:js|css))"/g)].map(([, asset]) => asset)
+if (!assetPaths.some(asset => asset.endsWith('.js')) || !assetPaths.some(asset => asset.endsWith('.css'))) {
+  throw new Error(`Dashboard build at ${htmlPath} does not reference both JavaScript and CSS assets`)
+}
+for (const asset of assetPaths) {
+  const assetPath = path.join(dist, asset.slice(1))
+  try {
+    assets.set(asset, await fs.readFile(assetPath))
+  } catch (error) {
+    throw new Error(`Dashboard asset is unavailable: ${assetPath}`, { cause: error })
+  }
 }
 const project = '11111111-1111-4111-8111-111111111111'
 const task = '22222222-2222-4222-8222-222222222222'

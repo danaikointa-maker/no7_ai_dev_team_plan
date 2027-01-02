@@ -1,5 +1,17 @@
 # Resume state — No7 AI Officer Studio
 
+**Batch 098 (2027-01-02), M0 PARTIAL:** Fixed the task-detail browser runner's
+silent stale-build default. It now requires `NO7_DASHBOARD_DIST`, validates
+`index.html` and referenced JS/CSS assets, and fails with a targeted message when
+input is missing. Unset-variable failure was observed; the same runner with fresh
+`/tmp/no7-batch097-build` passed all five synthetic browser viewports. Syntax and
+scoped cached diff check passed. No app source change. Dashboard 70 tests/build
+are Batch 097 evidence and were not rerun after this runner-only change. Register
+checker PASS, still 1 DONE / 11 WAITING / 2 BLOCKED / 0 READY. Only the runner is
+staged for implementation; diagnostics/backups remain unstaged. Resume with
+scoped commit/push and exact-SHA CI; then select next local evidence-backed M0 task.
+See `reports/batches/batch-098/summary.md`.
+
 **Batch 097 (2027-01-02), M0 PARTIAL:** Existing Node v24.22.1 was found under
 VS Code Server and invoked directly, without dependency installation. Dashboard
 Node tests **70/70 PASS**; TypeScript and Vite build **PASS** to

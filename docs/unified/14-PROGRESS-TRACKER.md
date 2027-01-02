@@ -1,5 +1,16 @@
 # Progress tracker — resume checkpoint
 
+**Batch 098 (2027-01-02), M0 tooling regression / PARTIAL:** Fixed
+`tools/browser-runner/task-detail-smoke.mjs` to reject an unset
+`NO7_DASHBOARD_DIST` instead of silently testing stale `/tmp/no7-batch081-build`;
+it now reports missing `index.html`/referenced assets and requires JS+CSS references.
+TDD: unset env exits non-zero with the explicit artifact requirement; exact fresh
+artifact `/tmp/no7-batch097-build` passes the synthetic Chromium smoke at all five
+viewports; `node --check` and scoped cached `git diff --check` pass. Dashboard app
+source was not changed. Register checker remains 1 DONE / 11 WAITING / 2 BLOCKED /
+0 READY. Existing diagnostics/backups are unstaged. Batch 098 checkpoint/CI pending.
+See `reports/batches/batch-098/summary.md`.
+
 **Batch 097 (2027-01-02), M0 PARTIAL:** Resolved the local Node PATH issue by
 using the existing VS Code Server Node runtime by absolute path (no install).
 Dashboard Node tests **70/70 PASS**; direct TypeScript project build and Vite
