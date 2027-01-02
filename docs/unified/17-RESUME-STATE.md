@@ -1,5 +1,18 @@
 # Resume state — No7 AI Officer Studio
 
+**Batch 099 (2027-01-02), M0 PARTIAL:** Verification-only continuation of the
+Batch 098 runner fix. Temporary synthetic artifact directories with missing JS
+and missing CSS each failed before browser launch with the expected specific
+`Dashboard asset is unavailable` error and `ENOENT` (exit 1). `node --check` and
+register checker passed. Initial validation harness searched for a mismatched
+message; captured outputs were inspected and the validation confirmed the
+implementation was already correct, so no source change was made. Exact-SHA CI
+run `53292300790` for `1844ed994e5ca2c0437bef89e28da1651ee3f543` completed
+**SUCCESS** (`updated_at=2027-01-02T11:42:20Z`). Register still 1 DONE / 11
+WAITING / 2 BLOCKED / 0 READY. No DB/service/gateway/network/template changes.
+Keep diagnostics/backups untouched; next select evidence-backed local work only.
+See `reports/batches/batch-099/summary.md`.
+
 **Batch 098 (2027-01-02), M0 PARTIAL:** Fixed the task-detail browser runner's
 silent stale-build default. It now requires `NO7_DASHBOARD_DIST`, validates
 `index.html` and referenced JS/CSS assets, and fails with a targeted message when

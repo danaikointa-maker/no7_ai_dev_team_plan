@@ -1,5 +1,17 @@
 # Progress tracker — resume checkpoint
 
+**Batch 099 (2027-01-02), M0 PARTIAL / tooling asset checks:** Confirmed the
+Batch 098 runner also rejects malformed artifact directories before launching
+Chromium: a synthetic `index.html` referencing a missing JS asset and a separate
+fixture referencing missing CSS each produced the targeted `Dashboard asset is
+unavailable`/`ENOENT` error (exit 1). An initial harness assertion expected a
+different phrase and was corrected by inspecting the captured runner outputs; no
+runner/app source change was needed. `node --check` and register checker pass.
+Batch 098 exact-SHA CI run `53292300790` completed **SUCCESS** for
+`1844ed994e5ca2c0437bef89e28da1651ee3f543` (updated `2027-01-02T11:42:20Z`). No
+new task or parent acceptance was added; preserve preview diagnostics/backups and
+keep network/domain work suspended. See `reports/batches/batch-099/summary.md`.
+
 **Batch 098 (2027-01-02), M0 tooling regression / PARTIAL:** Fixed
 `tools/browser-runner/task-detail-smoke.mjs` to reject an unset
 `NO7_DASHBOARD_DIST` instead of silently testing stale `/tmp/no7-batch081-build`;
