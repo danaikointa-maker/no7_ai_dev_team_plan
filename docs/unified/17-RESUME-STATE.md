@@ -1,5 +1,21 @@
 # Resume state — No7 AI Officer Studio
 
+**Batch 096 (2027-01-02), M0 PARTIAL / resume checkpoint:** Exact-SHA CI for
+checkpoint `787fcfec66a33efc88fb9097f34d81e3e3864082` completed **SUCCESS** in
+run `53289437969` (`updated_at=2027-01-02T11:15:09Z`). Current HEAD and upstream
+were `787fcfe`, relation `0/0`; register checker had no errors and no unblocked
+tasks (14 provisional: 1 DONE, 11 WAITING, 2 BLOCKED, 0 READY). Re-reviewed
+existing M0 task-detail source/browser coverage and P4/P5 backlog; no source defect
+or dependency-ready implementation was established. No code/test patch was justified.
+The available shell reports `node` missing from PATH; one combined inspection
+exceeded 300 seconds without observable completion. Build/browser were not rerun.
+Keep `tools/preview/server.py` and both diagnostic backups untouched and unstaged.
+Keep all owner-suspended Network/domain tasks deferred until explicit owner resume;
+do not alter 8080/8081/8082. Resume by first verifying shell/tool availability and
+CI/checkpoint status, then select a concrete isolated M0 code slice only if evidence
+and dependencies support it. Do not install tools or publish/restart the gateway.
+See `reports/batches/batch-096/summary.md`.
+
 **Batch 095 (2027-01-02), M0 PARTIAL:** Continued on recovery branch at
 `3cb5b650824de4952997b54168b09e2f10f5d0ed`, aligned with origin. Fresh Dashboard
 TypeScript/Vite build `/tmp/no7-batch095-build`, unit 70/70, isolated synthetic

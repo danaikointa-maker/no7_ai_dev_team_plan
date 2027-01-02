@@ -1,5 +1,19 @@
 # Progress tracker — resume checkpoint
 
+**Batch 096 (2027-01-02), M0 PARTIAL / environment-limited:** Rechecked checkpoint
+CI run `53289437969`: exact SHA `787fcfec66a33efc88fb9097f34d81e3e3864082`,
+conclusion **SUCCESS** (updated `2027-01-02T11:15:09Z`). Register checker PASS:
+14 provisional packages, 1 DONE / 11 WAITING / 2 BLOCKED / 0 READY, no errors or
+unblocked tasks. Reviewed P4/P5 backlog and existing task-detail source/tests; no
+new reproducible code defect or newly dependency-ready implementation was evidenced,
+so no speculative source/test change was made. Current shell cannot resolve `node`
+from PATH; an earlier combined foreground inspection exceeded 300 seconds and its
+completion was not observed. No build/browser rerun, commit, or push in this batch.
+Preserve the three dirty preview diagnostic files. Owner-suspended Cloudflare,
+Tunnel/Access, domain/DNS/SSL, NetBird, firewall and network-infrastructure work
+remains untouched and must stay deferred until explicit resume. Details:
+`reports/batches/batch-096/summary.md`.
+
 **Batch 095 (2027-01-02), M0 PARTIAL:** Resumed from forward-only recovery SHA
 `3cb5b650824de4952997b54168b09e2f10f5d0ed` (branch tracks origin 0/0). API
 639 PASS / 7 SKIP; Dashboard 70/70; TypeScript/Vite fresh build PASS;
